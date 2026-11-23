@@ -1,0 +1,164 @@
+name: Release
+
+# On a `v*` tag: the gates again, the three crates by crates.io Trusted Publishing (an
+# OIDC token that lives minutes — no stored registry token), and the two images on GHCR
+# with BuildKit provenance and an SBOM, each attested in the public transparency log:
+#
+#     gh attestation verify oci://ghcr.io/hupe1980/telco:<version> --repo hupe1980/telco
+#
+# A crate's trusted publisher must be configured once on crates.io (repository
+# hupe1980/telco, workflow release.yml, environment crates-io).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: The gates, again
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.94"
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: just,zola@0.23.4,cargo-deny
+      - run: just ci
+      - name: The tag is the workspace version
+        run: |
+          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::tag $GITHUB_REF_NAME, workspace $version"; exit 1; }
+
+  crates:
+    name: Crates (Trusted Publishing)
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.94"
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - name: Publish telco, telco-events, telco-render, telco-cli (a version already up is not an error)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          for crate in telco telco-events telco-render telco-cli; do
+            out=$(cargo publish -p "$crate" --locked 2>&1) && rc=0 || rc=$?
+            echo "$out"
+            if [ "$rc" -ne 0 ] && ! echo "$out" | grep -qE "already (uploaded|exists)"; then exit "$rc"; fi
+          done
+
+  binaries:
+    name: telco for ${{ matrix.target }}
+    needs: verify
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: "" }
+          - { os: macos-latest, target: aarch64-apple-darwin, ext: "" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: ".exe" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.94"
+          targets: ${{ matrix.target }}
+      - name: Build, and the sample bills must be the published ones on this machine too
+        shell: bash
+        run: |
+          cargo build --release --locked -p telco-cli --target ${{ matrix.target }}
+          cargo run -q --release -p telco-render --example samples -- --check samples
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/telco${{ matrix.ext }}" "dist/telco-${GITHUB_REF_NAME}-${{ matrix.target }}${{ matrix.ext }}"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: telco-${{ matrix.target }}
+          path: dist/*
+
+  github-release:
+    name: The release, with binaries and the sample bills' sums
+    needs: [binaries, crates, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sums of everything attached
+        run: |
+          cp samples/SHA256SUMS dist/SAMPLE-BILLS.SHA256SUMS
+          (cd dist && sha256sum telco-* > SHA256SUMS)
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            Every binary is attested: `gh attestation verify telco-… --repo hupe1980/telco`.
+            The sample bills are byte for byte `SAMPLE-BILLS.SHA256SUMS` on Linux, macOS, Windows and in WebAssembly.
+
+  images:
+    name: Images (GHCR, provenance, SBOM, attestation)
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - image: telco
+            context: .
+            file: deploy/Dockerfile
+          - image: telco-desk
+            context: web/desk
+            file: web/desk/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: push
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

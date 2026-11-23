@@ -1,0 +1,30 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.term-extended.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.contract.term-extended",
+  "description": "An add-on extended the term with explicit consent (TKG § 66 Abs. 3).",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "initial_months": {
+      "description": "The new initial term in months.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "rule": {
+      "description": "The rule that allowed it.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "initial_months",
+    "rule"
+  ]
+}

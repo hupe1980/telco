@@ -1,0 +1,11 @@
+#:schema ../../schema.json
+# 104.00 net + 19 % = 19.76 VAT, 123.76 gross.
+[test.full-month]
+plan   = "business-fibre"
+start  = "2026-01-01"
+period = "2026-11"
+lines  = [
+  ["Business Glasfaser 1000", "99.00"],
+  ["Feste IP-Adresse", "5.00"],
+]
+totals = { gross = "123.76", vat = "19.76", net = "104.00" }

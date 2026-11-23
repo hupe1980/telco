@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* The Desk's tokens: the bill page's, so the operator sees what the customer sees. */
+@theme {
+  --color-ink: light-dark(#16191d, #e8ebee);
+  --color-muted: light-dark(#5a6470, #a2acb7);
+  --color-line: light-dark(#dfe3e8, #343c46);
+  --color-paper: light-dark(#ffffff, #111417);
+  --color-soft: light-dark(#f4f6f8, #1a1f24);
+  --color-raise: light-dark(#ffffff, #1d2329);
+  --color-accent: light-dark(#0b6e66, #34d1bf);
+  --color-accent-soft: light-dark(#e2f3f0, #163633);
+  --color-warn: light-dark(#8a4b0a, #e0a565);
+  --color-warn-soft: light-dark(#fbefe2, #3a2a17);
+  --color-ok: light-dark(#0a6b4f, #63c7a6);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  background: var(--color-soft);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

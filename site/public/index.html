@@ -1,0 +1,71 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>telco — telecom billing for Rust</title><meta content="Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation." name=description><link href=https://hupe1980.github.io/telco/ rel=canonical><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=website property=og:type><meta content=telco property=og:site_name><meta content=telco property=og:title><meta content="Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation." property=og:description><meta content=https://hupe1980.github.io/telco/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content=telco name=twitter:title><meta content="Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "telco",
+  "description": "Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation.",
+  "codeRepository": "https://github.com/hupe1980/telco",
+  "programmingLanguage": "Rust",
+  "runtimePlatform": "Rust 1.94",
+  "license": "https://spdx.org/licenses/MIT.html",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "keywords": "telecom, billing, rating, tariff, BSS, VAT, Rust"
+}
+</script><body class=home><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><section class=hero><div class=wrap><p class=eyebrow>Rust · zero I/O · no clock · no floats<h1>Every cent on a bill can say why.</h1><p class=lede><strong>telco</strong> is the rating core of a telecom BSS: a price book a tariff author can test like code, and a pure function that turns a month of a subscription into charges — each with the rule, the price-book version, the units before and after rounding, and a German sentence that explains it.<div class=cta><a class="btn primary" href=https://hupe1980.github.io/telco/docs/getting-started/>Get started</a><a class="btn ghost" href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a><a class="btn ghost" href=https://docs.rs/telco rel=noopener>API reference</a></div><pre class=install><code>cargo add telco</code></pre></div></section><section class="pillars wrap" aria-labelledby=pillars-h><h2 id=pillars-h>Four things it refuses to get wrong</h2><div class=grid><article><h3>Exact money, rounded once</h3><p>Prices are decimals, never floats. Charges stay unrounded and each bill line is rounded once, kaufmännisch. A thousand one-second calls cost 3,17 €, not 0,00 € or 10,00 €.</article><article><h3>The bill the customer expects</h3><p>Consumer books are gross: 59,97 € stays 59,97 €, and VAT is extracted from the total (9,58 €). Business books are net, and VAT is added once per rate.</article><article><h3>Deterministic</h3><p>No clock, no I/O, no hash order, no floats. The same book and usage give the same bytes on every machine — the claim § 63 TKG audits.</article><article><h3>Tested by its author</h3><p>A book carries golden tests: the lines a case must produce. <code>telco price check</code> fails on the first cent of difference.</article></div></section><section class="showcase wrap" aria-labelledby=show-h><h2 id=show-h>What a tariff author sees</h2><pre><code>$ telco price rate pricebooks/example-fibre --plan glasfaser-1000 \
+      --start 2026-10-01 --period 2026-11 --usage usage-november.toml
+Glasfaser 1000                           49,99 €
+  Monatspreis „Glasfaser 1000“ für November 2026: 49,99 €. Preisbuch 2026-11.
+Aktionsrabatt (Monat 2 von 3)           −30,00 €
+  „Aktionsrabatt“ im 2. von 3 Monaten ab Vertragsbeginn auf „Glasfaser 1000“.
+Anrufe in Mobilfunknetze (13 Min.)        2,47 €
+  „Anrufe in Mobilfunknetze“: 1 Vorgang, gemessen 12:34 Min., im 60/60-Takt
+  gerundet auf 13 Min.; berechnet 13 Min. zu 0,19 € je Minute.</code></pre></section><section class="scope wrap" aria-labelledby=scope-h><h2 id=scope-h>What it is, and what it is not</h2><p>It is a library: price book, rating, bill-line totals, golden tests and a CLI. It does not store anything, talk HTTP, render PDFs or collect CDRs — those are the services (contractd, billd), the renderer and <a href=https://hupe1980.github.io/mediation rel=noopener>mediation</a>. It is built so they can stand on it — and so you can replace any of them.</section></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script>

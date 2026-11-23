@@ -1,0 +1,35 @@
+#:schema ../../schema.json
+[plan.glasfaser-2000]
+name     = "Glasfaser 2000"
+tax      = "standard"
+included = ["calls-landline"]
+
+[plan.glasfaser-2000.recurring.base]
+label  = "Glasfaser 2000"
+amount = "59.99"
+
+[plan.glasfaser-2000.recurring.phone]
+label  = "Telefon-Flat Festnetz"
+amount = "4.99"
+
+[plan.glasfaser-2000.recurring.router]
+label  = "Router"
+amount = "4.99"
+
+[plan.glasfaser-2000.usage.calls-mobile]
+label = "Anrufe in Mobilfunknetze"
+price = "0.19"
+per   = "1 min"
+round = "60/60"
+
+[plan.glasfaser-2000.usage.calls-eu]
+label = "Anrufe ins EU-Ausland"
+price = "0.19"
+per   = "1 min"
+round = "60/60"
+
+[plan.glasfaser-2000.usage.calls-premium]
+label = "Anrufe zu Sonderrufnummern"
+price = "1.99"
+per   = "1 min"
+round = "60/60"

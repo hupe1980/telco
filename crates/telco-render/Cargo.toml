@@ -1,0 +1,35 @@
+[package]
+name         = "telco-render"
+description  = "Renders telco bill documents and letters: accessible HTML, one PDF that is both PDF/UA-1 and PDF/A-3b via Typst, and the EN 16931 e-invoice as XRechnung or embedded ZUGFeRD."
+readme       = "README.md"
+keywords     = ["e-invoice", "xrechnung", "zugferd", "pdf-ua", "telecom"]
+categories   = ["finance", "template-engine"]
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+repository.workspace   = true
+rust-version.workspace = true
+homepage.workspace     = true
+
+[dependencies]
+telco           = { workspace = true }
+maud            = { workspace = true }
+typst           = { workspace = true }
+typst-layout    = { workspace = true }
+typst-pdf       = { workspace = true }
+typst-assets    = { workspace = true }
+en16931         = { workspace = true }
+en16931-formats = { workspace = true }
+qrcodegen       = { workspace = true }
+rust_decimal    = { workspace = true }
+serde           = { workspace = true }
+serde_json      = { workspace = true }
+time            = { workspace = true }
+
+[dev-dependencies]
+sha2 = { workspace = true }
+sepa = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,336 @@
+//! The estate: contractd and billd on loopback ports over one fresh database, each in its
+//! own schema as its own roles. contractd delivers its events to billd's inbox, signed;
+//! billd reads the resources back from contractd. A test calls one `Ctx` as it called the
+//! single daemon: each path goes to the service that serves it, every write to contractd
+//! is followed by a delivery drain, and setting the clock sets contractd's first.
+#![allow(dead_code)]
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::postgres::PgPool;
+use telco_service::clock::{Clock, TestClock};
+use telco_service::delivery::Subscriber;
+use telco_service::testing::{TestDb, database};
+use telco_service::webhook::Secret;
+use time::Date;
+use tower::ServiceExt;
+
+pub const TOKEN: &str = "test-token-0123456789";
+pub const SECRET: &str = "inbox-secret-of-the-estate-0123456789";
+pub const LEDGER: &str = "test.telco.local/books";
+
+pub struct Ctx {
+    /// billd's router (as the single daemon's `app`).
+    pub app: Router,
+    /// contractd's router.
+    pub contractd: Router,
+    /// billd's runtime pool.
+    pub pool: PgPool,
+    /// billd's owner pool.
+    pub owner: PgPool,
+    /// contractd's runtime pool.
+    pub contracts: PgPool,
+    /// contractd's owner pool.
+    pub contracts_owner: PgPool,
+    /// billd's clock.
+    pub clock: Arc<TestClock>,
+    /// contractd's clock.
+    pub contract_clock: Arc<TestClock>,
+    pub ledger: Arc<billd::ledger::Handle>,
+    pub contractd_state: contractd::AppState,
+    pub billd_state: billd::AppState,
+    /// `http://127.0.0.1:<port>` of each service.
+    pub contractd_url: String,
+    pub billd_url: String,
+    servers: Vec<tokio::task::JoinHandle<()>>,
+    db: TestDb,
+}
+
+fn issuer() -> telco::document::Issuer {
+    let issuer: telco::document::Issuer =
+        toml::from_str(include_str!("../../../../deploy/operator.example.toml")).unwrap();
+    issuer.validate().unwrap();
+    issuer
+}
+
+/// The example operator from `deploy/operator.example.toml`.
+pub fn operator() -> telco::document::Issuer {
+    issuer()
+}
+
+/// A fresh estate, or `None` (and a message) when no test database is configured.
+pub async fn ctx(today: Date) -> Option<Ctx> {
+    let db = database().await?;
+    let (contracts_owner, contracts) = db.service(&contractd::SCHEMA).await;
+    let (owner, pool) = db.service(&billd::SCHEMA).await;
+    billd::ledger::setup(&db.url("billd_owner"), "billd_app", LEDGER)
+        .await
+        .expect("ledger setup");
+    let ledger = Arc::new(
+        billd::ledger::open(&db.url("billd_app"), LEDGER)
+            .await
+            .expect("ledger open"),
+    );
+    let c_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let b_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let contractd_url = format!("http://{}", c_listener.local_addr().unwrap());
+    let billd_url = format!("http://{}", b_listener.local_addr().unwrap());
+    let tokens = || telco_service::testing::keys(TOKEN);
+
+    let contract_clock = Arc::new(TestClock::new(today));
+    let contractd_state = contractd::AppState {
+        pool: contracts.clone(),
+        clock: contract_clock.clone(),
+        lead_days: 30,
+        issuer: Arc::new(issuer()),
+        hub: telco_service::testing::hub(
+            contractd::api::SOURCE,
+            vec![Subscriber::configured(
+                "billd".into(),
+                format!("{billd_url}/inbox"),
+                Secret::parse(SECRET).unwrap(),
+                Vec::new(),
+            )],
+        ),
+    };
+    let books = billd::books::Registry::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pricebooks"),
+    )
+    .expect("sample price books");
+    let clock = Arc::new(TestClock::new(today));
+    let billd_state = billd::AppState {
+        pool: pool.clone(),
+        clock: clock.clone(),
+        books: Arc::new(books),
+        ledger: Some(ledger.clone()),
+        issuer: Arc::new(issuer()),
+        source: Arc::new(billd::source::Source::new(
+            &contractd_url,
+            Some(TOKEN.to_owned()),
+        )),
+        inbox_secrets: Arc::new(vec![Secret::parse(SECRET).unwrap()]),
+        hub: telco_service::testing::hub(billd::api::SOURCE, Vec::new()),
+    };
+    let s = billd_state.clone();
+    let mcp = telco_service::mcp::router(
+        move || billd::mcp::Handler::new(s.clone()),
+        tokio_util::sync::CancellationToken::new(),
+    );
+    let app = billd::router(billd_state.clone(), tokens(), Some(mcp));
+    let c_router = contractd::router(contractd_state.clone(), tokens(), None);
+    let servers = vec![
+        tokio::spawn({
+            let r = c_router.clone();
+            async move {
+                let _ = axum::serve(c_listener, r).await;
+            }
+        }),
+        tokio::spawn({
+            let r = app.clone();
+            async move {
+                let _ = axum::serve(b_listener, r).await;
+            }
+        }),
+    ];
+    Some(Ctx {
+        app,
+        contractd: c_router,
+        pool,
+        owner,
+        contracts,
+        contracts_owner,
+        clock,
+        contract_clock,
+        ledger,
+        contractd_state,
+        billd_state,
+        contractd_url,
+        billd_url,
+        servers,
+        db,
+    })
+}
+
+/// Whether `path` (without its query) is one of contractd's routes.
+fn is_contractd(method: &str, path: &str) -> bool {
+    let path = path.split('?').next().unwrap_or(path);
+    contractd::api::ROUTES.iter().any(|(m, pattern)| {
+        *m == method
+            && !matches!(
+                *pattern,
+                "/events" | "/clock" | "/health" | "/openapi.yaml" | "/event-types"
+            )
+            && matches(pattern, path)
+    })
+}
+
+fn matches(pattern: &str, path: &str) -> bool {
+    let a: Vec<&str> = pattern.split('/').collect();
+    let b: Vec<&str> = path.split('/').collect();
+    a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| *x == "{id}" || x == y)
+}
+
+async fn send(
+    app: &Router,
+    method: &str,
+    path: &str,
+    body: Option<String>,
+    token: Option<&str>,
+) -> (StatusCode, Vec<u8>, axum::http::HeaderMap) {
+    let mut req = Request::builder().method(method).uri(path);
+    if let Some(t) = token {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b)),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+    (status, bytes, headers)
+}
+
+impl Ctx {
+    pub async fn call(&self, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+        self.raw(method, path, body.map(|b| b.to_string()), Some(TOKEN))
+            .await
+    }
+
+    /// Delivers contractd's pending events to billd now.
+    pub async fn drain(&self) -> telco_service::delivery::Drained {
+        let s = &self.contractd_state;
+        telco_service::delivery::drain(&s.pool, &s.hub, true)
+            .await
+            .expect("drain")
+    }
+
+    pub async fn raw(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<String>,
+        token: Option<&str>,
+    ) -> (StatusCode, Value) {
+        if method == "GET" && path.split('?').next() == Some("/events") {
+            // Both feeds, contractd's first: the tests look for types.
+            let (s1, c, _) = send(&self.contractd, method, path, None, token).await;
+            let (_, b, _) = send(&self.app, method, path, None, token).await;
+            let c: Value = serde_json::from_slice(&c).unwrap_or(Value::Null);
+            let b: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+            let mut events = c["events"].as_array().cloned().unwrap_or_default();
+            events.extend(b["events"].as_array().cloned().unwrap_or_default());
+            return (s1, json!({ "events": events, "next": b["next"] }));
+        }
+        let to_contractd = is_contractd(method, path);
+        let app = if to_contractd {
+            &self.contractd
+        } else {
+            &self.app
+        };
+        let (status, bytes, _) = send(app, method, path, body, token).await;
+        if to_contractd && method != "GET" {
+            self.drain().await;
+        }
+        let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, value)
+    }
+
+    /// A GET whose answer is not JSON: status, content type, `ETag` and bytes.
+    pub async fn bytes(&self, path: &str) -> (StatusCode, String, Option<String>, Vec<u8>) {
+        let app = if is_contractd("GET", path) {
+            &self.contractd
+        } else {
+            &self.app
+        };
+        let (status, bytes, headers) = send(app, "GET", path, None, Some(TOKEN)).await;
+        let header_of = |h: header::HeaderName| {
+            headers
+                .get(h)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        let media = header_of(header::CONTENT_TYPE).unwrap_or_default();
+        (status, media, header_of(header::ETAG), bytes)
+    }
+
+    /// Sets both clocks in dependency order: contractd (its passes, then delivery), then
+    /// billd. Answers billd's answer with both services' pass counts in `passes`.
+    pub async fn set_today(&self, d: Date) -> Value {
+        let body = json!({ "today": telco::period::iso(d) }).to_string();
+        let (s, c, _) = send(
+            &self.contractd,
+            "PUT",
+            "/clock",
+            Some(body.clone()),
+            Some(TOKEN),
+        )
+        .await;
+        let c: Value = serde_json::from_slice(&c).unwrap();
+        assert_eq!(s, StatusCode::OK, "{c}");
+        assert_eq!(c["behind"], json!([]), "contractd could not deliver: {c}");
+        let (s, b, _) = send(&self.app, "PUT", "/clock", Some(body), Some(TOKEN)).await;
+        let mut b: Value = serde_json::from_slice(&b).unwrap();
+        assert_eq!(s, StatusCode::OK, "{b}");
+        if let (Some(bp), Some(cp)) = (b["passes"].as_object_mut(), c["passes"].as_object()) {
+            for (k, v) in cp {
+                if k != "skipped" {
+                    bp.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        b["delivered"] = c["delivered"].clone();
+        b
+    }
+
+    pub fn today(&self) -> Date {
+        self.clock.today()
+    }
+
+    /// Customer, account and a 24-month consumer contract (summary after conclusion).
+    pub async fn signup(&self) -> (String, String, String) {
+        let (s, c) = self.call("POST", "/customers", Some(json!({
+            "name": "Erika Mustermann", "street": "Hauptstr. 1", "postcode": "12345", "city": "Musterstadt",
+            "consumer": true, "salutation": "sie"
+        }))).await;
+        assert_eq!(s, StatusCode::CREATED, "{c}");
+        let customer = c["id"].as_str().unwrap().to_owned();
+        let (s, a) = self
+            .call(
+                "POST",
+                "/billing-accounts",
+                Some(json!({ "customer": customer })),
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{a}");
+        let account = a["id"].as_str().unwrap().to_owned();
+        let (s, k) = self.call("POST", "/contracts", Some(json!({
+            "customer": customer, "billing_account": account, "start": "2026-10-01",
+            "initial_months": 24, "notice_months": 1, "renews": true, "summary_before_conclusion": false
+        }))).await;
+        assert_eq!(s, StatusCode::CREATED, "{k}");
+        (customer, account, k["id"].as_str().unwrap().to_owned())
+    }
+
+    pub async fn finish(self) {
+        for s in &self.servers {
+            s.abort();
+        }
+        telco_service::testing::assert_events_are_typed(&self.pool).await;
+        telco_service::testing::assert_events_are_typed(&self.contracts).await;
+        self.pool.close().await;
+        self.owner.close().await;
+        self.contracts.close().await;
+        self.contracts_owner.close().await;
+        self.db.drop().await;
+    }
+}

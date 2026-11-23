@@ -1,0 +1,17 @@
+# The rating core is pure and deterministic. A hash-ordered collection would make
+# output order depend on a random seed, and ambient clock, environment or
+# filesystem access would make equal inputs give unequal outputs.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is random; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order is random; use BTreeSet" },
+]
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "the rating core takes dates as input" },
+    { path = "std::time::Instant::now", reason = "the rating core takes dates as input" },
+    { path = "std::env::var", reason = "configuration is an input, not ambient state" },
+    { path = "std::fs::read", reason = "the library takes bytes; the CLI reads files" },
+    { path = "std::fs::read_to_string", reason = "the library takes bytes; the CLI reads files" },
+]
+
+# German legal and payment terms read as words, not code.
+doc-valid-idents = ["..", "UStG", "GiroCode", "XRechnung", "ZUGFeRD", "OpenAPI", "PostgreSQL"]

@@ -1,0 +1,229 @@
+//! `POST /signups`: a sold contract in one call — idempotent on the seller's order,
+//! every event naming it, a probe that starts nothing, a refusal that names the field.
+
+mod common;
+
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use time::macros::date;
+
+macro_rules! ctx {
+    ($d:expr) => {
+        match common::ctx($d).await {
+            Some(c) => c,
+            None => return,
+        }
+    };
+}
+
+fn order(reference: &str) -> Value {
+    json!({
+        "order_reference": reference,
+        "concluded_on": "2026-11-20",
+        "withdrawal_deadline": "2026-12-04",
+        "evidence_digest": "sha256:9f2c",
+        "customer": { "name": "Erika Mustermann", "street": "Hauptstr. 1", "postcode": "12345",
+                      "city": "Musterstadt", "consumer": true, "salutation": "sie" },
+        "account": { "invoice_email": "erika@example.org" },
+        "contract": { "start": "2026-12-01", "initial_months": 24, "notice_months": 1, "renews": true,
+                      "summary_before_conclusion": false, "approved_on": "2026-11-20" },
+        "subscriptions": [{ "product": "Glasfaser 1000", "plan": "example-fibre@2026-11/glasfaser-1000" }]
+    })
+}
+
+async fn count(c: &common::Ctx, table: &str) -> i64 {
+    let sql = match table {
+        "customers" => "SELECT count(*) FROM customers",
+        "contracts" => "SELECT count(*) FROM contracts",
+        "events" => "SELECT count(*) FROM events",
+        "signups" => "SELECT count(*) FROM signups",
+        other => panic!("{other}"),
+    };
+    sqlx::query_scalar(sql).fetch_one(&c.owner).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_sold_contract_is_taken_once_and_every_event_names_the_order() {
+    let c = ctx!(date!(2026 - 11 - 20));
+    let (s, taken) = c
+        .call("POST", "/signups", Some(order("SHOP-2026-0042")))
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{taken}");
+    assert_eq!(
+        taken["contract"]["state"], "effective",
+        "approved in the same call: {taken}"
+    );
+    assert_eq!(taken["contract"]["withdrawal_deadline"], "2026-12-04");
+    assert_eq!(taken["contract"]["last_day_to_cancel"], "2028-10-31");
+    assert!(
+        taken["billing_account"]["number"]
+            .as_str()
+            .unwrap()
+            .starts_with("KD-")
+    );
+    assert_eq!(
+        taken["subscriptions"][0]["plan"],
+        "example-fibre@2026-11/glasfaser-1000"
+    );
+    let contract = taken["contract"]["id"].as_str().unwrap().to_owned();
+    let (_, kept) = c.call("GET", &format!("/contracts/{contract}"), None).await;
+    assert_eq!(
+        (
+            kept["order_reference"].clone(),
+            kept["evidence_digest"].clone()
+        ),
+        (json!("SHOP-2026-0042"), json!("sha256:9f2c"))
+    );
+
+    // Every event of the signup — the customer's included — carries the order.
+    let (_, feed) = c.call("GET", "/events", None).await;
+    let events = feed["events"].as_array().unwrap();
+    assert!(events.len() >= 5, "{feed}");
+    assert!(
+        events.iter().all(|e| e["orderref"] == "SHOP-2026-0042"),
+        "{feed}"
+    );
+    // A later event of the contract finds it through its subject.
+    let sub = taken["subscriptions"][0]["id"].as_str().unwrap();
+    let (s, v) = c
+        .call(
+            "POST",
+            &format!("/subscriptions/{sub}/activation"),
+            Some(json!({ "on": "2026-11-20" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (_, feed) = c
+        .call("GET", "/events?types=de.telco.subscription.activated", None)
+        .await;
+    assert_eq!(feed["events"][0]["orderref"], "SHOP-2026-0042", "{feed}");
+
+    // The same order again: the first answer, nothing new.
+    let (s, again) = c
+        .call("POST", "/signups", Some(order("SHOP-2026-0042")))
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(again, taken);
+    assert_eq!(count(&c, "contracts").await, 1);
+    // The same reference for another order is refused, naming the field.
+    let mut other = order("SHOP-2026-0042");
+    other["customer"]["name"] = json!("Max Mustermann");
+    let (s, p) = c.call("POST", "/signups", Some(other)).await;
+    assert_eq!(
+        (s, p["code"].clone(), p["pointer"].clone()),
+        (
+            StatusCode::CONFLICT,
+            json!("signup.conflict"),
+            json!("/order_reference")
+        ),
+        "{p}"
+    );
+    assert!(
+        !p.to_string().contains(&contract) && !p.to_string().contains("Erika"),
+        "a conflict reveals nothing of the first sale: {p}"
+    );
+    // The stored row is a digest and the answer's ids: no name, no address.
+    let (request, answer): (Vec<u8>, Value) = sqlx::query_as("SELECT request, answer FROM signups")
+        .fetch_one(&c.owner)
+        .await
+        .unwrap();
+    let stored = format!("{}{answer}", String::from_utf8_lossy(&request));
+    assert!(stored.starts_with("sha256:"), "{stored}");
+    for personal in [
+        "Erika",
+        "Mustermann",
+        "Hauptstr",
+        "Musterstadt",
+        "erika@example.org",
+    ] {
+        assert!(!stored.contains(personal), "{personal} stored in signups");
+    }
+    // Customers made directly carry no order.
+    c.signup().await;
+    let (_, feed) = c
+        .call("GET", "/events?types=de.telco.customer.created", None)
+        .await;
+    assert!(
+        feed["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.get("orderref").is_none()),
+        "{feed}"
+    );
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn a_probe_answers_in_full_and_starts_nothing() {
+    let c = ctx!(date!(2026 - 11 - 20));
+    let mut probe = order("PROBE-1");
+    probe["probe"] = json!(true);
+    let (s, taken) = c.call("POST", "/signups", Some(probe.clone())).await;
+    assert_eq!(s, StatusCode::OK, "{taken}");
+    assert_eq!(
+        (taken["probe"].clone(), taken["contract"]["state"].clone()),
+        (json!(true), json!("effective"))
+    );
+    for table in ["customers", "contracts", "events", "signups"] {
+        assert_eq!(count(&c, table).await, 0, "{table}");
+    }
+    // Probing again is not a replay: nothing was kept.
+    let (s, _) = c.call("POST", "/signups", Some(probe)).await;
+    assert_eq!(s, StatusCode::OK);
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn a_refusal_names_the_field_and_takes_nothing() {
+    let c = ctx!(date!(2026 - 11 - 20));
+    let mut bad = order("SHOP-1");
+    bad["account"] = json!({ "payment_method": "direct-debit", "mandate_reference": "M-1",
+                              "mandate_signed_on": "2026-11-20", "iban": "DE00 0000 0000 0000 0000 00" });
+    let (s, p) = c.call("POST", "/signups", Some(bad)).await;
+    assert_eq!(
+        (s, p["code"].clone(), p["pointer"].clone()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!("account.invalid-iban"),
+            json!("/account")
+        ),
+        "{p}"
+    );
+    let mut bad = order("SHOP-2");
+    bad["subscriptions"][0]["plan"] = json!("glasfaser-1000");
+    let (_, p) = c.call("POST", "/signups", Some(bad)).await;
+    assert_eq!(
+        (p["code"].clone(), p["pointer"].clone()),
+        (json!("input.invalid"), json!("/subscriptions/0/plan")),
+        "{p}"
+    );
+    let mut bad = order("SHOP-3");
+    bad["contract"]["initial_months"] = json!(36);
+    let (_, p) = c.call("POST", "/signups", Some(bad)).await;
+    assert_eq!(
+        (p["code"].clone(), p["pointer"].clone()),
+        (json!("contract.term-too-long"), json!("/contract")),
+        "{p}"
+    );
+    for reference in ["no spaces allowed", "erika@example.org"] {
+        let (s, p) = c.call("POST", "/signups", Some(order(reference))).await;
+        assert_eq!(
+            (s, p["pointer"].clone()),
+            (StatusCode::UNPROCESSABLE_ENTITY, json!("/order_reference")),
+            "{p}"
+        );
+        assert!(
+            !p.to_string().contains(reference),
+            "the reference is not echoed: {p}"
+        );
+    }
+    for table in ["customers", "contracts", "events"] {
+        assert_eq!(
+            count(&c, table).await,
+            0,
+            "{table}: a refused signup leaves nothing"
+        );
+    }
+    c.finish().await;
+}

@@ -1,0 +1,13 @@
+#:schema ../../schema.json
+[plan.business-fibre]
+name     = "Business Glasfaser 1000"
+tax      = "standard"
+included = ["calls-de"]
+
+[plan.business-fibre.recurring.base]
+label  = "Business Glasfaser 1000"
+amount = "99.00"
+
+[plan.business-fibre.recurring.static-ip]
+label  = "Feste IP-Adresse"
+amount = "5.00"

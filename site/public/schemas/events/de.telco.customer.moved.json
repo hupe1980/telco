@@ -1,0 +1,32 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.customer.moved.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.customer.moved",
+  "description": "The customer moved: id, from when. Bills sealed before keep the old address.",
+  "type": "object",
+  "properties": {
+    "from": {
+      "description": "From when the new address applies.",
+      "$ref": "#/$defs/Date"
+    },
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "from"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "examples": [
+        "2026-10-05"
+      ]
+    }
+  }
+}

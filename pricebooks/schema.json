@@ -1,0 +1,561 @@
+{
+  "$id": "https://hupe1980.github.io/telco/pricebook.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "telco price book file",
+  "description": "One file of a telco price book: the header (book.toml), plans, usage kinds, tax schedules and golden tests. Amounts are decimal strings.",
+  "type": "object",
+  "properties": {
+    "book": {
+      "description": "The book header (only in `book.toml`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HeaderDto"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "description": "Usage kinds.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/KindDto"
+      }
+    },
+    "plan": {
+      "description": "Plans (tariffs).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/PlanDto"
+      }
+    },
+    "tax": {
+      "description": "Tax schedules.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/TaxDto"
+      }
+    },
+    "test": {
+      "description": "Golden tests: a scenario and the bill it must produce.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/TestDto"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "AllowanceDto": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "description": "Usage kinds it covers.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "label": {
+          "description": "The line's label.",
+          "type": "string"
+        },
+        "units": {
+          "description": "Included quantity, e.g. `\"10 GB\"`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "kinds",
+        "units"
+      ]
+    },
+    "DiscountDto": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "A fixed amount off per month, negative, e.g. `\"-30.00\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "The line's label, e.g. „Aktionsrabatt\".",
+          "type": "string"
+        },
+        "months": {
+          "description": "For how many months from the start.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "percent": {
+          "description": "Or a percentage off.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "description": "The recurring charge it applies to.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "scope",
+        "months"
+      ]
+    },
+    "Eu": {
+      "description": "Whether a usage kind is a regulated intra-EU communication.",
+      "oneOf": [
+        {
+          "description": "An intra-EU call, capped per minute.",
+          "type": "string",
+          "const": "call"
+        },
+        {
+          "description": "An intra-EU SMS, capped per message.",
+          "type": "string",
+          "const": "sms"
+        }
+      ]
+    },
+    "HeaderDto": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "description": "Always `EUR`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The book's id, e.g. `example-fibre`.",
+          "type": "string"
+        },
+        "prices": {
+          "description": "`gross` (prices include VAT, consumer books) or `net`.",
+          "$ref": "#/$defs/Prices"
+        },
+        "version": {
+          "description": "The version a subscription pins, e.g. `2026-11`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "prices",
+        "currency"
+      ]
+    },
+    "KindDto": {
+      "type": "object",
+      "properties": {
+        "eu": {
+          "description": "Whether it is a regulated intra-EU communication.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Eu"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "description": "How the bill names it, e.g. „Anrufe in Mobilfunknetze\".",
+          "type": "string"
+        },
+        "measure": {
+          "description": "What it counts.",
+          "$ref": "#/$defs/Measure"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "measure"
+      ]
+    },
+    "Measure": {
+      "description": "What a usage kind counts.",
+      "oneOf": [
+        {
+          "description": "Duration in whole seconds (voice).",
+          "type": "string",
+          "const": "seconds"
+        },
+        {
+          "description": "Volume in bytes (data).",
+          "type": "string",
+          "const": "bytes"
+        },
+        {
+          "description": "A count of events (SMS, API calls).",
+          "type": "string",
+          "const": "count"
+        }
+      ]
+    },
+    "OneOffDto": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Once, as a decimal string.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The line's label.",
+          "type": "string"
+        },
+        "on": {
+          "description": "When it is billed.",
+          "$ref": "#/$defs/OneOffOn",
+          "default": "start"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "amount"
+      ]
+    },
+    "OneOffOn": {
+      "description": "When a one-off charge is billed.",
+      "oneOf": [
+        {
+          "description": "In the period containing the contract start.",
+          "type": "string",
+          "const": "start"
+        },
+        {
+          "description": "In the period containing the contract end.",
+          "type": "string",
+          "const": "end"
+        }
+      ]
+    },
+    "PlanDto": {
+      "type": "object",
+      "properties": {
+        "allowance": {
+          "description": "Included units, used before usage is priced.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AllowanceDto"
+          }
+        },
+        "discount": {
+          "description": "Discounts on recurring charges for some months.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/DiscountDto"
+          }
+        },
+        "included": {
+          "description": "Usage kinds the plan includes at zero (a flat), still traced.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "The tariff's name on the bill, e.g. „Glasfaser 1000\".",
+          "type": "string"
+        },
+        "one-off": {
+          "description": "Charges billed once.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/OneOffDto"
+          }
+        },
+        "recurring": {
+          "description": "Monthly charges, billed in advance, prorated by day.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/RecurringDto"
+          }
+        },
+        "tax": {
+          "description": "A tax schedule id from `[tax.*]`.",
+          "type": "string"
+        },
+        "usage": {
+          "description": "Priced usage, billed in arrears.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/UsageDto"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "tax"
+      ]
+    },
+    "Prices": {
+      "description": "Whether a book's prices include VAT.",
+      "oneOf": [
+        {
+          "description": "Prices include VAT; VAT is extracted from the gross total (consumer brands).",
+          "type": "string",
+          "const": "gross"
+        },
+        {
+          "description": "Prices exclude VAT; VAT is added on the net total (business brands).",
+          "type": "string",
+          "const": "net"
+        }
+      ]
+    },
+    "RecurringDto": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Per month, as a decimal string, e.g. `\"49.99\"`.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The line's label.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "amount"
+      ]
+    },
+    "TaxDto": {
+      "type": "object",
+      "properties": {
+        "rates": {
+          "description": "The rates over time.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaxRateDto"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rates"
+      ]
+    },
+    "TaxRateDto": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "From this day, `YYYY-MM-DD`.",
+          "type": "string"
+        },
+        "percent": {
+          "description": "The rate, e.g. `\"19\"`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "percent"
+      ]
+    },
+    "TestDto": {
+      "type": "object",
+      "properties": {
+        "end": {
+          "description": "Contract end, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "description": "Expected lines: `[label, amount]` in order.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "period": {
+          "description": "The month, `YYYY-MM`.",
+          "type": "string"
+        },
+        "plan": {
+          "description": "The plan rated.",
+          "type": "string"
+        },
+        "start": {
+          "description": "Contract start, `YYYY-MM-DD`.",
+          "type": "string"
+        },
+        "totals": {
+          "description": "Expected totals.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TestTotalsDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "description": "Usage records.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestUsageDto"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "plan",
+        "start",
+        "period",
+        "lines"
+      ]
+    },
+    "TestTotalsDto": {
+      "type": "object",
+      "properties": {
+        "gross": {
+          "description": "Expected gross.",
+          "type": "string"
+        },
+        "net": {
+          "description": "Expected net.",
+          "type": "string"
+        },
+        "vat": {
+          "description": "Expected VAT.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "gross",
+        "vat",
+        "net"
+      ]
+    },
+    "TestUsageDto": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "description": "`YYYY-MM-DD`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "A record id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The usage kind.",
+          "type": "string"
+        },
+        "quantity": {
+          "description": "In the kind's measure (seconds, bytes, events).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "date",
+        "quantity"
+      ]
+    },
+    "TierDto": {
+      "type": "object",
+      "properties": {
+        "price": {
+          "description": "Price per unit in this tier.",
+          "type": "string"
+        },
+        "up_to": {
+          "description": "Upper bound of the tier (none: the rest).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "price"
+      ]
+    },
+    "UsageDto": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "description": "Usage kinds priced here (default: the key).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "label": {
+          "description": "The line's label.",
+          "type": "string"
+        },
+        "per": {
+          "description": "The unit priced, e.g. `\"1 min\"` or `\"1 GB\"`.",
+          "type": "string"
+        },
+        "price": {
+          "description": "Price per unit (`per`), unless tiered.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "round": {
+          "description": "Rounding, e.g. `\"60/60\"`: printed on the bill.",
+          "type": "string"
+        },
+        "tiers": {
+          "description": "Price tiers by quantity.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TierDto"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "per",
+        "round"
+      ]
+    }
+  }
+}

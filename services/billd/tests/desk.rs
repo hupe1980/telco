@@ -1,0 +1,142 @@
+//! The reads the Desk needs, across both services.
+
+mod common;
+
+use axum::http::StatusCode;
+use serde_json::json;
+use time::macros::date;
+
+macro_rules! ctx {
+    ($d:expr) => {
+        match common::ctx($d).await {
+            Some(c) => c,
+            None => return,
+        }
+    };
+}
+
+#[tokio::test]
+async fn search_contracts_timeline_holds_and_books() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (customer, account, contract) = c.signup().await;
+    // Search: two characters at least, by name or by customer number.
+    let (s, p) = c.call("GET", "/customers?q=E", None).await;
+    assert_eq!(
+        (s, p["code"].clone()),
+        (StatusCode::UNPROCESSABLE_ENTITY, json!("request.invalid"))
+    );
+    let (s, hits) = c.call("GET", "/customers?q=muster", None).await;
+    assert_eq!(s, StatusCode::OK, "{hits}");
+    assert_eq!(hits[0]["id"], customer.as_str());
+    let number = hits[0]["accounts"][0]["number"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(number.starts_with("KD-"), "{hits}");
+    let (_, by_number) = c.call("GET", &format!("/customers?q={number}"), None).await;
+    assert_eq!(by_number[0]["id"], customer.as_str());
+    let (_, none) = c.call("GET", "/customers?q=%25%25", None).await;
+    assert_eq!(none, json!([]), "a % is a character, not a wildcard");
+    for i in 0..22 {
+        c.call("POST", "/customers", Some(json!({ "name": format!("Muster {i:02}"), "street": "S", "postcode": "1", "city": "C", "consumer": true, "salutation": "sie" }))).await;
+    }
+    let (_, many) = c.call("GET", "/customers?q=Muster", None).await;
+    assert_eq!(many.as_array().unwrap().len(), 20, "at most 20");
+    // The account's contracts with their dates.
+    let (s, contracts) = c
+        .call(
+            "GET",
+            &format!("/billing-accounts/{account}/contracts"),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{contracts}");
+    assert_eq!(contracts[0]["id"], contract.as_str());
+    assert_eq!(contracts[0]["last_day_to_cancel"], "2028-08-31");
+    // The timeline: only the account's subjects.
+    let subjects = format!("billing-account/{account},contract/{contract}");
+    let (_, feed) = c
+        .call("GET", &format!("/events?subjects={subjects}"), None)
+        .await;
+    let events = feed["events"].as_array().unwrap();
+    assert!(!events.is_empty());
+    assert!(
+        events
+            .iter()
+            .all(|e| subjects.split(',').any(|s| e["subject"] == s)),
+        "{feed}"
+    );
+    // Books: plans with their regular month, golden tests run now; the diff of a book
+    // against itself changes nothing.
+    let (s, book) = c
+        .call("GET", "/price-books/example-fibre@2026-11", None)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{book}");
+    let plan = book["plans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "glasfaser-1000")
+        .unwrap();
+    assert_eq!(plan["regular_month"], "59.97", "{plan}");
+    assert!(
+        book["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["passed"] == true),
+        "{book}"
+    );
+    let (s, diff) = c
+        .call(
+            "GET",
+            "/price-books/diff?old=example-fibre@2026-11&new=example-fibre@2026-11",
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{diff}");
+    assert!(
+        diff["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["delta"] == "0.00")
+    );
+    let (s, _) = c.call("GET", "/price-books/nope@1", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // Holds across accounts: none yet.
+    let (s, holds) = c.call("GET", "/holds", None).await;
+    assert_eq!((s, holds), (StatusCode::OK, json!([])));
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn every_open_hold_is_listed_with_its_customer_and_fix() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (s, cust) = c.call("POST", "/customers", Some(json!({ "name": "Amt Musterstadt", "street": "Rathausplatz 1", "postcode": "12345", "city": "Musterstadt", "consumer": false, "salutation": "sie" }))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (_, acc) = c.call("POST", "/billing-accounts", Some(json!({ "customer": cust["id"], "vat_id": "DE987654321", "buyer_reference": "991-01234-56" }))).await;
+    let (_, k) = c.call("POST", "/contracts", Some(json!({ "customer": cust["id"], "billing_account": acc["id"], "start": "2026-10-01", "initial_months": 24, "notice_months": 1, "renews": true, "summary_before_conclusion": false }))).await;
+    let k = k["id"].as_str().unwrap();
+    c.call(
+        "POST",
+        &format!("/contracts/{k}/approval"),
+        Some(json!({ "approved_on": "2026-10-01" })),
+    )
+    .await;
+    let (_, sub) = c.call("POST", &format!("/contracts/{k}/subscriptions"), Some(json!({ "product": "Glasfaser", "plan": "business-fibre", "book_version": "example-business@2026-11" }))).await;
+    let sid = sub["id"].as_str().unwrap();
+    c.call(
+        "POST",
+        &format!("/subscriptions/{sid}/activation"),
+        Some(json!({ "on": "2026-10-05" })),
+    )
+    .await;
+    c.set_today(date!(2026 - 10 - 05)).await;
+    let (_, holds) = c.call("GET", "/holds", None).await;
+    let h = &holds[0];
+    assert_eq!(h["name"], "Amt Musterstadt", "{holds}");
+    assert!(h["customer_number"].as_str().unwrap().starts_with("KD-"));
+    assert_eq!(h["fix"]["field"], "invoice_email");
+    c.finish().await;
+}

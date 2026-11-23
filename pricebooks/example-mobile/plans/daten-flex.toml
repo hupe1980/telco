@@ -1,0 +1,21 @@
+#:schema ../../schema.json
+# Pay as you go: the first GB of a month at 3.00 €/GB, every further GB at 1.00 €/GB.
+[plan.daten-flex]
+name = "Daten Flex"
+tax  = "standard"
+
+[plan.daten-flex.recurring.base]
+label  = "Daten Flex"
+amount = "4.99"
+
+[plan.daten-flex.usage.data]
+label = "Datenvolumen"
+per   = "1 GB"
+round = "1 MB"
+
+[[plan.daten-flex.usage.data.tiers]]
+up_to = "1 GB"
+price = "3.00"
+
+[[plan.daten-flex.usage.data.tiers]]
+price = "1.00"

@@ -1,0 +1,36 @@
+# The operator as its bills name it. telcod reads this file at start (TELCO_OPERATOR)
+# and refuses to start when a field a bill must carry is missing or invalid:
+# § 62 Abs. 1 TKG (name, summonable address, phone, email, website, an agent for service
+# when abroad), § 14 Abs. 4 UStG (tax id), and the account customers pay to.
+
+name  = "Stadtwerke Musterstadt GmbH"
+phone = "0800 1234567"          # a national landline or a free hotline
+email = "service@stadtwerke.example"
+web   = "www.stadtwerke.example"
+
+# Where customers pay to; the BIC is printed and goes into the GiroCode.
+iban = "DE02120300000000202051"
+bic  = "BYLADEM1001"
+
+# Required to collect by SEPA direct debit.
+creditor_id = "DE98ZZZ09999999999"
+
+# Optional: commercial register and managing directors, and the brand colour.
+register = "Amtsgericht Musterstadt HRB 1234 · Geschäftsführung: Erika Muster"
+accent   = "#0a5c8a"
+
+[address]
+street   = "Am Werk 1"
+postcode = "12345"
+city     = "Musterstadt"
+country  = "DE"
+
+# USt-IdNr. (`vat-id`) or Steuernummer (`tax-number`).
+[tax_id]
+kind  = "vat-id"
+value = "DE123456789"
+
+# Required when the address is abroad:
+# [agent]
+# name = "Zustellungsbevollmächtigte GmbH"
+# address = { street = "Friedrichstraße 1", postcode = "10117", city = "Berlin" }

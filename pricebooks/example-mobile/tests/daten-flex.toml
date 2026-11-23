@@ -1,0 +1,12 @@
+#:schema ../../schema.json
+# 2.5 GB: the first GB in tier 1, the remaining 1.5 GB in tier 2.
+[test.tiers]
+plan   = "daten-flex"
+start  = "2026-01-01"
+period = "2026-11"
+usage  = [{ id = "d1", kind = "data", date = "2026-11-08", quantity = 2_500_000_000 }]
+lines  = [
+  ["Daten Flex", "4.99"],
+  ["Datenvolumen – Stufe 1 (1 GB)", "3.00"],
+  ["Datenvolumen – Stufe 2 (1,5 GB)", "1.50"],
+]

@@ -1,0 +1,14 @@
+#:schema ../schema.json
+# A business brand: net prices. VAT is computed once per rate on the net total.
+[book]
+id       = "example-business"
+version  = "2026-11"
+prices   = "net"
+currency = "EUR"
+
+[tax.standard]
+rates = [{ from = "2021-01-01", percent = "19" }]
+
+[kind.calls-de]
+label   = "Anrufe in deutsche Netze"
+measure = "seconds"

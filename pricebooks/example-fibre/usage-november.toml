@@ -1,0 +1,7 @@
+# Usage for `telco price rate … --period 2026-11`: ids, kinds, dates and seconds —
+# never a destination number.
+usage = [
+  { id = "c1", kind = "calls-mobile", date = "2026-11-12", quantity = 754 },
+  { id = "c2", kind = "calls-landline", date = "2026-11-13", quantity = 1260 },
+  { id = "c3", kind = "calls-eu", date = "2026-11-20", quantity = 95 },
+]

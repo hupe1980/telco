@@ -1,0 +1,6 @@
+[toolchain]
+# The declared MSRV: every developer and CI lane compiles on exactly this
+# toolchain. Bumping it changes this file, `rust-version` in Cargo.toml and the
+# `msrv` variable in the justfile together.
+channel    = "1.94"
+components = ["rustfmt", "clippy"]

@@ -1,0 +1,147 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>The CLI · telco</title><meta content="telco price check, rate, diff and schema for tariff authors; telco demo, why, listen and events against the running services." name=description><link href=https://hupe1980.github.io/telco/docs/cli/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/cli.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content="The CLI" property=og:title><meta content="telco price check, rate, diff and schema for tariff authors; telco demo, why, listen and events against the running services." property=og:description><meta content=https://hupe1980.github.io/telco/docs/cli/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content="The CLI" name=twitter:title><meta content="telco price check, rate, diff and schema for tariff authors; telco demo, why, listen and events against the running services." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "The CLI",
+  "description": "telco price check, rate, diff and schema for tariff authors; telco demo, why, listen and events against the running services.",
+  "url": "https://hupe1980.github.io/telco/docs/cli/",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "isPartOf": { "@type": "WebSite", "name": "telco", "url": "https://hupe1980.github.io/telco" }
+}
+</script><body class=doc><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="doclayout wrap"><nav aria-label=Documentation class=docnav><form onsubmit="return false" class=docsearch role=search><label class=sr-only for=q>Search the documentation</label><input autocomplete=off id=q placeholder=Search… spellcheck=false type=search><ul hidden id=results></ul></form><ol><li><a href=https://hupe1980.github.io/telco/docs/getting-started/>Getting started</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a><li><a href=https://hupe1980.github.io/telco/docs/rating/>Rating a month</a><li><a href=https://hupe1980.github.io/telco/docs/totals/>Lines, totals and VAT</a><li><a href=https://hupe1980.github.io/telco/docs/explanations/>Explanations and traces</a><li><a href=https://hupe1980.github.io/telco/docs/golden-tests/>Golden tests</a><li aria-current=page class=here><a href=https://hupe1980.github.io/telco/docs/cli/>The CLI</a> <ul class=onthispage><li><a href=https://hupe1980.github.io/telco/docs/cli/#check>check</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#rate>rate</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#diff>diff</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#schema>schema</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#demo>demo</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#why>why</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#listen>listen</a><li><a href=https://hupe1980.github.io/telco/docs/cli/#events>events</a></ul><li><a href=https://hupe1980.github.io/telco/docs/refusals/>Refusals</a><li><a href=https://hupe1980.github.io/telco/docs/contracts/>Contract law</a><li><a href=https://hupe1980.github.io/telco/docs/billing/>Bills</a><li><a href=https://hupe1980.github.io/telco/docs/documents/>Documents</a><li><a href=https://hupe1980.github.io/telco/docs/design/>Design principles</a><li><a href=https://hupe1980.github.io/telco/docs/services/>The services</a><li><a href=https://hupe1980.github.io/telco/docs/events/>Events</a><li><a href=https://hupe1980.github.io/telco/docs/desk/>The Desk</a></ol></nav><article class=doccontent><nav aria-label=Breadcrumb class=crumbs><a href=https://hupe1980.github.io/telco/>Home</a><span aria-hidden=true>/</span><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><span aria-hidden=true>/</span><span>The CLI</span></nav><h1>The CLI</h1><p class=lede>telco price check, rate, diff and schema for tariff authors; telco demo, why, listen and events against the running services.<pre class="giallo z-l-code z-d-code"><code data-lang=plain><span class=giallo-l><span>telco price check &lt;BOOK_DIR> [--json]</span></span>
+<span class=giallo-l><span>telco price rate  &lt;BOOK_DIR> --plan &lt;ID> --start &lt;YYYY-MM-DD> [--end &lt;YYYY-MM-DD>]</span></span>
+<span class=giallo-l><span>                  --period &lt;YYYY-MM> [--usage &lt;FILE.toml>] [--json]</span></span>
+<span class=giallo-l><span>telco price diff  &lt;OLD_DIR> &lt;NEW_DIR> [--format text|json|markdown]</span></span>
+<span class=giallo-l><span>telco price schema</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>telco demo                    [--contractd URL] [--billd URL]     # TELCO_TOKEN</span></span>
+<span class=giallo-l><span>telco why &lt;BILL_ID> [N]       [--url URL]                         # TELCO_TOKEN</span></span>
+<span class=giallo-l><span>telco listen [--types T,…] [--json] [--all]                       # TELCO_TOKEN</span></span>
+<span class=giallo-l><span>telco listen --webhook ADDR --secret S                            # TELCO_WEBHOOK_SECRET</span></span>
+<span class=giallo-l><span>telco events list</span></span>
+<span class=giallo-l><span>telco events schema &lt;TYPE> | --out DIR</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>--edge URL   (any command, TELCO_EDGE) reach both services through the Desk's edge</span></span></code></pre><p>The <code>price</code> commands need only the book. The others talk to running services: by default contractd on <code>127.0.0.1:9401</code> and billd on <code>127.0.0.1:9402</code> (<code>just dev</code>); <code>--edge http://localhost:9400</code> reaches both through the Desk's edge instead, which is all <code>just demo</code> publishes. <code>NO_COLOR</code> turns colour off.<h2 id=check><a aria-label="Anchor link for: check" class=zola-anchor href=#check>check</a></h2><p>Compiles the book and runs its golden tests.<pre class="giallo z-l-code z-d-code"><code data-lang=plain><span class=giallo-l><span>$ telco price check pricebooks/example-fibre</span></span>
+<span class=giallo-l><span>example-fibre 2026-11  sha256:fe9fd12f8962…  1 plan · 9 tests</span></span>
+<span class=giallo-l><span>  ✓ ending-mid-month</span></span>
+<span class=giallo-l><span>  ✓ first-month</span></span>
+<span class=giallo-l><span>  …</span></span>
+<span class=giallo-l><span>all 9 passed</span></span></code></pre><p>Exit codes: <code>0</code> all passed, <code>1</code> a test failed, <code>2</code> the book was refused. A refusal names the file, line and column, and a fix:<pre class="giallo z-l-code z-d-code"><code data-lang=plain><span class=giallo-l><span>error[book.unknown-key]: unknown key „recuring“</span></span>
+<span class=giallo-l><span>  --> plans/glasfaser-1000.toml:4:9</span></span>
+<span class=giallo-l><span>  = fix: did you mean „recurring“?</span></span></code></pre><h2 id=rate><a aria-label="Anchor link for: rate" class=zola-anchor href=#rate>rate</a></h2><p>Rates one plan for one month and prints the lines with their explanations and the VAT breakdown. The usage file has the same shape as a golden test's usage:<pre class="giallo z-l-code z-d-code"><code data-lang=toml><span class=giallo-l><span>usage</span><span class="z-l-6 z-d-9"> =</span><span> [</span></span>
+<span class=giallo-l><span>  {</span><span> id</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">c1</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> kind</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">calls-mobile</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> date</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2026-11-12</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> quantity</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-9 z-d-11"> 754</span><span> }</span><span class="z-l-6 z-d-9">,</span></span>
+<span class=giallo-l><span>  {</span><span> id</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">c2</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> kind</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">calls-landline</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> date</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2026-11-13</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> quantity</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-9 z-d-11"> 1260</span><span> }</span><span class="z-l-6 z-d-9">,</span></span>
+<span class=giallo-l><span>]</span></span></code></pre><p><code>--json</code> prints one JSON document with every charge, its trace and the totals — the form to pipe into other tools.<h2 id=diff><a aria-label="Anchor link for: diff" class=zola-anchor href=#diff>diff</a></h2><p><code>telco price diff &lt;old> &lt;new></code> shows what a new version of a book does to the bills before anyone pays it. Every plan is rated for a regular month (the seventh month of a contract, past the usual promotions and one-off charges) and every golden test of the new book under both versions; the changes come largest first, with one sentence at the end.<pre class="giallo z-l-code z-d-code"><code data-lang=plain><span class=giallo-l><span>$ telco price diff pricebooks/example-fibre ../next/example-fibre</span></span>
+<span class=giallo-l><span>Preisbuch example-fibre@2026-11 → example-fibre@2026-12</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>  Fall                                        Monat     vorher    nachher  Differenz</span></span>
+<span class=giallo-l><span>  Glasfaser 1000 · regulärer Monat          2027-05    59,97 €    62,97 €    +3,00 €</span></span>
+<span class=giallo-l><span>  second-month (Glasfaser 1000)             2026-11    32,44 €    35,44 €    +3,00 €</span></span>
+<span class=giallo-l><span>  first-month (Glasfaser 1000)              2026-10    85,47 €    87,02 €    +1,55 €</span></span>
+<span class=giallo-l><span>  Glasfaser 2000 · regulärer Monat          2027-05    69,97 €    69,97 €    ±0,00 €</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>3 Fälle teurer.</span></span></code></pre><p><code>--format markdown</code> prints the same as a table for a pull request (unchanged cases counted, not listed); <code>--format json</code> as one document with exact amounts. A plan only in one book is named as new or removed; a scenario one book refuses shows the refusal code instead of an amount.<h2 id=schema><a aria-label="Anchor link for: schema" class=zola-anchor href=#schema>schema</a></h2><p><code>telco price schema</code> prints the JSON Schema (draft 2020-12) of a book file — header, plans, kinds, tax and golden tests — with a description for every key. The sample books name it on their first line, so Taplo and Tombi (the TOML language servers in VS Code, Zed, Helix and JetBrains IDEs) complete keys, explain them on hover and underline an unknown one:<pre class="giallo z-l-code z-d-code"><code data-lang=toml><span class=giallo-l><span class="z-l-10 z-l-i z-d-4 z-d-i">#</span><span class="z-l-10 z-l-i z-d-4 z-d-i">:schema ../../schema.json</span></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">glasfaser-1000</span><span>]</span></span>
+<span class=giallo-l><span>name</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Glasfaser 1000</span><span class="z-l-8 z-d-8">"</span></span></code></pre><p>The schema is generated from the types that parse the files, so it cannot drift; a test keeps <code>pricebooks/schema.json</code> equal to it.<h2 id=demo><a aria-label="Anchor link for: demo" class=zola-anchor href=#demo>demo</a></h2><p><code>telco demo</code> plays a year through running services and proves it adds up: three customers sign up, one changes plan, one has usage, one ends its contract, one bill is cancelled with a Stornorechnung, and in the last months a public authority signs up without an invoice e-mail, so its first bill waits in the Desk's Eingang. Each month contractd's clock moves first, then billd's. Then every bill and account is checked — lines sum to the bill, numbers rise, a Stornorechnung negates exactly its bill, no month is billed twice, and the ledger's receivable equals the bills.<pre class="giallo z-l-code z-d-code"><code data-lang=plain><span class=giallo-l><span>$ just seed        # = TELCO_TOKEN=dev-token-0123456789 telco demo</span></span>
+<span class=giallo-l><span>✓ 12 Monate, 26 Rechnungen, 1 Storno, 0 Cent Differenz. 1 Rechnung wartet auf eine E-Mail-Adresse — im Desk unter Eingang.</span></span></code></pre><p>It exits 1 naming each broken invariant, and refuses to start against a service on the system clock — before it writes anything. The seeder of <code>just demo</code> is this command.<h2 id=why><a aria-label="Anchor link for: why" class=zola-anchor href=#why>why</a></h2><p><code>telco why &lt;bill-id> [n]</code> prints a sealed bill's lines, or line n, with the explanation the bill carries:<pre class="giallo z-l-code z-d-code"><code data-lang=plain><span class=giallo-l><span>$ TELCO_TOKEN=dev-token-0123456789 telco why 01a1f7c8-… 1</span></span>
+<span class=giallo-l><span>Rechnung RE-2026-000001</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>Glasfaser-Anschluss</span></span>
+<span class=giallo-l><span>   1  Glasfaser 1000             05.10.2026 – 31.10.2026     43,54 €</span></span>
+<span class=giallo-l><span>      Warum? „Glasfaser 1000" anteilig für 27 von 31 Tagen …</span></span></code></pre><h2 id=listen><a aria-label="Anchor link for: listen" class=zola-anchor href=#listen>listen</a></h2><p><code>telco listen</code> follows both services' feeds and prints one line per event as it happens, each aggregate in its colour; <code>--types bill,contract.ended</code> filters (a bare aggregate means all its types), <code>--json</code> prints the envelopes for <code>jq</code>, <code>--all</code> starts from the beginning. With <code>--webhook 127.0.0.1:9199 --secret whsec_…</code> it receives deliveries instead and checks each signature — a way to rehearse a subscriber. See <a href=https://hupe1980.github.io/telco/docs/events/#watching-them>Events</a>.<h2 id=events><a aria-label="Anchor link for: events" class=zola-anchor href=#events>events</a></h2><p><code>telco events list</code> prints every type with its source and meaning; <code>telco events schema bill.held</code> prints one type's JSON Schema; <code>--out schemas/events</code> writes all of them (<code>just schemas</code>), as committed in the repository.<nav aria-label=Pagination class=pager><a class=prev href=https://hupe1980.github.io/telco/docs/golden-tests/><span>Previous</span>Golden tests</a><a class=next href=https://hupe1980.github.io/telco/docs/refusals/><span>Next</span>Refusals</a></nav><p class=edit><a href=https://github.com/hupe1980/telco/edit/main/site/content/docs/cli.md rel=noopener> Improve this page on GitHub </a></article></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script defer src=https://hupe1980.github.io/telco/elasticlunr.min.js></script><script defer src=https://hupe1980.github.io/telco/search_index.en.js></script><script>// Client-side search over the static index Zola builds. No server, no third
+// party, no tracking — the index is a file the page fetches once.
+window.addEventListener('load', function () {
+  var input = document.getElementById('q');
+  var list = document.getElementById('results');
+  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+
+  var index = elasticlunr.Index.load(window.searchIndex);
+
+  function render(hits) {
+    list.innerHTML = '';
+    if (!hits.length) { list.hidden = true; return; }
+    hits.slice(0, 8).forEach(function (hit) {
+      var doc = index.documentStore.getDoc(hit.ref);
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = hit.ref;
+      a.textContent = doc.title;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', function () {
+    var term = input.value.trim();
+    if (term.length < 2) { list.hidden = true; return; }
+    render(index.search(term, { bool: 'AND', expand: true }));
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  });
+
+  // `/` focuses search, the convention every documentation site shares.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+});</script>

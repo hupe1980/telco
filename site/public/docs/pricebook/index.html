@@ -1,0 +1,167 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>The price book · telco</title><meta content="The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts." name=description><link href=https://hupe1980.github.io/telco/docs/pricebook/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/pricebook.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content="The price book" property=og:title><meta content="The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts." property=og:description><meta content=https://hupe1980.github.io/telco/docs/pricebook/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content="The price book" name=twitter:title><meta content="The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "The price book",
+  "description": "The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts.",
+  "url": "https://hupe1980.github.io/telco/docs/pricebook/",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "isPartOf": { "@type": "WebSite", "name": "telco", "url": "https://hupe1980.github.io/telco" }
+}
+</script><body class=doc><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="doclayout wrap"><nav aria-label=Documentation class=docnav><form onsubmit="return false" class=docsearch role=search><label class=sr-only for=q>Search the documentation</label><input autocomplete=off id=q placeholder=Search… spellcheck=false type=search><ul hidden id=results></ul></form><ol><li><a href=https://hupe1980.github.io/telco/docs/getting-started/>Getting started</a><li aria-current=page class=here><a href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a> <ul class=onthispage><li><a href=https://hupe1980.github.io/telco/docs/pricebook/#the-header-and-the-tax-table>The header and the tax table</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/#usage-kinds>Usage kinds</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/#a-plan>A plan</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/#limits>Limits</a></ul><li><a href=https://hupe1980.github.io/telco/docs/rating/>Rating a month</a><li><a href=https://hupe1980.github.io/telco/docs/totals/>Lines, totals and VAT</a><li><a href=https://hupe1980.github.io/telco/docs/explanations/>Explanations and traces</a><li><a href=https://hupe1980.github.io/telco/docs/golden-tests/>Golden tests</a><li><a href=https://hupe1980.github.io/telco/docs/cli/>The CLI</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/>Refusals</a><li><a href=https://hupe1980.github.io/telco/docs/contracts/>Contract law</a><li><a href=https://hupe1980.github.io/telco/docs/billing/>Bills</a><li><a href=https://hupe1980.github.io/telco/docs/documents/>Documents</a><li><a href=https://hupe1980.github.io/telco/docs/design/>Design principles</a><li><a href=https://hupe1980.github.io/telco/docs/services/>The services</a><li><a href=https://hupe1980.github.io/telco/docs/events/>Events</a><li><a href=https://hupe1980.github.io/telco/docs/desk/>The Desk</a></ol></nav><article class=doccontent><nav aria-label=Breadcrumb class=crumbs><a href=https://hupe1980.github.io/telco/>Home</a><span aria-hidden=true>/</span><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><span aria-hidden=true>/</span><span>The price book</span></nav><h1>The price book</h1><p class=lede>The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts.<p>A price book is a directory. <code>book.toml</code> holds the header, the tax table and the usage kinds; plans and golden tests may live in any <code>*.toml</code> below it — by convention <code>plans/</code> and <code>tests/</code>. Keys are English, labels are German because they are printed on the bill. <strong>Unknown keys are refused</strong>, with the nearest valid key as a suggestion, so a typo never silently drops a price.<p>Amounts are strings (<code>"49.99"</code>): a float never exists, not even while parsing.<h2 id=the-header-and-the-tax-table><a aria-label="Anchor link for: the-header-and-the-tax-table" class=zola-anchor href=#the-header-and-the-tax-table>The header and the tax table</a></h2><pre class="giallo z-l-code z-d-code"><code data-lang=toml><span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">book</span><span>]</span></span>
+<span class=giallo-l><span>id</span><span class="z-l-6 z-d-9">       =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">example-fibre</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>version</span><span class="z-l-6 z-d-9">  =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2026-11</span><span class="z-l-8 z-d-8">"</span><span class="z-l-10 z-l-i z-d-4 z-d-i">          #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> printed in every explanation</span></span>
+<span class=giallo-l><span>prices</span><span class="z-l-6 z-d-9">   =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">gross</span><span class="z-l-8 z-d-8">"</span><span class="z-l-10 z-l-i z-d-4 z-d-i">            #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> gross: consumer prices incl. VAT · net: business prices</span></span>
+<span class=giallo-l><span>currency</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">EUR</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">tax</span><span>.</span><span class="z-l-1 z-d-3">standard</span><span>]</span></span>
+<span class=giallo-l><span>rates</span><span class="z-l-6 z-d-9"> =</span><span> [</span></span>
+<span class=giallo-l><span>  {</span><span> from</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2007-01-01</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> percent</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">19</span><span class="z-l-8 z-d-8">"</span><span> }</span><span class="z-l-6 z-d-9">,</span></span>
+<span class=giallo-l><span>  {</span><span> from</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2020-07-01</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> percent</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">16</span><span class="z-l-8 z-d-8">"</span><span> }</span><span class="z-l-6 z-d-9">,</span></span>
+<span class=giallo-l><span>  {</span><span> from</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2021-01-01</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> percent</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">19</span><span class="z-l-8 z-d-8">"</span><span> }</span><span class="z-l-6 z-d-9">,</span></span>
+<span class=giallo-l><span>]</span></span></code></pre><p>Rates carry the date they start, so re-rating December 2020 uses 16 %, and a month that crosses a change is split at the change date.<h2 id=usage-kinds><a aria-label="Anchor link for: usage-kinds" class=zola-anchor href=#usage-kinds>Usage kinds</a></h2><p>A kind is what a usage record is: a destination class for voice, data, SMS, counted events. It has a label and a measure — <code>seconds</code>, <code>bytes</code> or <code>count</code>.<pre class="giallo z-l-code z-d-code"><code data-lang=toml><span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">kind</span><span>.</span><span class="z-l-1 z-d-3">calls-mobile</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9">   =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Anrufe in Mobilfunknetze</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>measure</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">seconds</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">kind</span><span>.</span><span class="z-l-1 z-d-3">calls-eu</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9">   =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Anrufe ins EU-Ausland</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>measure</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">seconds</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>eu</span><span class="z-l-6 z-d-9">      =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">call</span><span class="z-l-8 z-d-8">"</span><span class="z-l-10 z-l-i z-d-4 z-d-i">                #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> checked against the EU cap (0,19 €/min excl. VAT)</span></span></code></pre><p><code>eu = "call"</code> or <code>eu = "sms"</code> marks regulated intra-EU communications; a book whose price for them exceeds the cap of Regulation (EU) 2015/2120 Art. 5a is refused. In a gross book the price is converted to net first.<h2 id=a-plan><a aria-label="Anchor link for: a-plan" class=zola-anchor href=#a-plan>A plan</a></h2><pre class="giallo z-l-code z-d-code"><code data-lang=toml><span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">glasfaser-1000</span><span>]</span></span>
+<span class=giallo-l><span>name</span><span class="z-l-6 z-d-9">     =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Glasfaser 1000</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>tax</span><span class="z-l-6 z-d-9">      =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">standard</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>included</span><span class="z-l-6 z-d-9"> =</span><span> [</span><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">calls-landline</span><span class="z-l-8 z-d-8">"</span><span>]</span><span class="z-l-10 z-l-i z-d-4 z-d-i">   #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> a flat: rated at zero, still traced</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">glasfaser-1000</span><span>.</span><span class="z-l-1 z-d-3">recurring</span><span>.</span><span class="z-l-1 z-d-3">base</span><span>]</span><span class="z-l-10 z-l-i z-d-4 z-d-i">   #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> monthly, billed in advance, prorated by day</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9">  =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Glasfaser 1000</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>amount</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">49.99</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">glasfaser-1000</span><span>.</span><span class="z-l-1 z-d-3">one-off</span><span>.</span><span class="z-l-1 z-d-3">setup</span><span>]</span><span class="z-l-10 z-l-i z-d-4 z-d-i">    #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> billed in the month of the contract start</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9">  =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Bereitstellung</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>amount</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">69.99</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>on</span><span class="z-l-6 z-d-9">     =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">start</span><span class="z-l-8 z-d-8">"</span><span class="z-l-10 z-l-i z-d-4 z-d-i">                       #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> or "end"</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">glasfaser-1000</span><span>.</span><span class="z-l-1 z-d-3">discount</span><span>.</span><span class="z-l-1 z-d-3">welcome</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9">  =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Aktionsrabatt</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>amount</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">-30.00</span><span class="z-l-8 z-d-8">"</span><span class="z-l-10 z-l-i z-d-4 z-d-i">                      #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> or: percent = "10"</span></span>
+<span class=giallo-l><span>scope</span><span class="z-l-6 z-d-9">  =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">base</span><span class="z-l-8 z-d-8">"</span><span class="z-l-10 z-l-i z-d-4 z-d-i">                        #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> a recurring item, or "recurring" for all</span></span>
+<span class=giallo-l><span>months</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-9 z-d-11"> 3</span><span class="z-l-10 z-l-i z-d-4 z-d-i">                             #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> month 1 is the month the contract starts</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">glasfaser-1000</span><span>.</span><span class="z-l-1 z-d-3">usage</span><span>.</span><span class="z-l-1 z-d-3">calls-mobile</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Anrufe in Mobilfunknetze</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>price</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">0.19</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>per</span><span class="z-l-6 z-d-9">   =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1 min</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>round</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">60/60</span><span class="z-l-8 z-d-8">"</span></span></code></pre><h3 id=unit-rounding-the-takt><a aria-label="Anchor link for: unit-rounding-the-takt" class=zola-anchor href=#unit-rounding-the-takt>Unit rounding (the Takt)</a></h3><p>Every usage charge states how one event's quantity is rounded, and the bill prints it:<table><thead><tr><th><code>round</code><th>Meaning<tbody><tr><td><code>"60/60"</code><td>at least 60 s, then whole minutes<tr><td><code>"60/1"</code><td>at least 60 s, then per second<tr><td><code>"1/1"</code><td>per second<tr><td><code>"1 KB"</code><td>data rounded up to whole KB (1 000 bytes; <code>KiB</code> for 1 024)<tr><td><code>"none"</code><td>no rounding (counts)</table><p>The price is per <code>per</code> and applied pro rata to the rounded quantity: 1,5 GB at 2,00 € per GB is 3,00 €. Money is never rounded per event — only the line is.<h3 id=allowances-and-tiers><a aria-label="Anchor link for: allowances-and-tiers" class=zola-anchor href=#allowances-and-tiers>Allowances and tiers</a></h3><pre class="giallo z-l-code z-d-code"><code data-lang=toml><span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">smart-25</span><span>.</span><span class="z-l-1 z-d-3">allowance</span><span>.</span><span class="z-l-1 z-d-3">data</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Inklusivvolumen 25 GB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>kinds</span><span class="z-l-6 z-d-9"> =</span><span> [</span><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">data</span><span class="z-l-8 z-d-8">"</span><span>]</span></span>
+<span class=giallo-l><span>units</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">25 GB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">smart-25</span><span>.</span><span class="z-l-1 z-d-3">usage</span><span>.</span><span class="z-l-1 z-d-3">data</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Datenvolumen über 25 GB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>price</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2.00</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>per</span><span class="z-l-6 z-d-9">   =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1 GB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>round</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1 KB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span>[</span><span class="z-l-1 z-d-3">plan</span><span>.</span><span class="z-l-1 z-d-3">daten-flex</span><span>.</span><span class="z-l-1 z-d-3">usage</span><span>.</span><span class="z-l-1 z-d-3">data</span><span>]</span></span>
+<span class=giallo-l><span>label</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Datenvolumen</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>per</span><span class="z-l-6 z-d-9">   =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1 GB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>round</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1 MB</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span>tiers</span><span class="z-l-6 z-d-9"> =</span><span> [</span></span>
+<span class=giallo-l><span>  {</span><span> up_to</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1 GB</span><span class="z-l-8 z-d-8">"</span><span class="z-l-6 z-d-9">,</span><span> price</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">3.00</span><span class="z-l-8 z-d-8">"</span><span> }</span><span class="z-l-6 z-d-9">,</span></span>
+<span class=giallo-l><span>  {</span><span> price</span><span class="z-l-6 z-d-9"> =</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">1.00</span><span class="z-l-8 z-d-8">"</span><span> }</span><span class="z-l-6 z-d-9">,</span><span class="z-l-10 z-l-i z-d-4 z-d-i">               #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> the last tier is open-ended</span></span>
+<span class=giallo-l><span>]</span></span></code></pre><p>Allowances are drawn in date order on rounded units; tiers apply to the cumulative billable units of the month.<h2 id=limits><a aria-label="Anchor link for: limits" class=zola-anchor href=#limits>Limits</a></h2><p>A book has at most 256 files of 1 MiB each, 1 000 plans and 64 tiers per charge, and amounts of at most 10¹². Anything beyond is refused before it is parsed.<nav aria-label=Pagination class=pager><a class=prev href=https://hupe1980.github.io/telco/docs/getting-started/><span>Previous</span>Getting started</a><a class=next href=https://hupe1980.github.io/telco/docs/rating/><span>Next</span>Rating a month</a></nav><p class=edit><a href=https://github.com/hupe1980/telco/edit/main/site/content/docs/pricebook.md rel=noopener> Improve this page on GitHub </a></article></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script defer src=https://hupe1980.github.io/telco/elasticlunr.min.js></script><script defer src=https://hupe1980.github.io/telco/search_index.en.js></script><script>// Client-side search over the static index Zola builds. No server, no third
+// party, no tracking — the index is a file the page fetches once.
+window.addEventListener('load', function () {
+  var input = document.getElementById('q');
+  var list = document.getElementById('results');
+  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+
+  var index = elasticlunr.Index.load(window.searchIndex);
+
+  function render(hits) {
+    list.innerHTML = '';
+    if (!hits.length) { list.hidden = true; return; }
+    hits.slice(0, 8).forEach(function (hit) {
+      var doc = index.documentStore.getDoc(hit.ref);
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = hit.ref;
+      a.textContent = doc.title;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', function () {
+    var term = input.value.trim();
+    if (term.length < 2) { list.hidden = true; return; }
+    render(index.search(term, { bool: 'AND', expand: true }));
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  });
+
+  // `/` focuses search, the convention every documentation site shares.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+});</script>

@@ -1,0 +1,39 @@
+#:schema ../../schema.json
+[plan.smart-25]
+name     = "Smart 25"
+tax      = "standard"
+included = ["calls-de"]
+
+[plan.smart-25.recurring.base]
+label  = "Smart 25"
+amount = "9.99"
+
+[plan.smart-25.allowance.data]
+label = "Inklusivvolumen 25 GB"
+kinds = ["data"]
+units = "25 GB"
+
+# Beyond the allowance: 2.00 € per GB, the volume rounded up to whole KB per session.
+[plan.smart-25.usage.data]
+label = "Datenvolumen über 25 GB"
+price = "2.00"
+per   = "1 GB"
+round = "1 KB"
+
+[plan.smart-25.usage.sms]
+label = "SMS"
+price = "0.09"
+per   = "1"
+round = "none"
+
+[plan.smart-25.usage.calls-eu]
+label = "Anrufe ins EU-Ausland"
+price = "0.19"
+per   = "1 min"
+round = "60/1"
+
+[plan.smart-25.usage.sms-eu]
+label = "SMS ins EU-Ausland"
+price = "0.06"
+per   = "1"
+round = "none"

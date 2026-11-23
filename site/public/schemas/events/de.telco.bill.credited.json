@@ -1,0 +1,28 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.credited.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.bill.credited",
+  "description": "A Stornorechnung cancelled a bill: id, number, the cited number.",
+  "type": "object",
+  "properties": {
+    "cites": {
+      "description": "The number of the bill it cancels.",
+      "type": "string"
+    },
+    "id": {
+      "description": "The Stornorechnung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "description": "Its number (`ST-2026-000001`).",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "number",
+    "cites"
+  ]
+}

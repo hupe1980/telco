@@ -1,0 +1,33 @@
+#:schema ../schema.json
+# A fibre brand of a regional operator. Consumer prices, so the book is gross: the
+# amounts here are what the customer pays, and VAT is extracted from the total.
+[book]
+id       = "example-fibre"
+version  = "2026-11"
+prices   = "gross"
+currency = "EUR"
+
+# German standard VAT, including the 2020 reduction, so old periods re-rate exactly.
+[tax.standard]
+rates = [
+  { from = "2007-01-01", percent = "19" },
+  { from = "2020-07-01", percent = "16" },
+  { from = "2021-01-01", percent = "19" },
+]
+
+[kind.calls-landline]
+label   = "Anrufe ins deutsche Festnetz"
+measure = "seconds"
+
+[kind.calls-mobile]
+label   = "Anrufe in Mobilfunknetze"
+measure = "seconds"
+
+[kind.calls-eu]
+label   = "Anrufe ins EU-Ausland"
+measure = "seconds"
+eu      = "call"
+
+[kind.calls-premium]
+label   = "Anrufe zu Sonderrufnummern"
+measure = "seconds"

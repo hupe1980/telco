@@ -1,0 +1,2 @@
+# The sample bills are published byte for byte: never touch their line endings.
+samples/** -text

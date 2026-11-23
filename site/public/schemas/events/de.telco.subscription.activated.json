@@ -1,0 +1,23 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.activated.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.subscription.activated",
+  "description": "The service works from this day; billing starts.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "state": {
+      "description": "`active`.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "state"
+  ]
+}

@@ -1,0 +1,528 @@
+openapi: 3.1.0
+info:
+  title: billd
+  version: 0.1.0
+  description: >-
+    Price books, usage, the open bill, sealed bills with their HTML, PDF and e-invoice,
+    Stornorechnungen and balances — billed from a projection of contract facts that arrive
+    at /inbox as signed CloudEvents and are read back from the source. Its own events
+    (source urn:telco:billd) are on /events. Every request except /health,
+    /openapi.yaml, /event-types and /inbox (signed instead) needs a bearer token. Errors
+    are RFC 9457 problems. /clock exists only with a test clock; /mcp (read-only tools)
+    only with TELCO_MCP=on.
+servers:
+  - url: http://127.0.0.1:9402
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    idempotency:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >-
+        On any POST: a retry with the same key gets the first answer again (with
+        Idempotent-Replayed: true), never a second effect. Per caller, bound to the method,
+        path and body, kept 24 hours; 5xx answers are not kept.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Date: { type: string, format: date }
+    Problem:
+      type: object
+      required: [type, title, status, code, detail]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          enum:
+            - auth.missing
+            - auth.forbidden
+            - webhook.url-forbidden
+            - webhook.exists
+            - webhook.configured
+            - webhook.limit
+            - webhook.unconfigured
+            - webhook.orphaned
+            - idempotency.invalid
+            - idempotency.mismatch
+            - idempotency.in-progress
+            - input.invalid
+            - rate.unknown-plan
+            - request.invalid
+            - request.too-large
+            - not-found
+            - internal
+            - contract.term-too-long
+            - contract.notice-too-long
+            - contract.invalid-terms
+            - contract.awaiting-approval
+            - contract.state
+            - contract.not-effective
+            - contract.already-terminated
+            - contract.no-transparency-block
+            - contract.addon-extends-term
+            - subscription.transition
+            - subscription.plan-overlap
+            - identifier.taken
+            - account.parent-mismatch
+            - account.customer-mismatch
+            - usage.conflict
+            - usage.period-closed
+            - usage.unknown-subscription
+            - bill.unknown-book
+            - bill.mixed-prices
+            - bill.already-credited
+            - bill.not-creditable
+            - bill.no-einvoice
+            - bill.einvoice-invalid
+            - account.invalid-iban
+            - account.mandate-incomplete
+            - account.no-creditor-id
+            - letter.not-applicable
+            - document.issuer-invalid
+            - document.payment-invalid
+            - render.busy
+            - render.failed
+            - ledger.unavailable
+            - inbox.unauthenticated
+            - inbox.source-unavailable
+        detail: { type: string }
+        rule: { type: string, description: Legal rule id, e.g. DE-TKG-56-1-term }
+        fix: { type: string }
+        pointer: { type: string, description: "The part of the request the problem is about, as a JSON pointer (/account/iban)" }
+    CloudEvent:
+      type: object
+      description: A CloudEvents 1.0 envelope; the same on the feed and on a webhook.
+      required: [specversion, id, source, type, subject, time, datacontenttype, sequence, businessdate, data]
+      properties:
+        specversion: { type: string, const: "1.0" }
+        id: { type: string, format: uuid, description: De-duplicate on this }
+        source: { type: string, const: "urn:telco:billd" }
+        type: { type: string, pattern: "^de\\.telco\\.bill\\.[a-z-]+$" }
+        subject: { type: string, description: "The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}" }
+        time: { type: string, format: date-time, description: When telco recorded the fact (UTC) }
+        datacontenttype: { type: string, const: application/json }
+        sequence: { type: string, description: The position in the feed (CloudEvents sequence extension) }
+        businessdate: { $ref: "#/components/schemas/Date" }
+        orderref: { type: string, description: "The seller's order reference, on every event of a contract that came through POST /signups" }
+        data: { type: object, description: Ids, states, dates and rule ids — never a name, an address or an amount }
+    NewCustomer:
+      type: object
+      additionalProperties: false
+      required: [name, street, postcode, city, consumer, salutation]
+      properties:
+        name: { type: string }
+        street: { type: string }
+        postcode: { type: string }
+        city: { type: string }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+        consumer: { type: boolean }
+        salutation: { type: string, enum: [sie, du] }
+    NewAccount:
+      type: object
+      additionalProperties: false
+      required: [customer]
+      properties:
+        customer: { type: string, format: uuid }
+        payment_terms_days: { type: integer, minimum: 0, maximum: 90 }
+        vat_id: { type: string }
+        buyer_reference: { type: string }
+        peppol_id: { type: string }
+        parent: { type: string, format: uuid }
+        invoice_email: { type: string, format: email, description: Where e-invoices go; XRechnung needs it }
+        payment_method: { type: string, enum: [transfer, direct-debit], default: transfer }
+        mandate_reference: { type: string, maxLength: 35, description: Required for direct-debit }
+        mandate_signed_on: { $ref: "#/components/schemas/Date" }
+        iban: { type: string, description: The debtor IBAN; required for direct-debit; answers show it masked }
+    NewContract:
+      type: object
+      additionalProperties: false
+      required: [customer, billing_account, start, initial_months, notice_months, renews, summary_before_conclusion]
+      properties:
+        customer: { type: string, format: uuid }
+        billing_account: { type: string, format: uuid }
+        start: { $ref: "#/components/schemas/Date" }
+        initial_months: { type: integer, minimum: 0, maximum: 120 }
+        notice_months: { type: integer, minimum: 0, maximum: 24 }
+        renews: { type: boolean }
+        summary_before_conclusion: { type: boolean }
+        bundle_code: { type: string }
+    Approval:
+      type: object
+      additionalProperties: false
+      required: [approved_on]
+      properties: { approved_on: { $ref: "#/components/schemas/Date" } }
+    NewTermination:
+      type: object
+      additionalProperties: false
+      required: [received_on]
+      properties:
+        received_on: { $ref: "#/components/schemas/Date" }
+        requested_on: { $ref: "#/components/schemas/Date" }
+    Termination:
+      type: object
+      properties:
+        effective: { $ref: "#/components/schemas/Date" }
+        basis: { type: string, enum: [initial-term-end, ends-without-renewal, renewed-one-month, indefinite-notice] }
+        rule: { type: [string, "null"] }
+        requested_later: { type: boolean }
+    NewSubscription:
+      type: object
+      additionalProperties: false
+      required: [product, plan, book_version]
+      properties:
+        product: { type: string }
+        plan: { type: string }
+        book_version: { type: string }
+        term_months: { type: integer, minimum: 1, maximum: 120 }
+        term_extension_consent: { type: boolean }
+    OnDate:
+      type: object
+      additionalProperties: false
+      required: [on]
+      properties: { on: { $ref: "#/components/schemas/Date" } }
+    PlanChange:
+      type: object
+      additionalProperties: false
+      required: [plan, book_version, from]
+      properties:
+        plan: { type: string }
+        book_version: { type: string }
+        from: { $ref: "#/components/schemas/Date" }
+    NewIdentifier:
+      type: object
+      additionalProperties: false
+      required: [kind, value, from]
+      properties:
+        kind: { type: string, enum: [line, msisdn, imsi, api-key] }
+        value: { type: string, minLength: 1, maxLength: 128 }
+        from: { $ref: "#/components/schemas/Date" }
+    UsageBatch:
+      type: object
+      additionalProperties: false
+      required: [records]
+      properties:
+        records:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [subscription, id, kind, date, quantity]
+            properties:
+              subscription: { type: string, format: uuid }
+              id: { type: string, minLength: 1, maxLength: 128 }
+              kind: { type: string }
+              date: { $ref: "#/components/schemas/Date" }
+              quantity: { type: integer, minimum: 0 }
+    CreditNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties: { reason: { type: string, minLength: 1 } }
+    Object: { type: object }
+  responses:
+    Problem:
+      description: An RFC 9457 problem
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Ok:
+      description: The resource
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Object" }
+    Html:
+      description: A self-contained, accessible HTML page
+      content:
+        text/html:
+          schema: { type: string }
+    Pdf:
+      description: One PDF that conforms to PDF/UA-1 and PDF/A-3b; a business bill embeds its e-invoice (ZUGFeRD). Stored at the first request; the ETag is its SHA-256.
+      content:
+        application/pdf:
+          schema: { type: string, format: binary }
+paths:
+  /health:
+    get:
+      operationId: health
+      security: []
+      description: "The detail for people and the Desk: clock, database, subscribers."
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /health/live:
+    get:
+      operationId: healthLive
+      security: []
+      description: "200 while the process serves. A platform restarts on this one only."
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /health/ready:
+    get:
+      operationId: healthReady
+      security: []
+      description: "200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one."
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "503": { description: Not ready, with reasons, content: { application/json: { schema: { type: object } } } }
+  /openapi.yaml:
+    get:
+      operationId: getOpenApi
+      security: []
+      description: This document.
+      responses: { "200": { description: The OpenAPI 3.1 document, content: { application/yaml: { schema: { type: string } } } } }
+  /event-types:
+    get:
+      operationId: listEventTypes
+      security: []
+      description: The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields.
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /inbox:
+    post:
+      operationId: receiveEvent
+      security: []
+      description: >-
+        Contract facts arrive here as one CloudEvents 1.0 envelope (structured mode,
+        application/cloudevents+json), signed per Standard Webhooks (webhook-id = the
+        event id, webhook-timestamp, webhook-signature v1). billd reads the subject's
+        current state from its source and replaces its projection. A redelivery answers
+        `duplicate`; 401 for a bad signature, 503 when the source cannot be read (deliver
+        again later).
+      parameters:
+        - { name: webhook-id, in: header, required: true, schema: { type: string } }
+        - { name: webhook-timestamp, in: header, required: true, schema: { type: integer } }
+        - { name: webhook-signature, in: header, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/cloudevents+json: { schema: { type: object, required: [specversion, id, source, type, subject], description: "A CloudEvents 1.0 envelope from the source (urn:telco:contractd or a replacement): de.telco.customer.*, billing-account.*, contract.*, subscription.*" } } } }
+      responses:
+        "200":
+          description: Taken
+          content:
+            application/json:
+              schema: { type: object, required: [outcome], properties: { outcome: { type: string, enum: [applied, ignored, gone, duplicate] } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /usage:
+    post:
+      parameters: [{ $ref: "#/components/parameters/idempotency" }]
+      operationId: postUsage
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UsageBatch" } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /billing-accounts/{id}/open-bill:
+    get:
+      operationId: getOpenBill
+      description: The bill the next seal would produce (default next month).
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: period, in: query, schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /billing-accounts/{id}/open-bill/html:
+    get:
+      operationId: getOpenBillPage
+      description: The open month as the bill page, marked „Vorschau" — never stored, no number, no payment request, no GiroCode.
+      parameters:
+        - $ref: "#/components/parameters/id"
+        - { name: period, in: query, schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } }
+      responses: { "200": { $ref: "#/components/responses/Html" }, default: { $ref: "#/components/responses/Problem" } }
+  /billing-accounts/{id}/bills:
+    get:
+      operationId: listBills
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /billing-accounts/{id}/holds:
+    get:
+      operationId: listHolds
+      description: The months that wait, each with its code, the failed e-invoice rules and `fix` — the one field to fix and the operation that fixes it. A month leaves the list when it is sealed.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /billing-accounts/{id}/balance:
+    get:
+      operationId: getBalance
+      description: The receivable, read from the ledger.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /bills/{id}:
+    get:
+      operationId: getBill
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /bills/{id}/credit-note:
+    post:
+      operationId: issueCreditNote
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/idempotency" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreditNoteRequest" } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /bills/{id}/html:
+    get:
+      operationId: getBillHtml
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/Html" }, default: { $ref: "#/components/responses/Problem" } }
+  /bills/{id}/pdf:
+    get:
+      operationId: getBillPdf
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/Pdf" }, default: { $ref: "#/components/responses/Problem" } }
+  /bills/{id}/xml:
+    get:
+      operationId: getBillEInvoice
+      description: The business bill's EN 16931 e-invoice — XRechnung (UBL) when the account has a Leitweg-ID, ZUGFeRD (CII) otherwise. Consumer bills answer 409 bill.no-einvoice.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The e-invoice, stored at the first request, content: { application/xml: { schema: { type: string } } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /price-books:
+    get:
+      operationId: listPriceBooks
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /webhooks:
+    post:
+      parameters: [{ $ref: "#/components/parameters/idempotency" }]
+      operationId: createWebhook
+      description: "Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types its key may see. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, url]
+              properties:
+                name: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
+                url: { type: string, format: uri }
+                types: { type: array, maxItems: 20, items: { type: string }, description: "Type patterns; bill, contract.ended or de.telco.bill.* — empty means every type the key may see" }
+      responses:
+        "201": { description: "The webhook, with its secret (shown once)", content: { application/json: { schema: { type: object } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: listWebhooks
+      description: "The webhooks the key may see — an integration key its own, an operator every one, the configured subscribers included — with their backlog. Never a secret."
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+  /webhooks/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getWebhook
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteWebhook
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /webhooks/{name}/test:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      parameters: [{ $ref: "#/components/parameters/idempotency" }]
+      operationId: testWebhook
+      description: "Sends a de.telco.test.ping now and answers what the endpoint said: status, error kind, milliseconds."
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /webhooks/{name}/deliveries:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+    get:
+      operationId: listWebhookDeliveries
+      description: "The latest delivery attempts, newest first: sequence, type, time, status or error kind, milliseconds. Kept 30 days."
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /webhooks/{name}/replay:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      parameters: [{ $ref: "#/components/parameters/idempotency" }]
+      operationId: replayWebhook
+      description: "Moves the webhook back to after a sequence (0 for the beginning) and resumes it: everything since is delivered again, in order."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [after], properties: { after: { type: integer, minimum: 0 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /events:
+    get:
+      operationId: listEvents
+      parameters:
+        - { name: after, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: types, in: query, description: "Comma-separated type patterns, `*` any run of characters: de.telco.bill.*,de.telco.contract.ended", schema: { type: string } }
+        - { name: subjects, in: query, description: "Comma-separated subjects, at most 50: contract/<id>,billing-account/<id>", schema: { type: string } }
+      description: The event feed as CloudEvents 1.0 envelopes (structured JSON), oldest first. `next` is the cursor for the following page. Types are a public contract — never renamed; `data` only gains optional fields.
+      responses:
+        "200":
+          description: A page of the feed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next]
+                properties:
+                  next: { type: integer }
+                  events: { type: array, items: { $ref: "#/components/schemas/CloudEvent" } }
+        default: { $ref: "#/components/responses/Problem" }
+  /clock:
+    get:
+      operationId: getTestClock
+      description: Test clock only.
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+    put:
+      operationId: setTestClock
+      description: Test clock only. Sets the date and runs the passes for it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [today], properties: { today: { $ref: "#/components/schemas/Date" } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /price-books/diff:
+    get:
+      operationId: diffPriceBooks
+      description: What the new version does to the bills against the old — every plan's regular month and every golden test of the new book under both (the same function as telco price diff).
+      parameters:
+        - { name: old, in: query, required: true, schema: { type: string } }
+        - { name: new, in: query, required: true, schema: { type: string } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /price-books/{ref}:
+    get:
+      operationId: getPriceBook
+      description: A loaded book (id@version) with its plans' regular monthly gross and its golden tests, run now.
+      parameters:
+        - { name: ref, in: path, required: true, schema: { type: string } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /quote:
+    get:
+      operationId: quotePlan
+      description: >-
+        What a plan will cost from a day, before anyone signs: the first bill (the month
+        service begins in, from the start day, with one-off charges) and the next, each line
+        with its German explanation; every later monthly price step until the price settles
+        (36 months at most); and one sentence a shop shows verbatim („Erste Rechnung 41,35 €,
+        danach 29,97 € im Monat, ab März 2027 59,97 €."). The same composition a seal runs;
+        it starts and stores nothing. Usage is not included.
+      parameters:
+        - { name: plan, in: query, required: true, description: "book@version/plan", schema: { type: string, examples: ["example-fibre@2026-11/glasfaser-1000"] } }
+        - { name: start, in: query, description: The first day of service; default today, schema: { $ref: "#/components/schemas/Date" } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /holds:
+    get:
+      operationId: listOpenHolds
+      description: Every month held and not sealed since, with account, customer number, name, code, rules and fix — the Desk's Eingang.
+      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }

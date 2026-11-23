@@ -1,0 +1,134 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>Lines, totals and VAT · telco</title><meta content="How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised." name=description><link href=https://hupe1980.github.io/telco/docs/totals/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/totals.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content="Lines, totals and VAT" property=og:title><meta content="How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised." property=og:description><meta content=https://hupe1980.github.io/telco/docs/totals/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content="Lines, totals and VAT" name=twitter:title><meta content="How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Lines, totals and VAT",
+  "description": "How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised.",
+  "url": "https://hupe1980.github.io/telco/docs/totals/",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "isPartOf": { "@type": "WebSite", "name": "telco", "url": "https://hupe1980.github.io/telco" }
+}
+</script><body class=doc><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="doclayout wrap"><nav aria-label=Documentation class=docnav><form onsubmit="return false" class=docsearch role=search><label class=sr-only for=q>Search the documentation</label><input autocomplete=off id=q placeholder=Search… spellcheck=false type=search><ul hidden id=results></ul></form><ol><li><a href=https://hupe1980.github.io/telco/docs/getting-started/>Getting started</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a><li><a href=https://hupe1980.github.io/telco/docs/rating/>Rating a month</a><li aria-current=page class=here><a href=https://hupe1980.github.io/telco/docs/totals/>Lines, totals and VAT</a> <ul class=onthispage><li><a href=https://hupe1980.github.io/telco/docs/totals/#which-charges-become-lines>Which charges become lines</a></ul><li><a href=https://hupe1980.github.io/telco/docs/explanations/>Explanations and traces</a><li><a href=https://hupe1980.github.io/telco/docs/golden-tests/>Golden tests</a><li><a href=https://hupe1980.github.io/telco/docs/cli/>The CLI</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/>Refusals</a><li><a href=https://hupe1980.github.io/telco/docs/contracts/>Contract law</a><li><a href=https://hupe1980.github.io/telco/docs/billing/>Bills</a><li><a href=https://hupe1980.github.io/telco/docs/documents/>Documents</a><li><a href=https://hupe1980.github.io/telco/docs/design/>Design principles</a><li><a href=https://hupe1980.github.io/telco/docs/services/>The services</a><li><a href=https://hupe1980.github.io/telco/docs/events/>Events</a><li><a href=https://hupe1980.github.io/telco/docs/desk/>The Desk</a></ol></nav><article class=doccontent><nav aria-label=Breadcrumb class=crumbs><a href=https://hupe1980.github.io/telco/>Home</a><span aria-hidden=true>/</span><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><span aria-hidden=true>/</span><span>Lines, totals and VAT</span></nav><h1>Lines, totals and VAT</h1><p class=lede>How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised.<p><code>totals</code> turns charges into bill lines and a VAT breakdown.<ul><li><strong>One rounding per line</strong>, to the cent, half away from zero (kaufmännisch). Charges stay unrounded until then: 1 000 one-second calls at 0,19 € per minute in the 1/1 Takt are one line of 3,17 €.<li><strong>Gross books</strong> (consumer brands): line amounts include VAT. Per rate, VAT is extracted from the gross sum once — <code>tax = round(gross × r / (100 + r))</code>, <code>net = gross − tax</code> — so 59,97 € stays 59,97 € and holds 9,58 € VAT and 50,39 € net. A net-based calculation would print 59,96 € or 59,98 €: a one-cent gap on every consumer bill.<li><strong>Net books</strong> (business brands): VAT is computed once per rate on the net sum, as EN 16931 does for an e-invoice.</ul><p>In both, <code>net + vat == gross</code> exactly.<pre class="giallo z-l-code z-d-code"><code data-lang=rust><span class=giallo-l><span class="z-l-17 z-d-17">use</span><span class="z-l-1 z-d-3"> telco</span><span class="z-l-16 z-d-16">::</span><span>{</span><span class="z-l-1 z-d-3">PeriodState</span><span>,</span><span class="z-l-1 z-d-3"> Subscription</span><span>,</span><span> compile</span><span>,</span><span> rate</span><span>,</span><span> totals</span><span>}</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">use</span><span class="z-l-1 z-d-3"> time</span><span class="z-l-16 z-d-16">::</span><span class="z-l-1 z-d-3">macros</span><span class="z-l-16 z-d-16">::</span><span>date</span><span>;</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> book</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-14 z-d-18"> compile</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>[</span><span>(</span><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">book.toml</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_owned</span><span>(</span><span>)</span><span>,</span><span class="z-l-8 z-d-8"> br</span><span class="z-l-8 z-d-8">#</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">[book]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">id = "fibre"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">version = "1"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">prices = "gross"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">currency = "EUR"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">[tax.standard]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">rates = [{ from = "2021-01-01", percent = "19" }]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">[plan.p]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">name = "Glasfaser"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">tax = "standard"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">recurring.base = { label = "Glasfaser 1000", amount = "49.99" }</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">recurring.phone = { label = "Telefon-Flat", amount = "4.99" }</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">recurring.router = { label = "Router", amount = "4.99" }</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">#</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_vec</span><span>(</span><span>)</span><span>)</span><span>]</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>;</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> sub</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-1 z-d-3"> Subscription</span><span> {</span><span> window</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> None</span><span>,</span><span> plan</span><span class="z-l-16 z-d-16">:</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">p</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">into</span><span>(</span><span>)</span><span>,</span><span> start</span><span class="z-l-16 z-d-16">:</span><span class="z-l-14 z-d-18"> date!</span><span>(</span><span class="z-l-9 z-d-11">2026</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 01</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 01</span><span>)</span><span>,</span><span> end</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> None</span><span> }</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> rated</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-14 z-d-18"> rate</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>book</span><span>,</span><span class="z-l-16 z-d-16"> &</span><span>sub</span><span>,</span><span class="z-l-16 z-d-16"> &</span><span class="z-l-1 z-d-3">PeriodState</span><span class="z-l-16 z-d-16">::</span><span class="z-l-14 z-d-18">new</span><span>(</span><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">2026-11</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">parse</span><span>(</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>)</span><span>,</span><span class="z-l-16 z-d-16"> &</span><span>[</span><span>]</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> t</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-14 z-d-18"> totals</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>book</span><span>,</span><span class="z-l-16 z-d-16"> &</span><span>rated</span><span class="z-l-16 z-d-16">.</span><span>charges</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>;</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span class="z-l-14 z-d-18">assert_eq!</span><span>(</span><span>t</span><span class="z-l-16 z-d-16">.</span><span>gross</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_string</span><span>(</span><span>)</span><span>,</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">59.97</span><span class="z-l-8 z-d-8">"</span><span>)</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-14 z-d-18">assert_eq!</span><span>(</span><span>t</span><span class="z-l-16 z-d-16">.</span><span>vat</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_string</span><span>(</span><span>)</span><span>,</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">9.58</span><span class="z-l-8 z-d-8">"</span><span>)</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-14 z-d-18">assert_eq!</span><span>(</span><span>t</span><span class="z-l-16 z-d-16">.</span><span>net</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_string</span><span>(</span><span>)</span><span>,</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">50.39</span><span class="z-l-8 z-d-8">"</span><span>)</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-14 z-d-18">assert_eq!</span><span>(</span><span>t</span><span class="z-l-16 z-d-16">.</span><span>net </span><span class="z-l-16 z-d-16">+</span><span> t</span><span class="z-l-16 z-d-16">.</span><span>vat</span><span>,</span><span> t</span><span class="z-l-16 z-d-16">.</span><span>gross</span><span>)</span><span>;</span></span>
+<span class=giallo-l><span># </span><span class="z-l-1 z-d-3">Ok</span><span class="z-l-16 z-d-16">::</span><span>&lt;</span><span>(</span><span>)</span><span>,</span><span class="z-l-1 z-d-3"> telco</span><span class="z-l-16 z-d-16">::</span><span class="z-l-1 z-d-3">Refusal</span><span>></span><span>(</span><span>(</span><span>)</span><span>)</span></span></code></pre><p>The extraction is <code>billing::split_gross</code> from the <a rel="noopener external" href=https://hupe1980.github.io/billing target=_blank>billing</a> crate.<h2 id=which-charges-become-lines><a aria-label="Anchor link for: which-charges-become-lines" class=zola-anchor href=#which-charges-become-lines>Which charges become lines</a></h2><p>Every charge becomes one line, except included usage (in a flat) and usage fully covered by an allowance. Their charges remain in the result with their traces, so nothing disappears from the evidence.<nav aria-label=Pagination class=pager><a class=prev href=https://hupe1980.github.io/telco/docs/rating/><span>Previous</span>Rating a month</a><a class=next href=https://hupe1980.github.io/telco/docs/explanations/><span>Next</span>Explanations and traces</a></nav><p class=edit><a href=https://github.com/hupe1980/telco/edit/main/site/content/docs/totals.md rel=noopener> Improve this page on GitHub </a></article></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script defer src=https://hupe1980.github.io/telco/elasticlunr.min.js></script><script defer src=https://hupe1980.github.io/telco/search_index.en.js></script><script>// Client-side search over the static index Zola builds. No server, no third
+// party, no tracking — the index is a file the page fetches once.
+window.addEventListener('load', function () {
+  var input = document.getElementById('q');
+  var list = document.getElementById('results');
+  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+
+  var index = elasticlunr.Index.load(window.searchIndex);
+
+  function render(hits) {
+    list.innerHTML = '';
+    if (!hits.length) { list.hidden = true; return; }
+    hits.slice(0, 8).forEach(function (hit) {
+      var doc = index.documentStore.getDoc(hit.ref);
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = hit.ref;
+      a.textContent = doc.title;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', function () {
+    var term = input.value.trim();
+    if (term.length < 2) { list.hidden = true; return; }
+    render(index.search(term, { bool: 'AND', expand: true }));
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  });
+
+  // `/` focuses search, the convention every documentation site shares.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+});</script>

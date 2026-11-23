@@ -1,0 +1,118 @@
+# The telco demo: Postgres, contractd, billd, a seeder that plays a year, and the Desk
+# behind its edge.
+#
+#     just demo                    # or: docker compose up --build -d
+#     open http://localhost:9400
+#
+# **A demonstration, not a deployment.** Both services run on a test clock with the
+# development token; the seeder plays `telco demo` (three customers over a year,
+# a Stornorechnung, a final bill, and a public authority whose bill waits for an e-mail).
+#
+# **One port.** Only the Desk's edge publishes one, on 127.0.0.1:9400 (`TELCO_BIND`,
+# `TELCO_PORT` move it). Postgres and the services stay on the Compose network; the
+# edge adds the token, so the browser never holds it, and never routes /inbox or /mcp.
+#
+# **One image** (deploy/Dockerfile) runs both services and the seeder; the Desk has its
+# own (web/desk/Dockerfile). One Postgres, a schema and a role pair per service
+# (deploy/postgres/init.sql). Every secret here is a development literal on purpose.
+
+name: telco
+
+x-telco: &telco
+  image: ghcr.io/hupe1980/telco:${TELCO_TAG:-dev}
+  restart: unless-stopped
+
+x-env: &env
+  TELCO_ENVIRONMENT: development
+  # The Desk's key, and a scoped integration key to try roles and webhooks with.
+  TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 contract,customer"
+  TELCO_WEBHOOK_KEY: dev-webhook-key-0123456789-abcdef
+  TELCO_CLOCK: test:2026-10-01
+  TELCO_OPERATOR: deploy/operator.example.toml
+  TELCO_MCP: "on"
+  TELCO_LOG: info,sqlx::postgres::notice=warn
+
+services:
+  postgres:
+    image: postgres:17
+    command: ["postgres", "-c", "max_connections=200"]
+    environment:
+      POSTGRES_USER: telco_owner
+      POSTGRES_PASSWORD: telco_owner
+      POSTGRES_DB: telco
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telco_owner -d telco"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  contractd:
+    <<: *telco
+    build: { context: ., dockerfile: deploy/Dockerfile }
+    entrypoint: ["/usr/local/bin/contractd"]
+    environment:
+      <<: *env
+      TELCO_LISTEN: 0.0.0.0:9401
+      TELCO_DATABASE_URL: postgres://contractd_app:contractd_app@postgres:5432/telco
+      TELCO_MIGRATION_URL: postgres://contractd_owner:contractd_owner@postgres:5432/telco
+      TELCO_SUBSCRIBERS: billd=http://billd:9402/inbox
+      TELCO_SUBSCRIBER_BILLD_SECRET: dev-inbox-secret-0123456789-abcdef
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/contractd", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  billd:
+    <<: *telco
+    entrypoint: ["/usr/local/bin/billd"]
+    environment:
+      <<: *env
+      TELCO_LISTEN: 0.0.0.0:9402
+      TELCO_DATABASE_URL: postgres://billd_app:billd_app@postgres:5432/telco
+      TELCO_MIGRATION_URL: postgres://billd_owner:billd_owner@postgres:5432/telco
+      TELCO_PRICEBOOKS: pricebooks
+      TELCO_SOURCE_URL: http://contractd:9401
+      TELCO_SOURCE_TOKEN: dev-token-0123456789
+      TELCO_INBOX_SECRETS: dev-inbox-secret-0123456789-abcdef
+    depends_on:
+      contractd: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/billd", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Plays the year once, through the public APIs, then exits.
+  seed:
+    image: ghcr.io/hupe1980/telco:${TELCO_TAG:-dev}
+    entrypoint: ["/usr/local/bin/telco", "demo"]
+    environment:
+      TELCO_CONTRACTD: http://contractd:9401
+      TELCO_BILLD: http://billd:9402
+      TELCO_TOKEN: dev-token-0123456789
+      NO_COLOR: "1"
+    depends_on:
+      billd: { condition: service_healthy }
+    restart: "no"
+
+  desk:
+    image: ghcr.io/hupe1980/telco-desk:${TELCO_TAG:-dev}
+    build: { context: web/desk }
+    environment:
+      TELCO_TOKEN: dev-token-0123456789
+      CONTRACTD_URL: http://contractd:9401
+      BILLD_URL: http://billd:9402
+    ports:
+      - "${TELCO_BIND:-127.0.0.1}:${TELCO_PORT:-9400}:9400"
+    depends_on:
+      billd: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:

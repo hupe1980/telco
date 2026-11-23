@@ -1,0 +1,111 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>The Desk · telco</title><meta content="The operator's work surface over contractd and billd: Eingang, Konten, Rechnung, Zeitreise, Preisbuch — how to run it, and how to deploy it behind an edge that holds the token." name=description><link href=https://hupe1980.github.io/telco/docs/desk/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/desk.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content="The Desk" property=og:title><meta content="The operator's work surface over contractd and billd: Eingang, Konten, Rechnung, Zeitreise, Preisbuch — how to run it, and how to deploy it behind an edge that holds the token." property=og:description><meta content=https://hupe1980.github.io/telco/docs/desk/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content="The Desk" name=twitter:title><meta content="The operator's work surface over contractd and billd: Eingang, Konten, Rechnung, Zeitreise, Preisbuch — how to run it, and how to deploy it behind an edge that holds the token." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "The Desk",
+  "description": "The operator&#39;s work surface over contractd and billd: Eingang, Konten, Rechnung, Zeitreise, Preisbuch — how to run it, and how to deploy it behind an edge that holds the token.",
+  "url": "https://hupe1980.github.io/telco/docs/desk/",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "isPartOf": { "@type": "WebSite", "name": "telco", "url": "https://hupe1980.github.io/telco" }
+}
+</script><body class=doc><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="doclayout wrap"><nav aria-label=Documentation class=docnav><form onsubmit="return false" class=docsearch role=search><label class=sr-only for=q>Search the documentation</label><input autocomplete=off id=q placeholder=Search… spellcheck=false type=search><ul hidden id=results></ul></form><ol><li><a href=https://hupe1980.github.io/telco/docs/getting-started/>Getting started</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a><li><a href=https://hupe1980.github.io/telco/docs/rating/>Rating a month</a><li><a href=https://hupe1980.github.io/telco/docs/totals/>Lines, totals and VAT</a><li><a href=https://hupe1980.github.io/telco/docs/explanations/>Explanations and traces</a><li><a href=https://hupe1980.github.io/telco/docs/golden-tests/>Golden tests</a><li><a href=https://hupe1980.github.io/telco/docs/cli/>The CLI</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/>Refusals</a><li><a href=https://hupe1980.github.io/telco/docs/contracts/>Contract law</a><li><a href=https://hupe1980.github.io/telco/docs/billing/>Bills</a><li><a href=https://hupe1980.github.io/telco/docs/documents/>Documents</a><li><a href=https://hupe1980.github.io/telco/docs/design/>Design principles</a><li><a href=https://hupe1980.github.io/telco/docs/services/>The services</a><li><a href=https://hupe1980.github.io/telco/docs/events/>Events</a><li aria-current=page class=here><a href=https://hupe1980.github.io/telco/docs/desk/>The Desk</a> <ul class=onthispage><li><a href=https://hupe1980.github.io/telco/docs/desk/#the-views>The views</a><li><a href=https://hupe1980.github.io/telco/docs/desk/#run-it>Run it</a><li><a href=https://hupe1980.github.io/telco/docs/desk/#deploy-it-behind-an-edge>Deploy it behind an edge</a><li><a href=https://hupe1980.github.io/telco/docs/desk/#built-with>Built with</a></ul></ol></nav><article class=doccontent><nav aria-label=Breadcrumb class=crumbs><a href=https://hupe1980.github.io/telco/>Home</a><span aria-hidden=true>/</span><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><span aria-hidden=true>/</span><span>The Desk</span></nav><h1>The Desk</h1><p class=lede>The operator's work surface over contractd and billd: Eingang, Konten, Rechnung, Zeitreise, Preisbuch — how to run it, and how to deploy it behind an edge that holds the token.<p>The Desk is where a person looks at what telco does. It answers „why is my bill higher?", releases a held bill and checks a new price book, all on one screen, with the same answers the API gives.<p><em>The Desk shows; the services decide.</em> Every figure comes from a service's answer, and every change is a service's operation. The Desk computes nothing that decides, so replacing a service never means rewriting it.<p><a href=../../screenshots/desk-eingang.png><img alt="Eingang: a held bill with its fix and an E-Mail eintragen button" src=../../screenshots/desk-eingang.thumb.png></a> <a href=../../screenshots/desk-konto.png><img alt="An account: payment, the contract as a line, every bill, one timeline" src=../../screenshots/desk-konto.thumb.png></a> <a href=../../screenshots/desk-rechnung.png><img alt="A bill as the customer sees it, beside its facts" src=../../screenshots/desk-rechnung.thumb.png></a> <a href=../../screenshots/desk-preisbuch.png><img alt="A price book compared with its previous version, case by case" src=../../screenshots/desk-preisbuch.thumb.png></a> <a href=../../screenshots/desk-zeitreise.png><img alt="The test clock with +1 Tag and +1 Monat" src=../../screenshots/desk-zeitreise.thumb.png></a><h2 id=the-views><a aria-label="Anchor link for: the-views" class=zola-anchor href=#the-views>The views</a></h2><table><thead><tr><th>View<th>Shows<th>Changes<tbody><tr><td><strong>Eingang</strong><td>Every month that waits, with its account, why, and the one field that fixes it; whether contractd's deliveries are behind. Empty, it says so in one sentence.<td>The missing invoice email, in place<tr><td><strong>Konten</strong><td>Search by name or customer number as you type (from two characters; ⌘K or <code>/</code> anywhere)<td>—<tr><td><strong>Konto</strong><td>Customer, address, payment (IBAN masked), each contract as a line from start to the end of the minimum term with the last day to cancel, every bill, and one timeline of both services' events<td>A move, the invoice email — contractd's dated changes<tr><td><strong>Rechnung</strong><td>The bill page exactly as billd serves it, in a sandboxed frame, beside number, net, VAT, gross and hash; PDF and e-invoice<td>„Stornieren" with a reason creates the Stornorechnung<tr><td><strong>Zeitreise</strong><td>Both test clocks<td>„+1 Tag", „+1 Monat", a date: contractd first (it delivers the day's facts), then billd; lists what the passes did<tr><td><strong>Preisbuch</strong><td>The loaded books; a book's plans at their regular monthly price and its golden tests; two versions compared case by case, largest change first<td>—</table><p>A refusal is shown as the service said it: its <code>detail</code>, its <code>code</code>, which service, and the fix when it named one. An unreachable service is named; the rest of the screen stays.<h2 id=run-it><a aria-label="Anchor link for: run-it" class=zola-anchor href=#run-it>Run it</a></h2><pre class="giallo z-l-code z-d-code"><code data-lang=shellscript><span class=giallo-l><span class="z-l-1 z-d-3">just</span><span class="z-l-8 z-d-8"> demo</span><span class="z-l-10 z-l-i z-d-4 z-d-i">     #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> Docker only: everything, seeded, the Desk on http://localhost:9400</span></span>
+<span class=giallo-l><span class="z-l-10 z-l-i z-d-4 z-d-i">#</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> or, to work on it:</span></span>
+<span class=giallo-l><span class="z-l-1 z-d-3">just</span><span class="z-l-8 z-d-8"> dev</span><span class="z-l-10 z-l-i z-d-4 z-d-i">      #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> contractd 9401, billd 9402 and the Desk on http://127.0.0.1:5179, one log</span></span>
+<span class=giallo-l><span class="z-l-1 z-d-3">just</span><span class="z-l-8 z-d-8"> seed</span><span class="z-l-10 z-l-i z-d-4 z-d-i">     #</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> a year of bills to look at</span></span></code></pre><p>Under <code>just dev</code> the Desk runs on Vite with the token in its environment; under <code>just demo</code> it is the built app behind Caddy. The page calls <code>/api/contractd/*</code> and <code>/api/billd/*</code> on its own origin; the dev server forwards them and adds <code>Authorization</code>. The browser never sees the token.<h2 id=deploy-it-behind-an-edge><a aria-label="Anchor link for: deploy-it-behind-an-edge" class=zola-anchor href=#deploy-it-behind-an-edge>Deploy it behind an edge</a></h2><p>The Desk is static files. In a deployment, an edge serves them and forwards the API paths with the token. <code>web/desk/Caddyfile</code> is that edge:<pre class="giallo z-l-code z-d-code"><code data-lang=shellscript><span class=giallo-l><span class="z-l-15 z-d-14">cd</span><span class="z-l-8 z-d-8"> web/desk</span><span class="z-l-6 z-d-9"> &&</span><span class="z-l-1 z-d-3"> npm</span><span class="z-l-8 z-d-8"> ci</span><span class="z-l-6 z-d-9"> &&</span><span class="z-l-1 z-d-3"> npm</span><span class="z-l-8 z-d-8"> run</span><span class="z-l-8 z-d-8"> build</span></span>
+<span class=giallo-l><span>TELCO_TOKEN</span><span class="z-l-16 z-d-16">=</span><span class="z-l-8 z-d-8">…</span><span> CONTRACTD_URL</span><span class="z-l-16 z-d-16">=</span><span class="z-l-8 z-d-8">h</span><span class="z-l-8 z-d-8">t</span><span class="z-l-8 z-d-8">t</span><span class="z-l-8 z-d-8">p</span><span class="z-l-8 z-d-8">:</span><span class="z-l-8 z-d-8">/</span><span class="z-l-8 z-d-8">/</span><span class="z-l-8 z-d-8">c</span><span class="z-l-8 z-d-8">o</span><span class="z-l-8 z-d-8">n</span><span class="z-l-8 z-d-8">t</span><span class="z-l-8 z-d-8">r</span><span class="z-l-8 z-d-8">a</span><span class="z-l-8 z-d-8">c</span><span class="z-l-8 z-d-8">t</span><span class="z-l-8 z-d-8">d</span><span class="z-l-8 z-d-8">:</span><span class="z-l-8 z-d-8">9</span><span class="z-l-8 z-d-8">4</span><span class="z-l-8 z-d-8">0</span><span class="z-l-8 z-d-8">1</span><span> BILLD_URL</span><span class="z-l-16 z-d-16">=</span><span class="z-l-8 z-d-8">h</span><span class="z-l-8 z-d-8">t</span><span class="z-l-8 z-d-8">t</span><span class="z-l-8 z-d-8">p</span><span class="z-l-8 z-d-8">:</span><span class="z-l-8 z-d-8">/</span><span class="z-l-8 z-d-8">/</span><span class="z-l-8 z-d-8">b</span><span class="z-l-8 z-d-8">i</span><span class="z-l-8 z-d-8">l</span><span class="z-l-8 z-d-8">l</span><span class="z-l-8 z-d-8">d</span><span class="z-l-8 z-d-8">:</span><span class="z-l-8 z-d-8">9</span><span class="z-l-8 z-d-8">4</span><span class="z-l-8 z-d-8">0</span><span class="z-l-8 z-d-8">2</span><span class="z-l-1 z-d-3"> caddy</span><span class="z-l-8 z-d-8"> run</span></span></code></pre><p>What the edge guarantees, and <code>npm run guards</code> checks:<ul><li><strong>The bundle holds no token.</strong> It is built with a token in the environment, then searched for it.<li><strong>Only the two API prefixes are forwarded</strong>, with <code>Authorization</code> replaced by the edge's token; cookies are dropped. <code>/inbox</code> (signed deliveries) and <code>/mcp</code> (agents) are never routed.<li><strong>A strict content security policy</strong>: <code>script-src 'self'</code>, <code>connect-src 'self'</code>, <code>frame-ancestors 'none'</code>. Bill pages render in an <code>&lt;iframe sandbox=""></code>, without scripts and without access to the Desk's origin.<li><strong>The dev edge listens on 127.0.0.1 only.</strong></ul><p>Put your sign-in in front of the edge (an identity-aware proxy, <code>forward_auth</code>). One operator token serves the whole Desk; roles per key come with M18.<h2 id=built-with><a aria-label="Anchor link for: built-with" class=zola-anchor href=#built-with>Built with</a></h2><p>React 19, Vite, Tailwind 4, React Aria Components, TanStack Router and Query, and a client typed from both services' OpenAPI documents (<code>npm run gen:api</code>; the check fails when they are stale). <code>just desk-check</code> typechecks, lints, tests and builds it, and runs the guards; CI does the same. The production bundle is about 145 KB gzipped.<nav aria-label=Pagination class=pager><a class=prev href=https://hupe1980.github.io/telco/docs/events/><span>Previous</span>Events</a></nav><p class=edit><a href=https://github.com/hupe1980/telco/edit/main/site/content/docs/desk.md rel=noopener> Improve this page on GitHub </a></article></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script defer src=https://hupe1980.github.io/telco/elasticlunr.min.js></script><script defer src=https://hupe1980.github.io/telco/search_index.en.js></script><script>// Client-side search over the static index Zola builds. No server, no third
+// party, no tracking — the index is a file the page fetches once.
+window.addEventListener('load', function () {
+  var input = document.getElementById('q');
+  var list = document.getElementById('results');
+  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+
+  var index = elasticlunr.Index.load(window.searchIndex);
+
+  function render(hits) {
+    list.innerHTML = '';
+    if (!hits.length) { list.hidden = true; return; }
+    hits.slice(0, 8).forEach(function (hit) {
+      var doc = index.documentStore.getDoc(hit.ref);
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = hit.ref;
+      a.textContent = doc.title;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', function () {
+    var term = input.value.trim();
+    if (term.length < 2) { list.hidden = true; return; }
+    render(index.search(term, { bool: 'AND', expand: true }));
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  });
+
+  // `/` focuses search, the convention every documentation site shares.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+});</script>

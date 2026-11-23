@@ -1,0 +1,24 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.billing-account.created.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.billing-account.created",
+  "description": "A billing account was created.",
+  "type": "object",
+  "properties": {
+    "customer": {
+      "description": "The customer it belongs to.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "customer"
+  ]
+}

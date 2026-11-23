@@ -1,0 +1,11 @@
+#:schema ../../schema.json
+[test.full-month]
+plan   = "glasfaser-2000"
+start  = "2026-01-01"
+period = "2026-11"
+lines  = [
+  ["Glasfaser 2000", "59.99"],
+  ["Telefon-Flat Festnetz", "4.99"],
+  ["Router", "4.99"],
+]
+totals = { gross = "69.97", vat = "11.17", net = "58.80" }

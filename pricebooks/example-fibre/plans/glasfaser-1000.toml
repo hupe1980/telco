@@ -1,0 +1,46 @@
+#:schema ../../schema.json
+[plan.glasfaser-1000]
+name     = "Glasfaser 1000"
+tax      = "standard"
+included = ["calls-landline"]
+
+[plan.glasfaser-1000.recurring.base]
+label  = "Glasfaser 1000"
+amount = "49.99"
+
+[plan.glasfaser-1000.recurring.phone]
+label  = "Telefon-Flat Festnetz"
+amount = "4.99"
+
+[plan.glasfaser-1000.recurring.router]
+label  = "Router"
+amount = "4.99"
+
+[plan.glasfaser-1000.one-off.setup]
+label  = "Bereitstellung"
+amount = "69.99"
+on     = "start"
+
+[plan.glasfaser-1000.discount.welcome]
+label  = "Aktionsrabatt"
+amount = "-30.00"
+scope  = "base"
+months = 3
+
+[plan.glasfaser-1000.usage.calls-mobile]
+label = "Anrufe in Mobilfunknetze"
+price = "0.19"
+per   = "1 min"
+round = "60/60"
+
+[plan.glasfaser-1000.usage.calls-eu]
+label = "Anrufe ins EU-Ausland"
+price = "0.19"
+per   = "1 min"
+round = "60/60"
+
+[plan.glasfaser-1000.usage.calls-premium]
+label = "Anrufe zu Sonderrufnummern"
+price = "1.99"
+per   = "1 min"
+round = "60/60"

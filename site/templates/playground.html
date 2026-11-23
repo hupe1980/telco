@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block body_class %}playground{% endblock %}
+
+{% block content %}
+<div class="pg wrap" data-wasm="{{ get_url(path='playground/telco.wasm') | safe }}">
+  <header class="pg-head">
+    <div>
+      <h1>Playground</h1>
+      <p class="lede">The same <code>telco</code> core the services bill with, compiled to WebAssembly and running in this tab. Change a price, a date or a call — the bill and its golden tests follow as you type. Nothing leaves your browser.</p>
+    </div>
+    <div class="pg-actions">
+      <label class="pg-select">Book
+        <select id="pg-book"></select>
+      </label>
+      <button id="pg-share" type="button" class="pg-button">Share</button>
+      <output id="pg-shared" class="pg-note" aria-live="polite"></output>
+    </div>
+  </header>
+
+  <noscript><p class="pg-error">The playground runs the core as WebAssembly, so it needs JavaScript.</p></noscript>
+  <p id="pg-unsupported" class="pg-error" hidden>This browser cannot run WebAssembly, which the playground needs.</p>
+
+  <div class="pg-grid">
+    <section class="pg-editor" aria-label="The price book">
+      <div class="pg-tabs" role="tablist" aria-label="Files of the book" id="pg-tabs"></div>
+      <label class="sr-only" for="pg-text">File contents</label>
+      <textarea id="pg-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <p id="pg-status" class="pg-status" aria-live="polite"></p>
+    </section>
+
+    <section class="pg-out" aria-label="The bill">
+      <div class="pg-controls">
+        <label class="pg-wide">Plan <select id="pg-plan"></select></label>
+        <label>Start <input id="pg-start" type="date" required></label>
+        <label>End <input id="pg-end" type="date"></label>
+        <label>Month <input id="pg-period" type="month" required></label>
+      </div>
+      <details class="pg-usage">
+        <summary>Usage <span id="pg-usage-count" class="pg-note"></span></summary>
+        <label class="sr-only" for="pg-usage">Usage records as JSON</label>
+        <textarea id="pg-usage" spellcheck="false" rows="4"></textarea>
+        <p class="pg-note">One record per call or session: <code>{"id", "kind", "date", "quantity"}</code>, quantity in the kind's unit.</p>
+      </details>
+
+      <div id="pg-msg"></div>
+      <div id="pg-bill" class="pg-bill" aria-live="polite"></div>
+      <div id="pg-tests" class="pg-tests"></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ get_url(path='playground/playground.js', cachebust=true) | safe }}"></script>
+{% endblock %}

@@ -1,0 +1,107 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>Refusals · telco</title><meta content="Every stable refusal code: when it happens and what to do." name=description><link href=https://hupe1980.github.io/telco/docs/refusals/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/refusals.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content=Refusals property=og:title><meta content="Every stable refusal code: when it happens and what to do." property=og:description><meta content=https://hupe1980.github.io/telco/docs/refusals/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content=Refusals name=twitter:title><meta content="Every stable refusal code: when it happens and what to do." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Refusals",
+  "description": "Every stable refusal code: when it happens and what to do.",
+  "url": "https://hupe1980.github.io/telco/docs/refusals/",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "isPartOf": { "@type": "WebSite", "name": "telco", "url": "https://hupe1980.github.io/telco" }
+}
+</script><body class=doc><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="doclayout wrap"><nav aria-label=Documentation class=docnav><form onsubmit="return false" class=docsearch role=search><label class=sr-only for=q>Search the documentation</label><input autocomplete=off id=q placeholder=Search… spellcheck=false type=search><ul hidden id=results></ul></form><ol><li><a href=https://hupe1980.github.io/telco/docs/getting-started/>Getting started</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a><li><a href=https://hupe1980.github.io/telco/docs/rating/>Rating a month</a><li><a href=https://hupe1980.github.io/telco/docs/totals/>Lines, totals and VAT</a><li><a href=https://hupe1980.github.io/telco/docs/explanations/>Explanations and traces</a><li><a href=https://hupe1980.github.io/telco/docs/golden-tests/>Golden tests</a><li><a href=https://hupe1980.github.io/telco/docs/cli/>The CLI</a><li aria-current=page class=here><a href=https://hupe1980.github.io/telco/docs/refusals/>Refusals</a> <ul class=onthispage><li><a href=https://hupe1980.github.io/telco/docs/refusals/#compiling-a-book>Compiling a book</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/#rating>Rating</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/#contracts>Contracts</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/#bills>Bills</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/#documents-and-letters>Documents and letters</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/#totals-and-inputs>Totals and inputs</a></ul><li><a href=https://hupe1980.github.io/telco/docs/contracts/>Contract law</a><li><a href=https://hupe1980.github.io/telco/docs/billing/>Bills</a><li><a href=https://hupe1980.github.io/telco/docs/documents/>Documents</a><li><a href=https://hupe1980.github.io/telco/docs/design/>Design principles</a><li><a href=https://hupe1980.github.io/telco/docs/services/>The services</a><li><a href=https://hupe1980.github.io/telco/docs/events/>Events</a><li><a href=https://hupe1980.github.io/telco/docs/desk/>The Desk</a></ol></nav><article class=doccontent><nav aria-label=Breadcrumb class=crumbs><a href=https://hupe1980.github.io/telco/>Home</a><span aria-hidden=true>/</span><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><span aria-hidden=true>/</span><span>Refusals</span></nav><h1>Refusals</h1><p class=lede>Every stable refusal code: when it happens and what to do.<p>Every error is a <code>Refusal</code> with a stable <code>code</code>, a <code>message</code>, and where available <code>at</code> (file:line:column, a key path, or a usage id) and <code>fix</code>. Codes never change meaning; match on them, not on messages.<h2 id=compiling-a-book><a aria-label="Anchor link for: compiling-a-book" class=zola-anchor href=#compiling-a-book>Compiling a book</a></h2><table><thead><tr><th>Code<th>When<th>Fix<tbody><tr><td><code>book.parse</code><td>A file is not UTF-8 or not valid TOML<td>The message names line and column<tr><td><code>book.unknown-key</code><td>A key the format does not define<td>The fix names the nearest valid key<tr><td><code>book.missing</code><td><code>book.toml</code>, the <code>[book]</code> header or a required key is missing<td>Add it<tr><td><code>book.invalid-value</code><td>An amount, date, quantity, Takt or currency has the wrong form<td>Amounts are strings with a decimal point: <code>"49.99"</code><tr><td><code>book.duplicate</code><td>An id is defined twice, a kind is priced twice or draws on two allowances<td>Keep one<tr><td><code>book.reference</code><td>A plan, kind, tax schedule or recurring item that is not defined<td>Define it or fix the name<tr><td><code>book.measure-mismatch</code><td>Kinds of different measures in one charge or allowance<td>Split the charge<tr><td><code>book.negative-price</code><td>A negative amount outside a discount<td>Use a discount<tr><td><code>book.limit</code><td>Too many files, plans or tiers, a file over 1 MiB, an amount over 10¹²<td>Split the book<tr><td><code>book.eu-cap</code><td>An intra-EU call or SMS price above Regulation (EU) 2015/2120 Art. 5a (rule <code>EU-2015-2120-5a-cap</code>)<td>Price at most 0,19 €/min or 0,06 €/SMS excluding VAT</table><h2 id=rating><a aria-label="Anchor link for: rating" class=zola-anchor href=#rating>Rating</a></h2><table><thead><tr><th>Code<th>When<tbody><tr><td><code>rate.unknown-plan</code><td>The subscription's plan is not in the book<tr><td><code>rate.unknown-kind</code><td>A usage kind the book does not define<tr><td><code>rate.unpriced-kind</code><td>A usage kind the plan neither prices nor includes<tr><td><code>rate.outside-period</code><td>A usage record dated outside the month or the contract<tr><td><code>rate.duplicate-usage</code><td>Two usage records with the same id in one call<tr><td><code>rate.empty-id</code><td>A usage record without an id<tr><td><code>rate.out-of-order</code><td>A batch earlier than the previous batch of the period<tr><td><code>rate.no-tax-rate</code><td>No VAT rate is valid on a date<tr><td><code>rate.overflow</code><td>An amount or quantity exceeds the representable range<tr><td><code>rate.invalid-subscription</code><td>The contract ends before it starts</table><h2 id=contracts><a aria-label="Anchor link for: contracts" class=zola-anchor href=#contracts>Contracts</a></h2><table><thead><tr><th>Code<th>When<th>Rule<tbody><tr><td><code>contract.term-too-long</code><td>A consumer contract binds for more than 24 months<td><code>DE-TKG-56-1-term</code><tr><td><code>contract.notice-too-long</code><td>A consumer's notice before the end of the initial term exceeds one month<td><code>DE-BGB-309-9-c-notice</code><tr><td><code>contract.invalid-terms</code><td>A term over 120 months or a notice over 24 months<td>—<tr><td><code>contract.addon-extends-term</code><td>An add-on would extend the term without the customer's express consent<td><code>DE-TKG-66-3-addon</code><tr><td><code>subscription.transition</code><td>A lifecycle step that is not allowed (e.g. restricting an ordered subscription)<td>—</table><p>A refusal that a law decided carries the rule id in <code>rule</code>.<h2 id=bills><a aria-label="Anchor link for: bills" class=zola-anchor href=#bills>Bills</a></h2><table><thead><tr><th>Code<th>When<tbody><tr><td><code>bill.unknown-book</code><td>A plan assignment pins a price-book version that is not loaded; the account's bill is held<tr><td><code>bill.mixed-prices</code><td>One account's subscriptions use gross and net books</table><h2 id=documents-and-letters><a aria-label="Anchor link for: documents-and-letters" class=zola-anchor href=#documents-and-letters>Documents and letters</a></h2><table><thead><tr><th>Code<th>When<tbody><tr><td><code>document.issuer-invalid</code><td>The operator's data lacks a field a bill must carry (§ 62 Abs. 1 TKG, § 14 Abs. 4 UStG) or has an invalid IBAN, BIC or creditor id; <code>at</code> names the field<tr><td><code>document.payment-invalid</code><td>A direct debit without mandate reference, with an invalid IBAN, or without the operator's creditor id<tr><td><code>letter.not-applicable</code><td>The renewal notice is asked for a business contract, a contract that does not renew, a terminated one, or after the last day to cancel</table><h2 id=totals-and-inputs><a aria-label="Anchor link for: totals-and-inputs" class=zola-anchor href=#totals-and-inputs>Totals and inputs</a></h2><table><thead><tr><th>Code<th>When<tbody><tr><td><code>totals.mixed-books</code><td>Charges from another book were totalled with this one<tr><td><code>input.invalid</code><td>A period string or a date has the wrong form</table><nav aria-label=Pagination class=pager><a class=prev href=https://hupe1980.github.io/telco/docs/cli/><span>Previous</span>The CLI</a><a class=next href=https://hupe1980.github.io/telco/docs/contracts/><span>Next</span>Contract law</a></nav><p class=edit><a href=https://github.com/hupe1980/telco/edit/main/site/content/docs/refusals.md rel=noopener> Improve this page on GitHub </a></article></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script defer src=https://hupe1980.github.io/telco/elasticlunr.min.js></script><script defer src=https://hupe1980.github.io/telco/search_index.en.js></script><script>// Client-side search over the static index Zola builds. No server, no third
+// party, no tracking — the index is a file the page fetches once.
+window.addEventListener('load', function () {
+  var input = document.getElementById('q');
+  var list = document.getElementById('results');
+  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+
+  var index = elasticlunr.Index.load(window.searchIndex);
+
+  function render(hits) {
+    list.innerHTML = '';
+    if (!hits.length) { list.hidden = true; return; }
+    hits.slice(0, 8).forEach(function (hit) {
+      var doc = index.documentStore.getDoc(hit.ref);
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = hit.ref;
+      a.textContent = doc.title;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', function () {
+    var term = input.value.trim();
+    if (term.length < 2) { list.hidden = true; return; }
+    render(index.search(term, { bool: 'AND', expand: true }));
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  });
+
+  // `/` focuses search, the convention every documentation site shares.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+});</script>

@@ -1,0 +1,120 @@
+#:schema ../../schema.json
+# Golden tests: the bill lines a tariff author expects. `telco price check` fails on
+# the first cent of difference.
+
+# Contract starts mid-month: 16 of 31 days, the set-up fee, and month 1 of the
+# welcome discount, prorated like the charge it reduces.
+[test.first-month]
+plan   = "glasfaser-1000"
+start  = "2026-10-16"
+period = "2026-10"
+lines  = [
+  ["Glasfaser 1000", "25.80"],
+  ["Telefon-Flat Festnetz", "2.58"],
+  ["Router", "2.58"],
+  ["Bereitstellung", "69.99"],
+  ["Aktionsrabatt (Monat 1 von 3)", "-15.48"],
+]
+totals = { gross = "85.47", vat = "13.65", net = "71.82" }
+
+# One call to a mobile number: 754 s in the 60/60 Takt is 13 started minutes.
+[test.second-month]
+plan   = "glasfaser-1000"
+start  = "2026-10-01"
+period = "2026-11"
+usage  = [{ id = "c1", kind = "calls-mobile", date = "2026-11-12", quantity = 754 }]
+lines  = [
+  ["Glasfaser 1000", "49.99"],
+  ["Telefon-Flat Festnetz", "4.99"],
+  ["Router", "4.99"],
+  ["Aktionsrabatt (Monat 2 von 3)", "-30.00"],
+  ["Anrufe in Mobilfunknetze (13 Min.)", "2.47"],
+]
+totals = { gross = "32.44", vat = "5.18", net = "27.26" }
+
+# Month 4: the discount has run out. 59.97 gross holds 9.58 VAT.
+[test.fourth-month]
+plan   = "glasfaser-1000"
+start  = "2026-10-01"
+period = "2027-01"
+lines  = [
+  ["Glasfaser 1000", "49.99"],
+  ["Telefon-Flat Festnetz", "4.99"],
+  ["Router", "4.99"],
+]
+totals = { gross = "59.97", vat = "9.58", net = "50.39" }
+
+# The contract ends on the 15th: 15 of 30 days, day-exact.
+[test.ending-mid-month]
+plan   = "glasfaser-1000"
+start  = "2026-01-01"
+end    = "2026-11-15"
+period = "2026-11"
+lines  = [
+  ["Glasfaser 1000", "25.00"],
+  ["Telefon-Flat Festnetz", "2.50"],
+  ["Router", "2.50"],
+]
+totals = { gross = "30.00", vat = "4.79", net = "25.21" }
+
+# Starts and ends in the same month: 10 of 30 days, set-up fee, discount month 1.
+[test.start-and-end-same-month]
+plan   = "glasfaser-1000"
+start  = "2026-11-10"
+end    = "2026-11-19"
+period = "2026-11"
+lines  = [
+  ["Glasfaser 1000", "16.66"],
+  ["Telefon-Flat Festnetz", "1.66"],
+  ["Router", "1.66"],
+  ["Bereitstellung", "69.99"],
+  ["Aktionsrabatt (Monat 1 von 3)", "-10.00"],
+]
+
+# A period before the contract starts produces no lines.
+[test.period-before-start]
+plan   = "glasfaser-1000"
+start  = "2026-12-01"
+period = "2026-11"
+lines  = []
+totals = { gross = "0.00", vat = "0.00", net = "0.00" }
+
+# A zero-second call is rated as zero and puts no line on the bill.
+[test.zero-second-call]
+plan   = "glasfaser-1000"
+start  = "2026-10-01"
+period = "2027-01"
+usage  = [{ id = "c0", kind = "calls-mobile", date = "2027-01-05", quantity = 0 }]
+lines  = [
+  ["Glasfaser 1000", "49.99"],
+  ["Telefon-Flat Festnetz", "4.99"],
+  ["Router", "4.99"],
+]
+
+# Landline calls are in the flat; a premium call is not.
+[test.flat-and-premium]
+plan   = "glasfaser-1000"
+start  = "2026-10-01"
+period = "2027-01"
+usage  = [
+  { id = "l1", kind = "calls-landline", date = "2027-01-03", quantity = 3600 },
+  { id = "p1", kind = "calls-premium", date = "2027-01-04", quantity = 61 },
+]
+lines  = [
+  ["Glasfaser 1000", "49.99"],
+  ["Telefon-Flat Festnetz", "4.99"],
+  ["Router", "4.99"],
+  ["Anrufe zu Sonderrufnummern (2 Min.)", "3.98"],
+]
+
+# December 2020 re-rated at the reduced 16 % rate in force then.
+[test.vat-16-percent-2020]
+plan   = "glasfaser-1000"
+start  = "2020-01-01"
+period = "2020-12"
+lines  = [
+  ["Glasfaser 1000", "49.99"],
+  ["Telefon-Flat Festnetz", "4.99"],
+  ["Router", "4.99"],
+]
+totals = { gross = "59.97", vat = "8.27", net = "51.70" }

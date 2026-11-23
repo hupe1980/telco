@@ -22,3 +22,21 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# The planning trees are local, as in esales and mako: concepts/ (the design
+# notes, research and the local library of the sources they cite) and specs/
+# (the Spec Kit features), with the Spec Kit scaffolding and the local agent
+# configuration beside them.
+/concepts/
+specs/
+.specify/
+.claude/
+/.agents/skills/speckit-*/
+
+# Bug reports / feature requests for sibling crates (mediation, rutmf, billing, …)
+# — always internal, sent to their maintainers.
+*_FEEDBACK.md
+/FEEDBACK_*.md
+
+.DS_Store
+site/static/playground/telco.wasm

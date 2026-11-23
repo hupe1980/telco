@@ -1,0 +1,58 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>Playground · telco</title><meta content='The telco core in your browser: edit a price book, rate a month, see every „Warum?" and the golden tests — no server, no install, a link to share.' name=description><link href=https://hupe1980.github.io/telco/playground/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/playground.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content=Playground property=og:title><meta content='The telco core in your browser: edit a price book, rate a month, see every „Warum?" and the golden tests — no server, no install, a link to share.' property=og:description><meta content=https://hupe1980.github.io/telco/playground/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content=Playground name=twitter:title><meta content='The telco core in your browser: edit a price book, rate a month, see every „Warum?" and the golden tests — no server, no install, a link to share.' name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "telco",
+  "url": "https://hupe1980.github.io/telco",
+  "description": "Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation."
+}
+</script><body class=playground><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="pg wrap" data-wasm=https://hupe1980.github.io/telco/playground/telco.wasm><header class=pg-head><div><h1>Playground</h1><p class=lede>The same <code>telco</code> core the services bill with, compiled to WebAssembly and running in this tab. Change a price, a date or a call — the bill and its golden tests follow as you type. Nothing leaves your browser.</div><div class=pg-actions><label class=pg-select>Book <select id=pg-book></select></label><button class=pg-button id=pg-share type=button>Share</button><output aria-live=polite class=pg-note id=pg-shared></output></div></header><noscript><p class=pg-error>The playground runs the core as WebAssembly, so it needs JavaScript.</p></noscript><p class=pg-error hidden id=pg-unsupported>This browser cannot run WebAssembly, which the playground needs.<div class=pg-grid><section aria-label="The price book" class=pg-editor><div aria-label="Files of the book" class=pg-tabs id=pg-tabs role=tablist></div><label class=sr-only for=pg-text>File contents</label><textarea autocapitalize=off autocomplete=off id=pg-text spellcheck=false wrap=off></textarea><p aria-live=polite class=pg-status id=pg-status></section><section aria-label="The bill" class=pg-out><div class=pg-controls><label>Plan <select id=pg-plan></select></label><label>Start <input id=pg-start required type=date></label><label>End <input id=pg-end type=date></label><label>Month <input id=pg-period required type=month></label></div><details class=pg-usage><summary>Usage <span class=pg-note id=pg-usage-count></span></summary> <label class=sr-only for=pg-usage>Usage records as JSON</label> <textarea id=pg-usage rows=4 spellcheck=false></textarea> <p class=pg-note>One record per call or session: <code>{"id", "kind", "date", "quantity"}</code>, quantity in the kind's unit.</p></details><div id=pg-msg></div><div aria-live=polite class=pg-bill id=pg-bill></div><div class=pg-tests id=pg-tests></div></section></div></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script src="https://hupe1980.github.io/telco/playground/playground.js?h=049a0a28e12cb9c9a6cc" type=module></script>

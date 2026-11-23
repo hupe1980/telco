@@ -1,0 +1,27 @@
+# telco
+
+> Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation.
+
+Every page also exists as Markdown at the same address with `.md`.
+
+## Docs
+
+- [Getting started](https://hupe1980.github.io/telco/docs/getting-started.md): Install the crate, compile a price book, rate a month and print the bill lines with their explanations.
+- [The price book](https://hupe1980.github.io/telco/docs/pricebook.md): The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts.
+- [Rating a month](https://hupe1980.github.io/telco/docs/rating.md): What rate() does: recurring charges in advance, one-offs, discounts, usage in arrears, allowances and tiers, period state across batches, and why it is deterministic.
+- [Lines, totals and VAT](https://hupe1980.github.io/telco/docs/totals.md): How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised.
+- [Explanations and traces](https://hupe1980.github.io/telco/docs/explanations.md): Every charge carries a trace — rule, price-book version and hash, units raw and rounded, allowance, tier, usage ids — and a German sentence.
+- [Golden tests](https://hupe1980.github.io/telco/docs/golden-tests.md): A tariff author's statement of the bill lines a case must produce — checked on every change, failing on the first cent.
+- [The CLI](https://hupe1980.github.io/telco/docs/cli.md): telco price check, rate, diff and schema for tariff authors; telco demo, why, listen and events against the running services.
+- [Refusals](https://hupe1980.github.io/telco/docs/refusals.md): Every stable refusal code: when it happens and what to do.
+- [Contract law](https://hupe1980.github.io/telco/docs/contracts.md): End of term, last day to cancel, termination dates, renewal and the bill's contract block — computed from the terms, each naming the rule that decided.
+- [Bills](https://hupe1980.github.io/telco/docs/billing.md): How a month's bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger.
+- [Documents](https://hupe1980.github.io/telco/docs/documents.md): The bill as the customer reads it: one view frozen at the seal, rendered as accessible HTML, one PDF that is PDF/UA-1 and PDF/A-3b, and the XRechnung or ZUGFeRD e-invoice — plus the renewal notice.
+- [Design principles](https://hupe1980.github.io/telco/docs/design.md): Why the crate is pure, exact and deterministic, and what it deliberately leaves to other layers.
+- [The services](https://hupe1980.github.io/telco/docs/services.md): contractd and billd: running them, their boundary, replacing one, the API, problems, events, delivery, the inbox, MCP and the passes.
+- [Events](https://hupe1980.github.io/telco/docs/events.md): The event contract for subscribers: CloudEvents under de.telco.*, a published JSON Schema for every type's data, typed payloads in Rust, signed webhooks, and telco listen to watch them.
+- [The Desk](https://hupe1980.github.io/telco/docs/desk.md): The operator's work surface over contractd and billd: Eingang, Konten, Rechnung, Zeitreise, Preisbuch — how to run it, and how to deploy it behind an edge that holds the token.
+
+## Optional
+
+- [Source](https://github.com/hupe1980/telco): crates, services, price books

@@ -1,0 +1,49 @@
+# Zola configuration — https://www.getzola.org/documentation/getting-started/configuration/
+#
+# The site is the crate's documentation. Its pages are compiled as doctests by
+# `cargo test` (see `SiteDoctests` in crates/telco/src/lib.rs), so a published page
+# cannot claim an API the crate does not have.
+
+base_url = "https://hupe1980.github.io/telco"
+title = "telco"
+description = "Telecom billing for Rust: a price book a tariff author can test, and a pure, deterministic rating function whose every cent explains itself — exact money, rounded once, German VAT by gross extraction or net computation."
+
+default_language = "en"
+compile_sass = true
+minify_html = true
+generate_feeds = false
+build_search_index = true
+taxonomies = []
+
+[markdown]
+smart_punctuation = false
+render_emoji = false
+external_links_target_blank = true
+insert_anchor_links = "heading"
+bottom_footnotes = true
+
+[markdown.highlighting]
+style = "class"
+light_theme = "ayu-light"
+dark_theme = "ayu-dark"
+add_color_scheme = true
+
+[search]
+index_format = "elasticlunr_javascript"
+
+[link_checker]
+skip_prefixes = [
+  "https://docs.rs/",
+  "https://crates.io/",
+  "https://github.com/hupe1980/telco/blob/",
+]
+
+[extra]
+author = "hupe1980"
+repository = "https://github.com/hupe1980/telco"
+crate_name = "telco"
+docs_rs = "https://docs.rs/telco"
+crates_io = "https://crates.io/crates/telco"
+license = "MIT OR Apache-2.0"
+og_image = "/favicon.svg"
+msrv = "1.94"

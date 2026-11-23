@@ -1,0 +1,137 @@
+<!doctype html><html class=no-js data-theme=auto lang=en><head><meta charset=utf-8><meta content="width=device-width,initial-scale=1" name=viewport><title>Bills · telco</title><meta content="How a month's bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger." name=description><link href=https://hupe1980.github.io/telco/docs/billing/ rel=canonical><link href=https://hupe1980.github.io/telco/docs/billing.md rel=alternate type=text/markdown><link href=https://hupe1980.github.io/telco/llms.txt rel=alternate title=llms.txt type=text/plain><meta content=hupe1980 name=author><meta content="index, follow, max-image-preview:large, max-snippet:-1" name=robots><meta content="light dark" name=color-scheme><script>(function () {
+  var root = document.documentElement;
+  root.classList.remove('no-js');
+  try {
+    var saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch (e) { /* private mode: fall back to the system preference */ }
+})();</script><meta media="(prefers-color-scheme: dark)" content=#0b1020 name=theme-color><meta media="(prefers-color-scheme: light)" content=#ffffff name=theme-color><meta content=article property=og:type><meta content=telco property=og:site_name><meta content=Bills property=og:title><meta content="How a month's bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger." property=og:description><meta content=https://hupe1980.github.io/telco/docs/billing/ property=og:url><meta content=https://hupe1980.github.io/telco/favicon.svg property=og:image><meta content=en_GB property=og:locale><meta content=summary_large_image name=twitter:card><meta content=Bills name=twitter:title><meta content="How a month's bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger." name=twitter:description><meta content=https://hupe1980.github.io/telco/favicon.svg name=twitter:image><link href=https://hupe1980.github.io/telco/favicon.svg rel=icon type=image/svg+xml><link href=https://hupe1980.github.io/telco/favicon.svg rel=apple-touch-icon><link href="https://hupe1980.github.io/telco/style.css?h=752a97c72f25841aa083" rel=stylesheet><link media="(prefers-color-scheme: light)" href=https://hupe1980.github.io/telco/giallo-light.css id=syntax-light rel=stylesheet><link media="(prefers-color-scheme: dark)" href=https://hupe1980.github.io/telco/giallo-dark.css id=syntax-dark rel=stylesheet><script type=application/ld+json>
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Bills",
+  "description": "How a month&#39;s bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger.",
+  "url": "https://hupe1980.github.io/telco/docs/billing/",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "author": { "@type": "Person", "name": "hupe1980" },
+  "isPartOf": { "@type": "WebSite", "name": "telco", "url": "https://hupe1980.github.io/telco" }
+}
+</script><body class=doc><a class=skip href=#main>Skip to content</a><header class=site-head><div class=wrap><a class=brand href=https://hupe1980.github.io/telco/> <span aria-hidden=true class=brand-mark>◈</span> <span class=brand-name>telco</span> </a><nav aria-label=Main class=site-nav><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://hupe1980.github.io/telco/playground/>Playground</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://crates.io/crates/telco rel=noopener>crates.io</a><a class=ghost href=https://github.com/hupe1980/telco rel=noopener>GitHub</a><button aria-label="Colour theme: following the system setting" title="Switch between system, light and dark" aria-live=polite class=theme type=button><span aria-hidden=true class=on-auto>◐</span> <span aria-hidden=true class=on-light>☀</span> <span aria-hidden=true class=on-dark>☾</span></button></nav></div></header><main id=main><div class="doclayout wrap"><nav aria-label=Documentation class=docnav><form onsubmit="return false" class=docsearch role=search><label class=sr-only for=q>Search the documentation</label><input autocomplete=off id=q placeholder=Search… spellcheck=false type=search><ul hidden id=results></ul></form><ol><li><a href=https://hupe1980.github.io/telco/docs/getting-started/>Getting started</a><li><a href=https://hupe1980.github.io/telco/docs/pricebook/>The price book</a><li><a href=https://hupe1980.github.io/telco/docs/rating/>Rating a month</a><li><a href=https://hupe1980.github.io/telco/docs/totals/>Lines, totals and VAT</a><li><a href=https://hupe1980.github.io/telco/docs/explanations/>Explanations and traces</a><li><a href=https://hupe1980.github.io/telco/docs/golden-tests/>Golden tests</a><li><a href=https://hupe1980.github.io/telco/docs/cli/>The CLI</a><li><a href=https://hupe1980.github.io/telco/docs/refusals/>Refusals</a><li><a href=https://hupe1980.github.io/telco/docs/contracts/>Contract law</a><li aria-current=page class=here><a href=https://hupe1980.github.io/telco/docs/billing/>Bills</a> <ul class=onthispage><li><a href=https://hupe1980.github.io/telco/docs/billing/#the-open-bill>The open bill</a><li><a href=https://hupe1980.github.io/telco/docs/billing/#sealing>Sealing</a><li><a href=https://hupe1980.github.io/telco/docs/billing/#the-ledger>The ledger</a></ul><li><a href=https://hupe1980.github.io/telco/docs/documents/>Documents</a><li><a href=https://hupe1980.github.io/telco/docs/design/>Design principles</a><li><a href=https://hupe1980.github.io/telco/docs/services/>The services</a><li><a href=https://hupe1980.github.io/telco/docs/events/>Events</a><li><a href=https://hupe1980.github.io/telco/docs/desk/>The Desk</a></ol></nav><article class=doccontent><nav aria-label=Breadcrumb class=crumbs><a href=https://hupe1980.github.io/telco/>Home</a><span aria-hidden=true>/</span><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><span aria-hidden=true>/</span><span>Bills</span></nav><h1>Bills</h1><p class=lede>How a month's bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger.<p>A telco bill is never edited and never accumulated by hand. It is <strong>composed</strong> from the facts every time it is needed.<p>The bill for month M carries, per subscription:<table><thead><tr><th>Lines<th>What<th>Example<tbody><tr><td><strong>Advance</strong><td>M's monthly charges, one-offs and discounts, for the days the subscription is active under each plan assignment<td>„Glasfaser 1000 49,99 €"<tr><td><strong>Corrections</strong><td>Month M−1 re-rated with today's facts, minus what M−1's bill charged<td>„Korrektur November 2026: Glasfaser 2000 5,00 €"<tr><td><strong>Usage</strong><td>The usage dated in M−1, in arrears<td>„Anrufe in Mobilfunknetze (13 Min.) 2,47 €"</table><p>A plan change, a termination or a late activation therefore settles on the next bill without anyone writing a correction. Corrections compare per item and VAT rate, so a plan change shows the net change of the base fee as one line, and items that did not change stay off the bill.<pre class="giallo z-l-code z-d-code"><code data-lang=rust><span class=giallo-l><span class="z-l-17 z-d-17">use</span><span class="z-l-1 z-d-3"> telco</span><span class="z-l-16 z-d-16">::</span><span class="z-l-1 z-d-3">bill</span><span class="z-l-16 z-d-16">::</span><span>{</span><span class="z-l-1 z-d-3">BillInput</span><span>,</span><span class="z-l-1 z-d-3"> PlanSlice</span><span>,</span><span class="z-l-1 z-d-3"> SubscriptionInput</span><span>,</span><span> compose</span><span>}</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">use</span><span class="z-l-1 z-d-3"> time</span><span class="z-l-16 z-d-16">::</span><span class="z-l-1 z-d-3">macros</span><span class="z-l-16 z-d-16">::</span><span>date</span><span>;</span></span>
+<span class=giallo-l></span>
+<span class=giallo-l><span># </span><span class="z-l-17 z-d-17">let</span><span> book</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-1 z-d-3"> telco</span><span class="z-l-16 z-d-16">::</span><span class="z-l-14 z-d-18">compile</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>[</span><span>(</span><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">book.toml</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_owned</span><span>(</span><span>)</span><span>,</span><span class="z-l-8 z-d-8"> br</span><span class="z-l-8 z-d-8">#</span><span class="z-l-8 z-d-8">"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># [book]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># id = "fibre"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># version = "2026-11"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># prices = "gross"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># currency = "EUR"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># [tax.standard]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># rates = [{ from = "2021-01-01", percent = "19" }]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># [plan.g1000]</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># name = "Glasfaser 1000"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># tax = "standard"</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># recurring.base = { label = "Glasfaser 1000", amount = "49.99" }</span></span>
+<span class=giallo-l><span class="z-l-8 z-d-8"># </span><span class="z-l-8 z-d-8">"</span><span class="z-l-8 z-d-8">#</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_vec</span><span>(</span><span>)</span><span>)</span><span>]</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> books</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-16 z-d-16"> |</span><span>reference</span><span class="z-l-16 z-d-16">:</span><span class="z-l-16 z-d-16"> &</span><span class="z-l-1 z-d-3">str</span><span class="z-l-16 z-d-16">|</span><span> (</span><span>reference</span><span class="z-l-16 z-d-16"> ==</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">fibre@2026-11</span><span class="z-l-8 z-d-8">"</span><span>)</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">then_some</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>book</span><span>)</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> running</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-1 z-d-3"> SubscriptionInput</span><span> {</span></span>
+<span class=giallo-l><span>    id</span><span class="z-l-16 z-d-16">:</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">s1</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">into</span><span>(</span><span>)</span><span>,</span></span>
+<span class=giallo-l><span>    active_from</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> Some</span><span>(</span><span class="z-l-14 z-d-18">date!</span><span>(</span><span class="z-l-9 z-d-11">2026</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 01</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 01</span><span>)</span><span>)</span><span>,</span></span>
+<span class=giallo-l><span>    ends_on</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> None</span><span>,</span></span>
+<span class=giallo-l><span>    slices</span><span class="z-l-16 z-d-16">:</span><span class="z-l-14 z-d-18"> vec!</span><span>[</span><span class="z-l-1 z-d-3">PlanSlice</span><span> {</span><span> plan</span><span class="z-l-16 z-d-16">:</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">g1000</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">into</span><span>(</span><span>)</span><span>,</span><span> book_version</span><span class="z-l-16 z-d-16">:</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">fibre@2026-11</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">into</span><span>(</span><span>)</span><span>,</span><span> from</span><span class="z-l-16 z-d-16">:</span><span class="z-l-14 z-d-18"> date!</span><span>(</span><span class="z-l-9 z-d-11">2026</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 01</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 01</span><span>)</span><span>,</span><span> to</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> None</span><span> }</span><span>]</span><span>,</span></span>
+<span class=giallo-l><span>}</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-10 z-l-i z-d-4 z-d-i">//</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> December is billed in advance on 1 December…</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> dec</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-14 z-d-18"> compose</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>books</span><span>,</span><span class="z-l-16 z-d-16"> &</span><span class="z-l-1 z-d-3">BillInput</span><span> {</span><span> period</span><span class="z-l-16 z-d-16">:</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2026-12</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">parse</span><span>(</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>,</span><span> subscriptions</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> std</span><span class="z-l-16 z-d-16">::</span><span class="z-l-1 z-d-3">slice</span><span class="z-l-16 z-d-16">::</span><span class="z-l-14 z-d-18">from_ref</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>running</span><span>)</span><span>,</span><span> usage</span><span class="z-l-16 z-d-16">:</span><span class="z-l-16 z-d-16"> &</span><span>[</span><span>]</span><span>,</span><span> billed_previous</span><span class="z-l-16 z-d-16">:</span><span class="z-l-16 z-d-16"> &</span><span>[</span><span>]</span><span> }</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-10 z-l-i z-d-4 z-d-i">//</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> …the contract then ends on 15 December: January credits the rest.</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> ended</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-1 z-d-3"> SubscriptionInput</span><span> {</span><span> ends_on</span><span class="z-l-16 z-d-16">:</span><span class="z-l-1 z-d-3"> Some</span><span>(</span><span class="z-l-14 z-d-18">date!</span><span>(</span><span class="z-l-9 z-d-11">2026</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 12</span><span class="z-l-16 z-d-16"> -</span><span class="z-l-9 z-d-11"> 15</span><span>)</span><span>)</span><span>,</span><span class="z-l-16 z-d-16"> ..</span><span>running</span><span> }</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-17 z-d-17">let</span><span> jan</span><span class="z-l-16 z-d-16"> =</span><span class="z-l-14 z-d-18"> compose</span><span>(</span><span class="z-l-16 z-d-16">&</span><span>books</span><span>,</span><span class="z-l-16 z-d-16"> &</span><span class="z-l-1 z-d-3">BillInput</span><span> {</span><span> period</span><span class="z-l-16 z-d-16">:</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">2027-01</span><span class="z-l-8 z-d-8">"</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">parse</span><span>(</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>,</span><span> subscriptions</span><span class="z-l-16 z-d-16">:</span><span class="z-l-16 z-d-16"> &</span><span>[</span><span>ended</span><span>]</span><span>,</span><span> usage</span><span class="z-l-16 z-d-16">:</span><span class="z-l-16 z-d-16"> &</span><span>[</span><span>]</span><span>,</span><span> billed_previous</span><span class="z-l-16 z-d-16">:</span><span class="z-l-16 z-d-16"> &</span><span>dec</span><span class="z-l-16 z-d-16">.</span><span>charges </span><span>}</span><span>)</span><span class="z-l-16 z-d-16">?</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-14 z-d-18">assert_eq!</span><span>(</span><span>jan</span><span class="z-l-16 z-d-16">.</span><span>totals</span><span class="z-l-16 z-d-16">.</span><span>lines</span><span>[</span><span class="z-l-9 z-d-11">0</span><span>]</span><span class="z-l-16 z-d-16">.</span><span>label</span><span>,</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">Korrektur Dezember 2026: Glasfaser 1000</span><span class="z-l-8 z-d-8">"</span><span>)</span><span>;</span></span>
+<span class=giallo-l><span class="z-l-14 z-d-18">assert_eq!</span><span>(</span><span>jan</span><span class="z-l-16 z-d-16">.</span><span>totals</span><span class="z-l-16 z-d-16">.</span><span>lines</span><span>[</span><span class="z-l-9 z-d-11">0</span><span>]</span><span class="z-l-16 z-d-16">.</span><span>amount</span><span class="z-l-16 z-d-16">.</span><span class="z-l-14 z-d-18">to_string</span><span>(</span><span>)</span><span>,</span><span class="z-l-8 z-d-8"> "</span><span class="z-l-8 z-d-8">-25.80</span><span class="z-l-8 z-d-8">"</span><span>)</span><span>;</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> //</span><span class="z-l-10 z-l-i z-d-4 z-d-i"> 16 of 31 days</span></span>
+<span class=giallo-l><span># </span><span class="z-l-1 z-d-3">Ok</span><span class="z-l-16 z-d-16">::</span><span>&lt;</span><span>(</span><span>)</span><span>,</span><span class="z-l-1 z-d-3"> telco</span><span class="z-l-16 z-d-16">::</span><span class="z-l-1 z-d-3">Refusal</span><span>></span><span>(</span><span>(</span><span>)</span><span>)</span></span></code></pre><h2 id=the-open-bill><a aria-label="Anchor link for: the-open-bill" class=zola-anchor href=#the-open-bill>The open bill</a></h2><p>"Your bill so far" is the same composition, run for the next month without sealing (<code>GET /billing-accounts/{id}/open-bill</code>). When nothing changes in between, the sealed bill equals the preview.<h2 id=sealing><a aria-label="Anchor link for: sealing" class=zola-anchor href=#sealing>Sealing</a></h2><p>billd seals each billing account's month once, from the first of the month (or from the first activation). Missed months are caught up in order. Each seal is one transaction:<ol><li>lock the account;<li>compose;<li>allocate the next number of a gapless series (<code>RE-2026-000001</code>), after composition, so a refused bill returns its number;<li>store the bill and its charges with a SHA-256 of the content;<li>mark the usage as billed;<li>stage the booking;<li>emit <code>de.telco.bill.sealed</code>.</ol><p>Sealed bills cannot be updated or deleted by any role.<ul><li><strong>Held:</strong> if a subscription pins a price-book version that is not loaded, the account's bill is held, recorded once as <code>de.telco.bill.held</code>, and other accounts carry on.<li><strong>Final:</strong> when every subscription ended before the month, the bill is marked <code>final</code>, and nothing is sealed after it.<li><strong>Credit notes:</strong> <code>POST /bills/{id}/credit-note</code> reverses a whole bill in its own series (<code>ST-2026-000001</code>), cites it and needs a reason. A bill is credited at most once. On paper it is a „Stornorechnung": in German VAT law „Gutschrift" means a self-billed invoice (§ 14 Abs. 2 Satz 5 UStG), so telco never prints that word.</ul><h2 id=the-ledger><a aria-label="Anchor link for: the-ledger" class=zola-anchor href=#the-ledger>The ledger</a></h2><p>Every sealed document is booked by a posting pass into a <a rel="noopener external" href=https://hupe1980.github.io/doubleentry target=_blank>doubleentry</a> ledger in its own schema:<ul><li>the billing account's receivable (gross);<li>against revenue (net) and VAT per rate;<li>carrying the document number and its hash.</ul><p>The number is the entry's idempotency key, so a retry never books twice. A refused booking is parked with its reason, and the bill stays sealed. <code>GET /billing-accounts/{id}/balance</code> reads the receivable from the ledger.<nav aria-label=Pagination class=pager><a class=prev href=https://hupe1980.github.io/telco/docs/contracts/><span>Previous</span>Contract law</a><a class=next href=https://hupe1980.github.io/telco/docs/documents/><span>Next</span>Documents</a></nav><p class=edit><a href=https://github.com/hupe1980/telco/edit/main/site/content/docs/billing.md rel=noopener> Improve this page on GitHub </a></article></div></main><footer class=site-foot><div class=wrap><p><strong>telco</strong> — telecom billing as a pure Rust library. Dual-licensed MIT OR Apache-2.0.<nav aria-label=Footer><a href=https://hupe1980.github.io/telco/docs/>Documentation</a><a href=https://docs.rs/telco rel=noopener>API reference</a><a href=https://github.com/hupe1980/telco rel=noopener>Source</a><a href=https://github.com/hupe1980/telco/issues rel=noopener>Issues</a></nav><p class=fine>Not legal advice. The crate implements arithmetic and classification rules derived from published standards and regulations; verify against the current text for your use case.</div></footer><script>// Cycles system → light → dark. The syntax stylesheets are selected by media
+// query, so an explicit choice overrides them by rewriting `media` rather than
+// by loading a third sheet.
+(function () {
+  var root = document.documentElement;
+  var button = document.querySelector('.theme');
+  if (!button) return;
+
+  var LABEL = {
+    auto: 'Colour theme: following the system setting',
+    light: 'Colour theme: light',
+    dark: 'Colour theme: dark',
+  };
+  var NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
+
+  function apply(mode) {
+    root.dataset.theme = mode;
+    button.setAttribute('aria-label', LABEL[mode]);
+    var light = document.getElementById('syntax-light');
+    var dark = document.getElementById('syntax-dark');
+    if (!light || !dark) return;
+    if (mode === 'auto') {
+      light.media = '(prefers-color-scheme: light)';
+      dark.media = '(prefers-color-scheme: dark)';
+    } else {
+      light.media = mode === 'light' ? 'all' : 'not all';
+      dark.media = mode === 'dark' ? 'all' : 'not all';
+    }
+  }
+
+  var stored = 'auto';
+  try { stored = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  apply(stored === 'light' || stored === 'dark' ? stored : 'auto');
+
+  button.addEventListener('click', function () {
+    var mode = NEXT[root.dataset.theme] || 'light';
+    apply(mode);
+    try {
+      if (mode === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', mode);
+    } catch (e) { /* nothing to remember, and nothing breaks */ }
+  });
+})();</script><script defer src=https://hupe1980.github.io/telco/elasticlunr.min.js></script><script defer src=https://hupe1980.github.io/telco/search_index.en.js></script><script>// Client-side search over the static index Zola builds. No server, no third
+// party, no tracking — the index is a file the page fetches once.
+window.addEventListener('load', function () {
+  var input = document.getElementById('q');
+  var list = document.getElementById('results');
+  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+
+  var index = elasticlunr.Index.load(window.searchIndex);
+
+  function render(hits) {
+    list.innerHTML = '';
+    if (!hits.length) { list.hidden = true; return; }
+    hits.slice(0, 8).forEach(function (hit) {
+      var doc = index.documentStore.getDoc(hit.ref);
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = hit.ref;
+      a.textContent = doc.title;
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    list.hidden = false;
+  }
+
+  input.addEventListener('input', function () {
+    var term = input.value.trim();
+    if (term.length < 2) { list.hidden = true; return; }
+    render(index.search(term, { bool: 'AND', expand: true }));
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  });
+
+  // `/` focuses search, the convention every documentation site shares.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+  });
+});</script>

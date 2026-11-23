@@ -1,0 +1,39 @@
+#:schema ../../schema.json
+[test.within-allowance]
+plan   = "smart-25"
+start  = "2026-01-01"
+period = "2026-11"
+usage  = [{ id = "d1", kind = "data", date = "2026-11-03", quantity = 20_000_000_000 }]
+lines  = [["Smart 25", "9.99"]]
+
+# 26.5 GB: 25 GB from the allowance, 1.5 GB at 2.00 €/GB, priced pro rata.
+[test.overage]
+plan   = "smart-25"
+start  = "2026-01-01"
+period = "2026-11"
+usage  = [
+  { id = "d1", kind = "data", date = "2026-11-03", quantity = 20_000_000_000 },
+  { id = "d2", kind = "data", date = "2026-11-21", quantity = 6_500_000_000 },
+]
+lines  = [
+  ["Smart 25", "9.99"],
+  ["Datenvolumen über 25 GB (1,5 GB)", "3.00"],
+]
+totals = { gross = "12.99", vat = "2.07", net = "10.92" }
+
+[test.sms-and-eu]
+plan   = "smart-25"
+start  = "2026-01-01"
+period = "2026-11"
+usage  = [
+  { id = "s1", kind = "sms", date = "2026-11-02", quantity = 1 },
+  { id = "s2", kind = "sms", date = "2026-11-02", quantity = 1 },
+  { id = "s3", kind = "sms", date = "2026-11-09", quantity = 1 },
+  { id = "e1", kind = "calls-eu", date = "2026-11-14", quantity = 61 },
+  { id = "c1", kind = "calls-de", date = "2026-11-15", quantity = 600 },
+]
+lines  = [
+  ["Smart 25", "9.99"],
+  ["Anrufe ins EU-Ausland (1:01 Min.)", "0.19"],
+  ["SMS (3 Stück)", "0.27"],
+]

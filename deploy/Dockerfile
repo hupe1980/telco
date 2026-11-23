@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1.7
+# telco in one image: `contractd`, `billd` and the `telco` command, one build of one
+# workspace. A deployment runs the entry point it needs; Compose runs all three.
+#
+#     docker build -f deploy/Dockerfile -t ghcr.io/hupe1980/telco:dev .
+#
+# Distroless and non-root: no shell, no package manager, no curl. Configuration is the
+# environment only (TELCO_*). `contractd healthcheck` / `billd healthcheck` is the health
+# probe, since the image has no curl.
+
+# Base images are pinned by digest, so two builds of one tag build on the same bytes;
+# Dependabot (or a person) moves them.
+ARG RUST_VERSION=1.94
+FROM rust:${RUST_VERSION}-slim-bookworm@sha256:cf9dd0ec73e75f827fe59123fff9dc65af1a1c8363c3c31ee8d7f8ad0b6a5fb2 AS build
+ARG RUST_VERSION
+WORKDIR /src
+# The image carries the toolchain; rust-toolchain.toml would also ask rustup for clippy
+# and rustfmt, which a release build does not need.
+ENV RUSTUP_TOOLCHAIN=${RUST_VERSION}
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p contractd -p billd -p telco-cli --bins \
+ && for bin in contractd billd telco; do install -D "target/release/$bin" "/out/$bin"; done
+
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+LABEL org.opencontainers.image.source="https://github.com/hupe1980/telco" \
+      org.opencontainers.image.description="telco: contractd, billd and the telco command" \
+      org.opencontainers.image.licenses="MIT OR Apache-2.0"
+WORKDIR /app
+COPY --from=build /out/ /usr/local/bin/
+# What the configuration names by relative path: the sample price books and operator.
+COPY pricebooks/ pricebooks/
+COPY deploy/operator.example.toml deploy/operator.example.toml
+USER nonroot
+EXPOSE 9401 9402

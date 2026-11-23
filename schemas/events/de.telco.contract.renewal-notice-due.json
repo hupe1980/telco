@@ -1,0 +1,37 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.renewal-notice-due.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.contract.renewal-notice-due",
+  "description": "The renewal notice is due (TKG § 56 Abs. 3). Emitted once.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "initial_term_end": {
+      "description": "The end of the minimum term.",
+      "$ref": "#/$defs/Date"
+    },
+    "last_day_to_cancel": {
+      "description": "The last day a termination must arrive.",
+      "$ref": "#/$defs/Date"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "last_day_to_cancel",
+    "initial_term_end"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "examples": [
+        "2026-10-05"
+      ]
+    }
+  }
+}

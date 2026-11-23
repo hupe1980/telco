@@ -1,0 +1,42 @@
+# The Desk's edge in a deployment: the static app, and the two services behind one
+# origin. The edge holds the token; the browser never does. Put the operator's sign-in
+# (forward_auth, an identity-aware proxy) in front of this.
+#
+#   TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 caddy run
+{
+	admin off
+}
+
+:{$DESK_PORT:8090} {
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# In this order, first match wins.
+	route {
+		# Never through the edge: the inbox takes signed deliveries, /mcp is for agents.
+		@never path_regexp never ^/api/(contractd|billd)/(inbox|mcp)(/|$)
+		respond @never "not routed" 404
+
+		handle_path /api/contractd/* {
+			reverse_proxy {$CONTRACTD_URL:http://127.0.0.1:9401} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
+		handle_path /api/billd/* {
+			reverse_proxy {$BILLD_URL:http://127.0.0.1:9402} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
+		respond /api/* "not routed" 404
+
+		root * {$DESK_ROOT:dist}
+		try_files {path} /index.html
+		file_server
+	}
+}

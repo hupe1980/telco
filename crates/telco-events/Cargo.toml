@@ -1,0 +1,36 @@
+[package]
+name         = "telco-events"
+description  = "The CloudEvents telco emits: one constant per type under de.telco.*, the envelope a subscriber reads, and the subscription-pattern matcher. No I/O."
+readme       = "README.md"
+keywords     = ["cloudevents", "telecom", "billing", "events", "webhooks"]
+categories   = ["data-structures", "encoding"]
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+repository.workspace   = true
+rust-version.workspace = true
+homepage.workspace     = true
+
+[dependencies]
+serde      = { workspace = true }
+serde_json = { workspace = true }
+time       = { workspace = true }
+uuid       = { version = "1", default-features = false, features = ["serde"] }
+schemars   = { workspace = true, optional = true, features = ["uuid1"] }
+hmac       = { workspace = true, optional = true }
+sha2       = { workspace = true, optional = true }
+base64     = { workspace = true, optional = true }
+subtle     = { workspace = true, optional = true }
+
+[features]
+# The JSON Schema of every payload (`schema(kind)`), for the committed `schemas/events/`.
+schema = ["dep:schemars"]
+# Standard Webhooks signing and verification, for a subscriber's endpoint.
+webhook = ["dep:hmac", "dep:sha2", "dep:base64", "dep:subtle"]
+
+[dev-dependencies]
+uuid = { version = "1", default-features = false, features = ["serde", "std"] }
+
+[lints]
+workspace = true

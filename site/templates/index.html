@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block body_class %}home{% endblock %}
+
+{% block structured_data %}{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "{{ config.extra.crate_name }}",
+  "description": "{{ config.description }}",
+  "codeRepository": "{{ config.extra.repository }}",
+  "programmingLanguage": "Rust",
+  "runtimePlatform": "Rust {{ config.extra.msrv | default(value='1.94') }}",
+  "license": "https://spdx.org/licenses/MIT.html",
+  "author": { "@type": "Person", "name": "{{ config.extra.author }}" },
+  "keywords": "telecom, billing, rating, tariff, BSS, VAT, Rust"
+}{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Rust · zero I/O · no clock · no floats</p>
+    <h1>Every cent on a bill can say why.</h1>
+    <p class="lede">
+      <strong>telco</strong> is the rating core of a telecom BSS: a price book a
+      tariff author can test like code, and a pure function that turns a month of
+      a subscription into charges — each with the rule, the price-book version, the
+      units before and after rounding, and a German sentence that explains it.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Get started</a>
+      <a class="btn ghost" href="{{ get_url(path='@/docs/pricebook.md') | safe }}">The price book</a>
+      <a class="btn ghost" href="{{ config.extra.docs_rs }}" rel="noopener">API reference</a>
+    </div>
+    <pre class="install"><code>cargo add telco</code></pre>
+  </div>
+</section>
+
+<section class="pillars wrap" aria-labelledby="pillars-h">
+  <h2 id="pillars-h">Four things it refuses to get wrong</h2>
+  <div class="grid">
+    <article>
+      <h3>Exact money, rounded once</h3>
+      <p>Prices are decimals, never floats. Charges stay unrounded and each bill line is
+      rounded once, kaufmännisch. A thousand one-second calls cost 3,17 €, not 0,00 €
+      or 10,00 €.</p>
+    </article>
+    <article>
+      <h3>The bill the customer expects</h3>
+      <p>Consumer books are gross: 59,97 € stays 59,97 €, and VAT is extracted from the
+      total (9,58 €). Business books are net, and VAT is added once per rate.</p>
+    </article>
+    <article>
+      <h3>Deterministic</h3>
+      <p>No clock, no I/O, no hash order, no floats. The same book and usage give the
+      same bytes on every machine — the claim § 63 TKG audits.</p>
+    </article>
+    <article>
+      <h3>Tested by its author</h3>
+      <p>A book carries golden tests: the lines a case must produce.
+      <code>telco price check</code> fails on the first cent of difference.</p>
+    </article>
+  </div>
+</section>
+
+<section class="showcase wrap" aria-labelledby="show-h">
+  <h2 id="show-h">What a tariff author sees</h2>
+<pre><code>$ telco price rate pricebooks/example-fibre --plan glasfaser-1000 \
+      --start 2026-10-01 --period 2026-11 --usage usage-november.toml
+Glasfaser 1000                           49,99 €
+  Monatspreis „Glasfaser 1000“ für November 2026: 49,99 €. Preisbuch 2026-11.
+Aktionsrabatt (Monat 2 von 3)           −30,00 €
+  „Aktionsrabatt“ im 2. von 3 Monaten ab Vertragsbeginn auf „Glasfaser 1000“.
+Anrufe in Mobilfunknetze (13 Min.)        2,47 €
+  „Anrufe in Mobilfunknetze“: 1 Vorgang, gemessen 12:34 Min., im 60/60-Takt
+  gerundet auf 13 Min.; berechnet 13 Min. zu 0,19 € je Minute.</code></pre>
+</section>
+
+<section class="scope wrap" aria-labelledby="scope-h">
+  <h2 id="scope-h">What it is, and what it is not</h2>
+  <p>It is a library: price book, rating, bill-line totals, golden tests and a CLI. It
+  does not store anything, talk HTTP, render PDFs or collect CDRs — those are the
+  services (contractd, billd), the renderer and <a href="https://hupe1980.github.io/mediation" rel="noopener">mediation</a>.
+  It is built so they can stand on it — and so you can replace any of them.</p>
+</section>
+{% endblock content %}
