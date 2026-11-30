@@ -11,8 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# Every action is pinned to a full commit SHA (`just guards` refuses a tag); Dependabot
-# moves the pins.
+# Every action is pinned to a full commit SHA (`just guards` refuses a tag).
 jobs:
   ci:
     name: just ci

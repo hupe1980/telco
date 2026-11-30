@@ -7,8 +7,7 @@
 # environment only (TELCO_*). `contractd healthcheck` / `billd healthcheck` is the health
 # probe, since the image has no curl.
 
-# Base images are pinned by digest, so two builds of one tag build on the same bytes;
-# Dependabot (or a person) moves them.
+# Base images are pinned by digest, so two builds of one tag build on the same bytes.
 ARG RUST_VERSION=1.94
 FROM rust:${RUST_VERSION}-slim-bookworm@sha256:cf9dd0ec73e75f827fe59123fff9dc65af1a1c8363c3c31ee8d7f8ad0b6a5fb2 AS build
 ARG RUST_VERSION
