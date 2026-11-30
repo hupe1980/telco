@@ -1,13 +1,16 @@
 # telco-events
 
-The events telco emits, as a contract a subscriber can build on: every type under
-`de.telco.<aggregate>.<fact>` with **one typed payload** — the only way telco's services
-can emit it — the [CloudEvents 1.0](https://cloudevents.io) envelope, the catalogue with
-each type's emitter and meaning, the pattern matcher behind the feed's `types` filter, and
-optionally each payload's JSON Schema and Standard Webhooks verification. No I/O, no clock.
+The CloudEvents 1.0 contract telco emits: every type under `de.telco.<aggregate>.<fact>`
+with one typed payload, the envelope a subscriber reads, the catalogue with each type's
+emitter and meaning, and the pattern matcher behind the feed's `types` filter. No I/O, no clock.
+
+```sh
+cargo add telco-events serde_json
+```
 
 `contractd` emits `customer`, `billing-account`, `contract` and `subscription` types
-(`source: urn:telco:contractd`); `billd` emits `bill` types (`urn:telco:billd`).
+(`source: urn:telco:contractd`), `billd` emits `bill` types (`urn:telco:billd`), and
+`usaged` publishes voice batch completion on its feed (`urn:telco:usaged`).
 
 ```rust
 use telco_events::{CloudEvent, subscription};
@@ -28,7 +31,7 @@ assert_eq!(activated.state, "active");
 | `schema` | `schema(kind)`: the JSON Schema (draft 2020-12) of a type's data, as published at each event's `dataschema` |
 | `webhook` | `webhook::{sign, verify, Secret}`: Standard Webhooks (HMAC-SHA256 over `id.timestamp.body`); `verify` takes your clock |
 
-The promise, from the first release:
+The contract:
 
 - a type is never renamed or removed; a fact that changes meaning gets a new type;
 - `data` only gains optional fields, and carries ids, states, dates and rule ids — never

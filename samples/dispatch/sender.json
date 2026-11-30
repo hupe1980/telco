@@ -1,0 +1,20 @@
+{
+  "format": "telco.dispatch-sender.v1",
+  "estate": "bc3bcc03-186a-4978-bc21-3d35dfef8cd7",
+  "seal_month": "2026-11",
+  "extracted_on": "2026-12-02",
+  "rows": [
+    {
+      "bill": "00000000-0000-4000-8000-000000000001",
+      "outcome": "sent",
+      "dispatched_on": "2026-11-03",
+      "reference": "sample-a"
+    },
+    {
+      "bill": "00000000-0000-4000-8000-000000000002",
+      "outcome": "sent",
+      "dispatched_on": "2026-12-01",
+      "reference": "sample-b"
+    }
+  ]
+}

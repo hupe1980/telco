@@ -7,7 +7,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use telco_service::testing::CRM_TOKEN;
+use telco_service::testing::{CRM_REPLACEMENT_TOKEN, CRM_TOKEN};
 use time::macros::date;
 use tower::ServiceExt;
 
@@ -90,6 +90,12 @@ async fn a_retried_post_is_answered_once() {
     let (s, r, other) = post(&c, CRM_TOKEN, "signup-42", &erika).await;
     assert_eq!((s, r), (StatusCode::CREATED, None), "{other}");
     assert_ne!(other["id"], first["id"]);
+    let (status, replayed, rotated) = post(&c, CRM_REPLACEMENT_TOKEN, "signup-42", &erika).await;
+    assert_eq!(
+        (status, replayed.as_deref()),
+        (StatusCode::CREATED, Some("true"))
+    );
+    assert_eq!(rotated, other);
 
     // A refused request is kept too: its retry is refused the same way, nothing created.
     let bad = json!({ "name": "" });

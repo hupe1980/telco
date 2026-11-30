@@ -1,9 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { billd, contractd, ok } from "../api/client";
-import type { Health, Hold } from "../api/types";
+import type { Health, HoldPage, OpenHold } from "../api/types";
 import { date, month } from "../lib/format";
-import { Badge, Card, Empty, Loading, Page, Problem } from "../ui/bits";
+import { Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
 import { EmailDialog } from "../ui/dialogs";
 
 const REASONS: Record<string, string> = {
@@ -22,107 +22,172 @@ const FIELDS: Record<string, string> = {
   book_version: "Das Preisbuch ist nicht geladen",
 };
 
-function HoldRow({ h, onFixed }: { h: Hold; onFixed: () => void }) {
+function HoldRow({ h, onFixed }: { h: OpenHold; onFixed: () => void }) {
   return (
-    <li className="grid gap-3 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-      <div>
-        <p className="font-medium">
-          <Link to="/konten/$account" params={{ account: h.billing_account }} className="hover:text-accent">
-            {h.name}
-          </Link>{" "}
-          <span className="font-mono text-sm text-muted">{h.customer_number}</span>
+    <li className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-muted">
+          {month(h.period)} · {h.customer_number}
         </p>
-        <p className="text-sm text-muted">
-          {month(h.period)} · {REASONS[h.code] ?? h.code} · seit {date(h.since)}
-        </p>
-        {h.fix ? (
-          <p className="mt-1 text-sm">
-            {FIELDS[h.fix.field] ?? "Zu setzen"}:{" "}
-            <code className="rounded bg-soft px-1 font-mono">{h.fix.field}</code>
-          </p>
-        ) : (
-          h.rules.length > 0 && <p className="mt-1 text-sm text-muted">Regeln: {h.rules.join(", ")}</p>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2 sm:justify-end">
-        {h.fix?.field === "invoice_email" && (
-          <EmailDialog account={h.billing_account} current={null} label="E-Mail eintragen" onDone={onFixed} />
-        )}
         <Link
           to="/konten/$account"
           params={{ account: h.billing_account }}
-          className="rounded-full border border-line px-3 py-1.5 text-sm hover:bg-soft"
+          className="mt-1 inline-block font-semibold underline decoration-line underline-offset-4 hover:text-accent"
         >
-          Zum Konto →
+          {h.name}
         </Link>
+        <p className="mt-1 text-sm">{(h.fix && FIELDS[h.fix.field]) ?? REASONS[h.code] ?? h.code}</p>
+        <details className="mt-2 text-xs text-muted">
+          <summary className="w-fit cursor-pointer">Nachweis zur Sperre</summary>
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+            <dt>Seit</dt>
+            <dd>{date(h.since)}</dd>
+            <dt>Grund</dt>
+            <dd>{REASONS[h.code] ?? h.code}</dd>
+            {h.fix && (
+              <>
+                <dt>Feld</dt>
+                <dd>
+                  <code>{h.fix.field}</code>
+                </dd>
+              </>
+            )}
+            {h.rules.length > 0 && (
+              <>
+                <dt>Regeln</dt>
+                <dd>{h.rules.join(", ")}</dd>
+              </>
+            )}
+          </dl>
+        </details>
       </div>
+      {h.fix?.field === "invoice_email" && (
+        <div>
+          <EmailDialog account={h.billing_account} current={null} label="E-Mail eintragen" onDone={onFixed} />
+        </div>
+      )}
     </li>
   );
 }
 
 export function Eingang() {
   const qc = useQueryClient();
-  const holds = useQuery({ queryKey: ["holds"], queryFn: () => ok<Hold[]>("billd", billd.GET("/holds")) });
+  const holds = useInfiniteQuery({
+    queryKey: ["holds"],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const request = billd.GET("/holds", { params: { query: { after: pageParam } }, signal });
+      return ok<HoldPage>("billd", request);
+    },
+    getNextPageParam: (page) => page.next ?? undefined,
+  });
+  // A new hold for the same account-month can move it across a live cursor.
+  const byMonth = new Map<string, OpenHold>();
+  for (const page of holds.data?.pages ?? []) {
+    for (const row of page.items) byMonth.set(`${row.billing_account}/${row.period}`, row);
+  }
+  const rows = [...byMonth.values()];
   const health = useQuery({
     queryKey: ["health", "contractd"],
     queryFn: () => ok<Health>("contractd", contractd.GET("/health")),
   });
   const behind = (health.data?.subscribers ?? []).filter((s) => s.pending > 0 || s.paused);
-  const open = (holds.data?.length ?? 0) + behind.length;
+  const refreshing = holds.isFetching || health.isFetching;
+  const clear =
+    !refreshing &&
+    holds.isSuccess &&
+    rows.length === 0 &&
+    health.isSuccess &&
+    health.data.status === "ok" &&
+    behind.length === 0;
   return (
     <Page
       title="Eingang"
       lead={
-        open === 0 && holds.isSuccess
-          ? `Nichts offen. Alle Rechnungen sind erstellt, alle Ereignisse zugestellt. Stand ${new Date(holds.dataUpdatedAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}.`
-          : "Was heute eine Person braucht."
+        clear
+          ? "Nichts offen. Keine Rechnung wartet, keine Zustellung steht aus."
+          : "Wartende Rechnungen und ausstehende Ereigniszustellungen."
+      }
+      actions={
+        <Button
+          onPress={() => {
+            void holds.refetch();
+            void health.refetch();
+          }}
+          isDisabled={refreshing}
+        >
+          {refreshing ? "Wird aktualisiert …" : "Stand aktualisieren"}
+        </Button>
       }
     >
-      <Card
-        title="Rechnungen, die warten"
-        aside={holds.data && <Badge tone={holds.data.length ? "warn" : "ok"}>{holds.data.length}</Badge>}
-      >
-        {holds.isPending && <Loading what="Die Liste" />}
-        {holds.isError && <Problem error={holds.error} />}
-        {holds.data &&
-          (holds.data.length === 0 ? (
-            <Empty>Keine Rechnung wartet.</Empty>
-          ) : (
-            <ul className="divide-y divide-line">
-              {holds.data.map((h) => (
-                <HoldRow
-                  key={`${h.billing_account}-${h.period}`}
-                  h={h}
-                  onFixed={() => void qc.invalidateQueries()}
-                />
-              ))}
-            </ul>
-          ))}
-      </Card>
-      <Card title="Zustellung an die Abonnenten" aside="contractd → billd und weitere">
-        {health.isError && <Problem error={health.error} />}
-        {health.data &&
-          ((health.data.subscribers ?? []).length === 0 ? (
-            <Empty>Keine Abonnenten eingerichtet.</Empty>
-          ) : (
-            <ul className="divide-y divide-line">
-              {(health.data.subscribers ?? []).map((s) => (
-                <li key={s.subscriber} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="font-mono text-sm">{s.subscriber}</span>
-                  {s.paused ? (
-                    <Badge tone="warn">pausiert · {s.last_error}</Badge>
-                  ) : s.pending > 0 ? (
-                    <Badge tone="warn">
-                      {s.pending} offen{s.last_error ? ` · ${s.last_error}` : ""}
-                    </Badge>
-                  ) : (
-                    <Badge tone="ok">zugestellt</Badge>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ))}
-      </Card>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card
+          title="Wartende Rechnungen"
+          aside={
+            holds.data && (
+              <Badge tone={rows.length ? "warn" : "ok"}>
+                {rows.length}
+                {holds.hasNextPage ? " angezeigt" : ""}
+              </Badge>
+            )
+          }
+        >
+          {holds.isPending && <Loading what="Die Liste" />}
+          {holds.isError && <Problem error={holds.error} />}
+          {holds.data &&
+            (rows.length === 0 ? (
+              <Empty>Keine Rechnung wartet.</Empty>
+            ) : (
+              <ul className="divide-y divide-line">
+                {rows.map((h) => (
+                  <HoldRow
+                    key={`${h.billing_account}-${h.period}`}
+                    h={h}
+                    onFixed={() => void qc.invalidateQueries()}
+                  />
+                ))}
+              </ul>
+            ))}
+          {holds.hasNextPage && (
+            <Button isDisabled={holds.isFetching} onPress={() => void holds.fetchNextPage()}>
+              {holds.isFetchingNextPage ? "Wird geladen …" : "Weitere Sperren laden"}
+            </Button>
+          )}
+        </Card>
+        <Card title="Ereigniszustellung">
+          {health.isPending && <Loading what="Der Zustellstatus" />}
+          {health.isError && <Problem error={health.error} />}
+          {health.isSuccess && health.data.status === "degraded" && (
+            <p className="mb-2 text-sm text-warn">Der Zustellstatus ist eingeschränkt.</p>
+          )}
+          {health.isSuccess &&
+            ((health.data.subscribers ?? []).length === 0 ? (
+              health.data.status === "ok" && <Empty>Keine Abonnenten eingerichtet.</Empty>
+            ) : (
+              <ul className="divide-y divide-line">
+                {(health.data.subscribers ?? []).map((s) => (
+                  <li key={s.subscriber} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span className="font-mono text-sm">{s.subscriber}</span>
+                    {s.paused ? (
+                      <Badge tone="warn">pausiert{s.last_error ? ` · ${s.last_error}` : ""}</Badge>
+                    ) : s.pending > 0 ? (
+                      <Badge tone="warn">
+                        {s.pending} offen{s.last_error ? ` · ${s.last_error}` : ""}
+                      </Badge>
+                    ) : (
+                      <Badge tone="ok">zugestellt</Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ))}
+          {health.isSuccess && behind.length > 0 && (
+            <Link to="/webhooks" className="mt-3 inline-block text-sm font-medium text-accent underline">
+              Zustellung prüfen
+            </Link>
+          )}
+        </Card>
+      </div>
     </Page>
   );
 }

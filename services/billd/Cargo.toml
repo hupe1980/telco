@@ -1,6 +1,6 @@
 [package]
 name         = "billd"
-description  = "The billing service: price books, usage, the open bill, the seal, documents and e-invoices, credit notes and ledger posting, billed from a projection of contract facts."
+description  = "Invoice rating, sealing, document delivery and accounting handoff"
 publish      = false
 readme       = "README.md"
 version.workspace      = true
@@ -18,11 +18,15 @@ name = "billd"
 path = "src/main.rs"
 
 [dependencies]
-telco         = { workspace = true }
+maud = { workspace = true }
+mediation = "0.3.0"
+rutmf = { version = "0.3.0", default-features = false, features = ["bill", "usage"] }
+jiff = { workspace = true }
+telco-core = { workspace = true, features = ["itemisation"] }
 telco-events  = { workspace = true }
 telco-render  = { workspace = true }
 telco-service = { workspace = true }
-toml         = { workspace = true }
+toml         = { workspace = true, features = ["display"] }
 axum         = { workspace = true }
 tokio        = { workspace = true }
 tokio-util   = { version = "0.7", default-features = false }
@@ -30,7 +34,7 @@ sqlx         = { workspace = true }
 serde        = { workspace = true }
 serde_json   = { workspace = true }
 time         = { workspace = true }
-uuid         = { workspace = true }
+uuid         = { workspace = true, features = ["v4"] }
 rust_decimal = { workspace = true }
 sha2         = { workspace = true }
 tracing      = { workspace = true }
@@ -38,12 +42,18 @@ tracing-subscriber = { workspace = true }
 reqwest      = { workspace = true }
 rmcp         = { workspace = true }
 schemars     = { workspace = true }
-doubleentry  = { workspace = true }
+
 
 [dev-dependencies]
+portald = { path = "../portald" }
+usaged = { path = "../usaged" }
+chargingd = { path = "../chargingd" }
+accountingd = { path = "../accountingd" }
+rutmf = { version = "0.3.0", default-features = false, features = ["api-tmf678", "api-tmf635", "transport-reqwest"] }
 contractd      = { path = "../contractd" }
 telco-conformance = { path = "../../tools/telco-conformance" }
-telco-cli      = { path = "../../crates/telco-cli" }
+telco          = { path = "../../crates/telco" }
+tempfile       = "3"
 telco-service  = { workspace = true, features = ["testing"] }
 en16931-formats = { workspace = true }
 tower          = { workspace = true }

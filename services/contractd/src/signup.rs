@@ -1,7 +1,7 @@
 //! `POST /signups`: a sold contract in one call — customer, billing account, contract and
 //! its subscriptions, in one transaction, idempotent on the seller's order reference.
 //!
-//! The shape follows esales' hand-over: the seller's `order_reference`, the
+//! The shape follows a sales system's hand-over: the seller's `order_reference`, the
 //! day it `concluded_on`, the `withdrawal_deadline` and `evidence_digest` it carries;
 //! `probe: true` answers in full and starts nothing anyone hears of (the transaction is
 //! rolled back); a refusal names the field by its JSON `pointer`. Every event of the
@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
-use telco::period::{date_str, opt_date_str};
-use telco::quote::PlanRef;
+use telco_core::period::{date_str, opt_date_str};
+use telco_core::quote::PlanRef;
 use time::Date;
 
 use crate::problem::Problem;
@@ -200,27 +200,29 @@ fn digest(s: &Signup) -> String {
 pub async fn signup(
     pool: &PgPool,
     today: Date,
-    issuer: &telco::document::Issuer,
+    issuer: &telco_core::document::Issuer,
     s: Signup,
 ) -> Result<Outcome, Problem> {
     if !valid_reference(&s.order_reference) {
         return Err(Problem::invalid(
             "request.invalid",
-            "order_reference: 1 to 64 characters of A–Z, a–z, 0–9 and . _ : / -",
+            "Die Bestellreferenz muss 1 bis 64 Zeichen aus A–Z, a–z, 0–9 und . _ : / - enthalten.",
         )
         .pointer("/order_reference"));
     }
     if s.subscriptions.is_empty() || s.subscriptions.len() > 20 {
-        return Err(
-            Problem::invalid("request.invalid", "a signup sells 1 to 20 subscriptions")
-                .pointer("/subscriptions"),
-        );
+        return Err(Problem::invalid(
+            "request.invalid",
+            "Ein Auftrag muss 1 bis 20 Anschlüsse enthalten.",
+        )
+        .pointer("/subscriptions"));
     }
     if s.evidence_digest.as_ref().is_some_and(|d| d.len() > 200) {
-        return Err(
-            Problem::invalid("request.invalid", "evidence_digest: at most 200 characters")
-                .pointer("/evidence_digest"),
-        );
+        return Err(Problem::invalid(
+            "request.invalid",
+            "Der Nachweis darf höchstens 200 Byte lang sein.",
+        )
+        .pointer("/evidence_digest"));
     }
     let plans = s
         .subscriptions
@@ -254,9 +256,9 @@ pub async fn signup(
         } else {
             Err(Problem::conflict(
                 "signup.conflict",
-                "this order reference was already signed up with other content",
+                "Diese Bestellreferenz wurde bereits mit anderen Angaben verwendet.",
             )
-            .fix("send the same request again, or a new order reference for a new order")
+            .fix("Für eine Wiederholung dieselben Angaben senden. Für einen neuen Auftrag eine neue Bestellreferenz verwenden.")
             .pointer("/order_reference"))
         };
     }
@@ -289,21 +291,26 @@ pub async fn signup(
 async fn take(
     tx: &mut PgConnection,
     today: Date,
-    issuer: &telco::document::Issuer,
+    issuer: &telco_core::document::Issuer,
     sale: &Signup,
     plans: &[PlanRef],
     request_digest: &str,
 ) -> Result<Answer, Problem> {
-    let customer = store::create_customer_in(tx, today, sale.customer.input())
+    let customer = store::create_customer_in(tx, today, "api", sale.customer.input())
         .await
         .map_err(|p| p.pointer("/customer"))?;
-    let account = store::create_account_in(tx, today, issuer, sale.account.input(customer.id))
-        .await
-        .map_err(|p| p.pointer("/account"))?;
-    let mut contract =
-        store::create_contract_in(tx, today, sale.contract.input(customer.id, account.id))
+    let account =
+        store::create_account_in(tx, today, "api", issuer, sale.account.input(customer.id))
             .await
-            .map_err(|p| p.pointer("/contract"))?;
+            .map_err(|p| p.pointer("/account"))?;
+    let mut contract = store::create_contract_in(
+        tx,
+        today,
+        "api",
+        sale.contract.input(customer.id, account.id),
+    )
+    .await
+    .map_err(|p| p.pointer("/contract"))?;
     contract = sqlx::query_as(
         "UPDATE contracts SET order_reference = $2, concluded_on = $3, withdrawal_deadline = $4,
              evidence_digest = $5 WHERE id = $1 RETURNING *",
@@ -316,15 +323,22 @@ async fn take(
     .fetch_one(&mut *tx)
     .await?;
     if let (Some(on), "awaiting_approval") = (sale.contract.approved_on, contract.state.as_str()) {
-        contract = store::approve_in(tx, today, contract.id, store::Approval { approved_on: on })
-            .await
-            .map_err(|p| p.pointer("/contract/approved_on"))?;
+        contract = store::approve_in(
+            tx,
+            today,
+            "api",
+            contract.id,
+            store::Approval { approved_on: on },
+        )
+        .await
+        .map_err(|p| p.pointer("/contract/approved_on"))?;
     }
     let mut subscriptions = Vec::new();
     for (i, (p, r)) in sale.subscriptions.iter().zip(plans).enumerate() {
         let v = store::create_subscription_in(
             tx,
             today,
+            "api",
             contract.id,
             NewSubscription {
                 product: p.product.clone(),
@@ -347,10 +361,10 @@ async fn take(
         contract: json!({
             "id": contract.id,
             "state": contract.state,
-            "start": telco::period::iso(contract.start_on),
-            "initial_term_end": telco::contract::initial_term_end(&terms).map(telco::period::iso),
-            "last_day_to_cancel": telco::contract::last_day_to_cancel(&terms).map(telco::period::iso),
-            "withdrawal_deadline": contract.withdrawal_deadline.map(telco::period::iso),
+            "start": telco_core::period::iso(contract.start_on),
+            "initial_term_end": telco_core::contract::initial_term_end(&terms).map(telco_core::period::iso),
+            "last_day_to_cancel": telco_core::contract::last_day_to_cancel(&terms).map(telco_core::period::iso),
+            "withdrawal_deadline": contract.withdrawal_deadline.map(telco_core::period::iso),
         }),
         subscriptions,
         request_digest: request_digest.to_owned(),

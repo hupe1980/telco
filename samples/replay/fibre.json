@@ -1,0 +1,486 @@
+{
+  "format": "telco.bill-replay.v1",
+  "number": "RE-2026-000002",
+  "sealed_on": "2026-11-01",
+  "facts": {
+    "period": "2026-11",
+    "subscriptions": [
+      {
+        "id": "demo-line",
+        "active_from": "2026-10-01",
+        "ends_on": null,
+        "slices": [
+          {
+            "plan": "glasfaser-1000",
+            "book_version": "example-fibre@2026-11",
+            "from": "2026-10-01",
+            "to": null
+          }
+        ]
+      }
+    ],
+    "usage": [
+      {
+        "subscription": "demo-line",
+        "record": {
+          "id": "demo-call",
+          "kind": "calls-mobile",
+          "date": "2026-10-15",
+          "quantity": 61
+        }
+      }
+    ],
+    "billed_previous": [
+      {
+        "subscription": "demo-line",
+        "month": "2026-10",
+        "kind": "advance",
+        "key": "recurring/base/19",
+        "plan": "glasfaser-1000",
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:base:2026-10-01",
+          "kind": "recurring",
+          "item": "base",
+          "label": "Glasfaser 1000",
+          "amount": "49.99",
+          "tax": "standard",
+          "rate": "19",
+          "from": "2026-10-01",
+          "to": "2026-10-31",
+          "quantity": null,
+          "trace": {
+            "rule": "plan.glasfaser-1000.recurring.base",
+            "book_version": "2026-11",
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "days": {
+              "active": 31,
+              "of": 31
+            },
+            "units_raw": null,
+            "units_rounded": null,
+            "allowance": null,
+            "tier": null,
+            "usage": [],
+            "discount_month": null
+          },
+          "explanation": "Monatspreis „Glasfaser 1000“ für Oktober 2026: 49,99 €. Preisbuch 2026-11."
+        }
+      },
+      {
+        "subscription": "demo-line",
+        "month": "2026-10",
+        "kind": "advance",
+        "key": "recurring/phone/19",
+        "plan": "glasfaser-1000",
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:phone:2026-10-01",
+          "kind": "recurring",
+          "item": "phone",
+          "label": "Telefon-Flat Festnetz",
+          "amount": "4.99",
+          "tax": "standard",
+          "rate": "19",
+          "from": "2026-10-01",
+          "to": "2026-10-31",
+          "quantity": null,
+          "trace": {
+            "rule": "plan.glasfaser-1000.recurring.phone",
+            "book_version": "2026-11",
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "days": {
+              "active": 31,
+              "of": 31
+            },
+            "units_raw": null,
+            "units_rounded": null,
+            "allowance": null,
+            "tier": null,
+            "usage": [],
+            "discount_month": null
+          },
+          "explanation": "Monatspreis „Telefon-Flat Festnetz“ für Oktober 2026: 4,99 €. Preisbuch 2026-11."
+        }
+      },
+      {
+        "subscription": "demo-line",
+        "month": "2026-10",
+        "kind": "advance",
+        "key": "recurring/router/19",
+        "plan": "glasfaser-1000",
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:router:2026-10-01",
+          "kind": "recurring",
+          "item": "router",
+          "label": "Router",
+          "amount": "4.99",
+          "tax": "standard",
+          "rate": "19",
+          "from": "2026-10-01",
+          "to": "2026-10-31",
+          "quantity": null,
+          "trace": {
+            "rule": "plan.glasfaser-1000.recurring.router",
+            "book_version": "2026-11",
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "days": {
+              "active": 31,
+              "of": 31
+            },
+            "units_raw": null,
+            "units_rounded": null,
+            "allowance": null,
+            "tier": null,
+            "usage": [],
+            "discount_month": null
+          },
+          "explanation": "Monatspreis „Router“ für Oktober 2026: 4,99 €. Preisbuch 2026-11."
+        }
+      },
+      {
+        "subscription": "demo-line",
+        "month": "2026-10",
+        "kind": "advance",
+        "key": "one-off/setup/19",
+        "plan": "glasfaser-1000",
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/one-off:setup",
+          "kind": "one-off",
+          "item": "setup",
+          "label": "Bereitstellung",
+          "amount": "69.99",
+          "tax": "standard",
+          "rate": "19",
+          "from": "2026-10-01",
+          "to": "2026-10-01",
+          "quantity": null,
+          "trace": {
+            "rule": "plan.glasfaser-1000.one-off.setup",
+            "book_version": "2026-11",
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "days": null,
+            "units_raw": null,
+            "units_rounded": null,
+            "allowance": null,
+            "tier": null,
+            "usage": [],
+            "discount_month": null
+          },
+          "explanation": "Einmalig „Bereitstellung“ zum Vertragsbeginn am 01.10.2026. Preisbuch 2026-11."
+        }
+      },
+      {
+        "subscription": "demo-line",
+        "month": "2026-10",
+        "kind": "advance",
+        "key": "discount/welcome/19",
+        "plan": "glasfaser-1000",
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/discount:welcome:2026-10-01",
+          "kind": "discount",
+          "item": "welcome",
+          "label": "Aktionsrabatt (Monat 1 von 3)",
+          "amount": "-30",
+          "tax": "standard",
+          "rate": "19",
+          "from": "2026-10-01",
+          "to": "2026-10-31",
+          "quantity": null,
+          "trace": {
+            "rule": "plan.glasfaser-1000.discount.welcome",
+            "book_version": "2026-11",
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "days": {
+              "active": 31,
+              "of": 31
+            },
+            "units_raw": null,
+            "units_rounded": null,
+            "allowance": null,
+            "tier": null,
+            "usage": [],
+            "discount_month": {
+              "n": 1,
+              "of": 3
+            }
+          },
+          "explanation": "„Aktionsrabatt“ im 1. von 3 Monaten ab Vertragsbeginn auf „Glasfaser 1000“. Preisbuch 2026-11."
+        }
+      }
+    ],
+    "books": {
+      "example-fibre@2026-11": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f"
+    }
+  },
+  "expected": {
+    "charges": [
+      {
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "amount": "49.99",
+          "explanation": "Monatspreis „Glasfaser 1000“ für November 2026: 49,99 €. Preisbuch 2026-11.",
+          "from": "2026-11-01",
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:base:2026-11-01",
+          "item": "base",
+          "kind": "recurring",
+          "label": "Glasfaser 1000",
+          "quantity": null,
+          "rate": "19",
+          "tax": "standard",
+          "to": "2026-11-30",
+          "trace": {
+            "allowance": null,
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "book_version": "2026-11",
+            "days": {
+              "active": 30,
+              "of": 30
+            },
+            "discount_month": null,
+            "rule": "plan.glasfaser-1000.recurring.base",
+            "tier": null,
+            "units_raw": null,
+            "units_rounded": null,
+            "usage": []
+          }
+        },
+        "key": "recurring/base/19",
+        "kind": "advance",
+        "month": "2026-11",
+        "plan": "glasfaser-1000",
+        "subscription": "demo-line"
+      },
+      {
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "amount": "4.99",
+          "explanation": "Monatspreis „Telefon-Flat Festnetz“ für November 2026: 4,99 €. Preisbuch 2026-11.",
+          "from": "2026-11-01",
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:phone:2026-11-01",
+          "item": "phone",
+          "kind": "recurring",
+          "label": "Telefon-Flat Festnetz",
+          "quantity": null,
+          "rate": "19",
+          "tax": "standard",
+          "to": "2026-11-30",
+          "trace": {
+            "allowance": null,
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "book_version": "2026-11",
+            "days": {
+              "active": 30,
+              "of": 30
+            },
+            "discount_month": null,
+            "rule": "plan.glasfaser-1000.recurring.phone",
+            "tier": null,
+            "units_raw": null,
+            "units_rounded": null,
+            "usage": []
+          }
+        },
+        "key": "recurring/phone/19",
+        "kind": "advance",
+        "month": "2026-11",
+        "plan": "glasfaser-1000",
+        "subscription": "demo-line"
+      },
+      {
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "amount": "4.99",
+          "explanation": "Monatspreis „Router“ für November 2026: 4,99 €. Preisbuch 2026-11.",
+          "from": "2026-11-01",
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:router:2026-11-01",
+          "item": "router",
+          "kind": "recurring",
+          "label": "Router",
+          "quantity": null,
+          "rate": "19",
+          "tax": "standard",
+          "to": "2026-11-30",
+          "trace": {
+            "allowance": null,
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "book_version": "2026-11",
+            "days": {
+              "active": 30,
+              "of": 30
+            },
+            "discount_month": null,
+            "rule": "plan.glasfaser-1000.recurring.router",
+            "tier": null,
+            "units_raw": null,
+            "units_rounded": null,
+            "usage": []
+          }
+        },
+        "key": "recurring/router/19",
+        "kind": "advance",
+        "month": "2026-11",
+        "plan": "glasfaser-1000",
+        "subscription": "demo-line"
+      },
+      {
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "amount": "-30",
+          "explanation": "„Aktionsrabatt“ im 2. von 3 Monaten ab Vertragsbeginn auf „Glasfaser 1000“. Preisbuch 2026-11.",
+          "from": "2026-11-01",
+          "id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/discount:welcome:2026-11-01",
+          "item": "welcome",
+          "kind": "discount",
+          "label": "Aktionsrabatt (Monat 2 von 3)",
+          "quantity": null,
+          "rate": "19",
+          "tax": "standard",
+          "to": "2026-11-30",
+          "trace": {
+            "allowance": null,
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "book_version": "2026-11",
+            "days": {
+              "active": 30,
+              "of": 30
+            },
+            "discount_month": {
+              "n": 2,
+              "of": 3
+            },
+            "rule": "plan.glasfaser-1000.discount.welcome",
+            "tier": null,
+            "units_raw": null,
+            "units_rounded": null,
+            "usage": []
+          }
+        },
+        "key": "discount/welcome/19",
+        "kind": "advance",
+        "month": "2026-11",
+        "plan": "glasfaser-1000",
+        "subscription": "demo-line"
+      },
+      {
+        "book_version": "example-fibre@2026-11",
+        "charge": {
+          "amount": "0.38",
+          "explanation": "„Anrufe in Mobilfunknetze“: 1 Vorgang, gemessen 1:01 Min., im 60/60-Takt gerundet auf 2 Min.; berechnet 2 Min. zu 0,19 € je Minute. Preisbuch 2026-11.",
+          "from": "2026-10-01",
+          "id": "usage/demo-line/00/usage:calls-mobile:00:2026-10-01",
+          "item": "calls-mobile",
+          "kind": "usage",
+          "label": "Anrufe in Mobilfunknetze",
+          "quantity": {
+            "measure": "seconds",
+            "units": 120
+          },
+          "rate": "19",
+          "tax": "standard",
+          "to": "2026-10-31",
+          "trace": {
+            "allowance": null,
+            "book_hash": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f",
+            "book_version": "2026-11",
+            "days": null,
+            "discount_month": null,
+            "rule": "plan.glasfaser-1000.usage.calls-mobile",
+            "tier": null,
+            "units_raw": 61,
+            "units_rounded": 120,
+            "usage": [
+              "demo-call"
+            ]
+          }
+        },
+        "key": "usage/calls-mobile/19",
+        "kind": "usage",
+        "month": "2026-10",
+        "plan": "glasfaser-1000",
+        "subscription": "demo-line"
+      }
+    ],
+    "period": "2026-11",
+    "prices": "gross",
+    "totals": {
+      "by_rate": [
+        {
+          "gross": "30.35",
+          "net": "25.50",
+          "rate": "19",
+          "vat": "4.85"
+        }
+      ],
+      "gross": "30.35",
+      "lines": [
+        {
+          "amount": "49.99",
+          "charges": [
+            "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:base:2026-11-01"
+          ],
+          "from": "2026-11-01",
+          "item": "base",
+          "kind": "recurring",
+          "label": "Glasfaser 1000",
+          "rate": "19",
+          "to": "2026-11-30"
+        },
+        {
+          "amount": "4.99",
+          "charges": [
+            "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:phone:2026-11-01"
+          ],
+          "from": "2026-11-01",
+          "item": "phone",
+          "kind": "recurring",
+          "label": "Telefon-Flat Festnetz",
+          "rate": "19",
+          "to": "2026-11-30"
+        },
+        {
+          "amount": "4.99",
+          "charges": [
+            "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:router:2026-11-01"
+          ],
+          "from": "2026-11-01",
+          "item": "router",
+          "kind": "recurring",
+          "label": "Router",
+          "rate": "19",
+          "to": "2026-11-30"
+        },
+        {
+          "amount": "-30.00",
+          "charges": [
+            "advance/demo-line/glasfaser-1000@example-fibre@2026-11/discount:welcome:2026-11-01"
+          ],
+          "from": "2026-11-01",
+          "item": "welcome",
+          "kind": "discount",
+          "label": "Aktionsrabatt (Monat 2 von 3)",
+          "rate": "19",
+          "to": "2026-11-30"
+        },
+        {
+          "amount": "0.38",
+          "charges": [
+            "usage/demo-line/00/usage:calls-mobile:00:2026-10-01"
+          ],
+          "from": "2026-10-01",
+          "item": "calls-mobile",
+          "kind": "usage",
+          "label": "Anrufe in Mobilfunknetze (2 Min.)",
+          "rate": "19",
+          "to": "2026-10-31"
+        }
+      ],
+      "net": "25.50",
+      "prices": "gross",
+      "vat": "4.85"
+    }
+  }
+}

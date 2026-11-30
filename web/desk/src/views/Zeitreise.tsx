@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { billd, contractd, ok } from "../api/client";
+import { accountingd, billd, chargingd, contractd, ok, usaged } from "../api/client";
 import type { Clock } from "../api/types";
 import { date, nextMonth, plusDay } from "../lib/format";
 import { Badge, Button, Card, Loading, Page, Problem } from "../ui/bits";
@@ -28,7 +28,10 @@ const SAID: [keyof ContractdMoved["passes"] | keyof BilldMoved["passes"], string
 /** contractd first: it delivers the day's facts to billd before it answers; then billd bills them. */
 export async function travel(to: string): Promise<Step> {
   const c = await ok<ContractdMoved>("contractd", contractd.PUT("/clock", { body: { today: to } }));
+  await ok<Clock>("accountingd", accountingd.PUT("/clock", { body: { today: to } }));
+  await ok<Clock>("chargingd", chargingd.PUT("/clock", { body: { today: to } }));
   const b = await ok<BilldMoved>("billd", billd.PUT("/clock", { body: { today: to } }));
+  await ok<Clock>("usaged", usaged.PUT("/clock", { body: { today: to } }));
   return { to, contractd: c, billd: b };
 }
 
@@ -37,15 +40,21 @@ export function Zeitreise() {
   const [log, setLog] = useState<Step[]>([]);
   const [pick, setPick] = useState("");
   const clocks = useQuery({
-    queryKey: ["clock", "both"],
+    queryKey: ["clock", "estate"],
     retry: false,
     queryFn: async () => {
-      const [c, b] = await Promise.allSettled([
+      const [c, b, a, online, usage] = await Promise.allSettled([
         ok<Clock>("contractd", contractd.GET("/clock")),
         ok<Clock>("billd", billd.GET("/clock")),
+        ok<Clock>("accountingd", accountingd.GET("/clock")),
+        ok<Clock>("chargingd", chargingd.GET("/clock")),
+        ok<Clock>("usaged", usaged.GET("/clock")),
       ]);
       return {
+        usaged: usage.status === "fulfilled" ? usage.value : null,
+        chargingd: online.status === "fulfilled" ? online.value : null,
         contractd: c.status === "fulfilled" ? c.value : null,
+        accountingd: a.status === "fulfilled" ? a.value : null,
         billd: b.status === "fulfilled" ? b.value : null,
       };
     },
@@ -66,24 +75,38 @@ export function Zeitreise() {
   const c = clocks.data?.contractd;
   const b = clocks.data?.billd;
   const today = c?.today;
-  if (!c || !b) {
+  const a = clocks.data?.accountingd;
+  const online = clocks.data?.chargingd;
+  const usage = clocks.data?.usaged;
+  if (!c || !b || !a || !online || !usage) {
     return (
       <Page title="Zeitreise">
         <Card>
           <p>
-            Mindestens ein Dienst läuft auf der Systemuhr. Die Zeit vergeht dort von selbst — hier gibt es
-            nichts zu stellen.
+            Die Zeitreise benötigt fünf erreichbare Testuhren. Derzeit fehlt die Bestätigung von{" "}
+            {[
+              !c && "contractd",
+              !b && "billd",
+              !a && "accountingd",
+              !online && "chargingd",
+              !usage && "usaged",
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            .
           </p>
           <p className="mt-2 text-sm text-muted">
-            Für eine Zeitreise beide Dienste mit <code className="font-mono">TELCO_CLOCK=test</code> starten.
+            Für eine Zeitreise alle fünf Dienste mit{" "}
+            <code className="font-mono">TELCO_CLOCK=test:2026-10-01</code> starten.
           </p>
         </Card>
       </Page>
     );
   }
-  const apart = c.today !== b.today;
+  const apart =
+    c.today !== b.today || c.today !== a.today || c.today !== online.today || c.today !== usage.today;
   return (
-    <Page title="Zeitreise" lead="Die Testuhr beider Dienste — contractd zuerst, dann billd.">
+    <Page title="Zeitreise" lead="Testdatum für Verträge, Buchhaltung und Abrechnung.">
       <Card tone="accent">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -91,7 +114,8 @@ export function Zeitreise() {
             <p className="text-4xl font-bold tracking-tight tabular-nums">{date(today)}</p>
             {apart && (
               <p className="mt-1 text-sm text-warn">
-                billd steht auf {date(b.today)} — der nächste Schritt bringt beide zusammen.
+                Gesprächsimporte: {date(usage.today)} · Online-Abrechnung: {date(online.today)} · Buchhaltung:{" "}
+                {date(a.today)} · Abrechnung: {date(b.today)}. Der nächste Schritt gleicht die Uhren ab.
               </p>
             )}
           </div>

@@ -2,18 +2,21 @@
 title = "Contract law"
 description = "End of term, last day to cancel, termination dates, renewal and the bill's contract block — computed from the terms, each naming the rule that decided."
 weight = 85
+
+[extra]
+topic = "Operate the services"
 +++
 
 A contract's dates are law. German law fixes how long a consumer may be bound, how
 long the notice may be, what happens when nobody cancels, and which dates every bill
-must print. `telco::contract` computes all of them from the terms. The functions are
+must print. `telco_core::contract` computes all of them from the terms. The functions are
 pure, with the receipt date as a parameter, and every result that a law decided names
 its rule.
 
 ## Terms
 
 ```rust
-use telco::contract::{Terms, initial_term_end, last_day_to_cancel, renewal_notice_due, validate};
+use telco_core::contract::{Terms, initial_term_end, last_day_to_cancel, renewal_notice_due, validate};
 use time::macros::date;
 
 let terms = Terms {
@@ -27,7 +30,7 @@ validate(&terms)?;
 assert_eq!(initial_term_end(&terms), Some(date!(2028 - 09 - 30)));
 assert_eq!(last_day_to_cancel(&terms), Some(date!(2028 - 08 - 31)));
 assert_eq!(renewal_notice_due(&terms, 30), Some(date!(2028 - 08 - 01)));
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 The last day to cancel is 31 August, not 30 August. A notice received on 31 August runs
@@ -44,7 +47,7 @@ one month, and since September has no 31st it ends on 30 September (§ 188 Abs. 
 ## Termination
 
 ```rust
-use telco::contract::{Basis, Terms, termination};
+use telco_core::contract::{Basis, Terms, termination};
 use time::macros::date;
 
 let terms = Terms { consumer: true, start: date!(2026 - 10 - 01), initial_months: 24, notice_months: 1, renews: true };
@@ -74,7 +77,7 @@ returns those fields and the German lines, ready for the bill. Contracts with an
 term of one month or less carry no block.
 
 ```rust
-use telco::contract::{Salutation, Terms, transparency};
+use telco_core::contract::{Salutation, Terms, transparency};
 use time::macros::date;
 
 let terms = Terms { consumer: true, start: date!(2026 - 10 - 01), initial_months: 24, notice_months: 1, renews: true };

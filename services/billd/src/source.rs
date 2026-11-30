@@ -1,5 +1,5 @@
 //! The source billd reads contract facts from: contractd, or anything standing where it
-//! stands. Only `GET` on four fixed paths, the id a parsed UUID, with billd's own token —
+//! stands. Only `GET` on fixed paths, the id a parsed UUID, with billd's own token —
 //! an event's subject never becomes a URL.
 
 use serde::de::DeserializeOwned;
@@ -83,6 +83,9 @@ impl std::fmt::Debug for Source {
 }
 
 impl Source {
+    pub(crate) fn plan_change_url(&self) -> String {
+        format!("{}/agent-plan-changes", self.base)
+    }
     /// A source at `base` (`https://contractd.example`), read with `token`.
     pub fn new(base: &str, token: Option<String>) -> Self {
         Self {
@@ -97,7 +100,20 @@ impl Source {
         &self,
         subject: &Subject,
     ) -> Result<Option<T>, Unavailable> {
-        let mut req = self.client.get(format!("{}{}", self.base, subject.path()));
+        self.get(&subject.path()).await
+    }
+
+    /// Reads the immutable award approved for this case.
+    pub(crate) async fn compensation_award(
+        &self,
+        collection: &'static str,
+        case_id: Uuid,
+    ) -> Result<Option<telco_service::finance::CompensationAward>, Unavailable> {
+        self.get(&format!("/{collection}/{case_id}/award")).await
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>, Unavailable> {
+        let mut req = self.client.get(format!("{}{path}", self.base));
         if let Some(t) = &self.token {
             req = req.bearer_auth(t);
         }
@@ -106,17 +122,12 @@ impl Source {
         })?;
         match res.status() {
             s if s == reqwest::StatusCode::NOT_FOUND => Ok(None),
-            s if s.is_success() => res.json::<T>().await.map(Some).map_err(|_| {
-                Unavailable(format!(
-                    "{} answered a body billd cannot read",
-                    subject.path()
-                ))
-            }),
-            s => Err(Unavailable(format!(
-                "{} answered {}",
-                subject.path(),
-                s.as_u16()
-            ))),
+            s if s.is_success() => res
+                .json::<T>()
+                .await
+                .map(Some)
+                .map_err(|_| Unavailable(format!("{path} answered a body billd cannot read"))),
+            s => Err(Unavailable(format!("{path} answered {s}"))),
         }
     }
 }

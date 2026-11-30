@@ -2,6 +2,9 @@
 title = "Refusals"
 description = "Every stable refusal code: when it happens and what to do."
 weight = 80
+
+[extra]
+topic = "Understand the billing core"
 +++
 
 Every error is a `Refusal` with a stable `code`, a `message`, and where available

@@ -4,10 +4,12 @@
 //! Renderers place strings; they never format a number or compute a date.
 
 use serde::Serialize;
-use telco::Prices;
-use telco::document::{BillDocument, ContractBlock, Issuer, Letter, Payment, Recipient, percent};
-use telco::money::eur;
-use telco::period::german;
+use telco_core::Prices;
+use telco_core::document::{
+    BillDocument, ContractBlock, Issuer, Letter, Payment, Recipient, percent,
+};
+use telco_core::money::eur;
+use telco_core::period::german;
 
 /// One printed line item.
 #[derive(Debug, Clone, Serialize)]
@@ -103,6 +105,8 @@ pub struct PrintView {
     pub gross: String,
     /// TK-TransparenzV § 4 blocks.
     pub contracts: Vec<Vec<String>>,
+    /// Closing measured and agreed data volumes with their feed coverage.
+    pub data_volumes: Vec<(String, String)>,
     /// How to pay.
     pub payment: Option<PaymentView>,
     /// The right to object.
@@ -159,9 +163,7 @@ fn recipient(r: &Recipient) -> RecipientView {
     }
 }
 
-/// The print view of a bill.
-pub fn bill(doc: &BillDocument) -> PrintView {
-    let you = doc.recipient.salutation;
+fn bill_meta(doc: &BillDocument) -> Vec<(String, String)> {
     let mut meta = vec![
         (format!("{}snummer", doc.title), doc.number.clone()),
         ("Datum".to_owned(), german(doc.issued)),
@@ -188,6 +190,41 @@ pub fn bill(doc: &BillDocument) -> PrintView {
     if let Some(b) = &doc.recipient.buyer_reference {
         meta.push(("Leitweg-ID".to_owned(), b.clone()));
     }
+    meta
+}
+
+fn data_volumes(doc: &BillDocument) -> Vec<(String, String)> {
+    doc.data_volumes
+        .iter()
+        .map(|volume| {
+            let coverage = match volume.coverage_through {
+                Some(day) if day >= volume.to => "Alle Nutzungstage bestätigt.".to_owned(),
+                Some(day) => format!(
+                    "Datenstand bis {} bestätigt. Weitere Meldungen ausstehend.",
+                    german(day)
+                ),
+                None => "Datenstand bei Rechnungsstellung noch nicht bestätigt.".to_owned(),
+            };
+            (
+                format!(
+                    "{} · {} – {}",
+                    volume.label,
+                    german(volume.from),
+                    german(volume.to)
+                ),
+                format!(
+                    "{} von {} Byte verbraucht (Anschluss {}). {coverage}",
+                    volume.used_bytes, volume.agreed_bytes, volume.subscription
+                ),
+            )
+        })
+        .collect()
+}
+
+/// The print view of a bill.
+pub fn bill(doc: &BillDocument) -> PrintView {
+    let you = doc.recipient.salutation;
+    let meta = bill_meta(doc);
     let groups = doc
         .groups
         .iter()
@@ -246,6 +283,7 @@ pub fn bill(doc: &BillDocument) -> PrintView {
             .iter()
             .map(|c: &ContractBlock| c.lines.clone())
             .collect(),
+        data_volumes: data_volumes(doc),
         payment: payment(&doc.payment, you),
         objection: doc.objection.text.clone(),
         contract_title: you.pick("Ihr Vertrag", "Dein Vertrag").to_owned(),
@@ -259,7 +297,7 @@ pub fn preview(doc: &BillDocument) -> PrintView {
     let mut v = bill(doc);
     let month = doc
         .service_from
-        .map(|d| telco::Period::containing(d).german())
+        .map(|d| telco_core::Period::containing(d).german())
         .unwrap_or_default();
     v.title = format!("Vorschau: {} {month}", doc.title);
     v.headline = format!("Vorschau {month}");
@@ -272,7 +310,7 @@ pub fn preview(doc: &BillDocument) -> PrintView {
     v
 }
 
-fn payment(p: &Payment, you: telco::contract::Salutation) -> Option<PaymentView> {
+fn payment(p: &Payment, you: telco_core::contract::Salutation) -> Option<PaymentView> {
     match p {
         Payment::Transfer {
             amount,
@@ -298,7 +336,7 @@ fn payment(p: &Payment, you: telco::contract::Salutation) -> Option<PaymentView>
             },
             facts: vec![
                 ("Empfänger".to_owned(), holder.clone()),
-                ("IBAN".to_owned(), telco::document::print_iban(iban)),
+                ("IBAN".to_owned(), telco_core::document::print_iban(iban)),
                 ("BIC".to_owned(), bic.clone()),
                 ("Betrag".to_owned(), eur(*amount)),
                 ("Verwendungszweck".to_owned(), reference.clone()),
@@ -309,7 +347,7 @@ fn payment(p: &Payment, you: telco::contract::Salutation) -> Option<PaymentView>
                 "GiroCode: {} an {}, IBAN {}, Verwendungszweck {}. Mit der Banking-App scannen.",
                 eur(*amount),
                 holder,
-                telco::document::print_iban(iban),
+                telco_core::document::print_iban(iban),
                 reference
             )),
         }),

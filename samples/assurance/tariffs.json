@@ -1,0 +1,15 @@
+{
+  "format": "telco.assurance.tariffs.v1",
+  "models": [
+    {
+      "cents_per_minute": 19,
+      "pulse": "60/60",
+      "expected_cents": {"one_second": 19, "sixty_seconds": 19, "sixty_one_seconds": 38}
+    },
+    {
+      "cents_per_minute": 15,
+      "pulse": "60/1",
+      "expected_cents": {"one_second": 15, "sixty_seconds": 15, "sixty_one_seconds": 15}
+    }
+  ]
+}

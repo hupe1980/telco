@@ -2,6 +2,9 @@
 title = "Lines, totals and VAT"
 description = "How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised."
 weight = 40
+
+[extra]
+topic = "Understand the billing core"
 +++
 
 `totals` turns charges into bill lines and a VAT breakdown.
@@ -20,7 +23,7 @@ weight = 40
 In both, `net + vat == gross` exactly.
 
 ```rust
-use telco::{PeriodState, Subscription, compile, rate, totals};
+use telco_core::{PeriodState, Subscription, compile, rate, totals};
 use time::macros::date;
 
 let book = compile(&[("book.toml".to_owned(), br#"
@@ -47,7 +50,7 @@ assert_eq!(t.gross.to_string(), "59.97");
 assert_eq!(t.vat.to_string(), "9.58");
 assert_eq!(t.net.to_string(), "50.39");
 assert_eq!(t.net + t.vat, t.gross);
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 The extraction is `billing::split_gross` from the

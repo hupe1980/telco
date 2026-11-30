@@ -1,54 +1,37 @@
 # Changelog
 
-All notable changes, newest first. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
-[SemVer](https://semver.org). Before 1.0 a minor version may break.
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
-## [0.1.0] — unreleased
+## 0.1.0 — 2026-11-30
 
-The first release: a bill whose every cent can say why, from crates you embed or
-services you run.
+First release. Crates on crates.io, service images `ghcr.io/hupe1980/telco`, `telco-desk` and `telco-selfcare` with provenance and SBOM, and attested `telco` binaries.
 
-### The crates
+### Crates
 
-- `telco`: TOML price books with golden tests; a pure, deterministic `rate`; German VAT
-  by gross extraction or net computation; a trace and a German explanation on every
-  charge; contract law (§ 56 TKG, § 309 BGB, §§ 187/188 BGB, TK-TransparenzV § 4); the
-  bill document; `diff::books` and the book's JSON Schema.
-- `telco-events`: one typed payload per event type under `de.telco.*`, the CloudEvents
-  envelope with `dataschema`, `CloudEvent::data::<T>()`, the pattern matcher, the JSON
-  Schema of every payload (`schema`), Standard Webhooks signing and verification
-  (`webhook`); `expand` for type patterns; the webhook test ping `de.telco.test.ping`.
-- `telco-render`: the bill as accessible HTML, one PDF that is PDF/UA-1 and PDF/A-3b,
-  XRechnung and ZUGFeRD.
+- `telco-core`: TOML price books with executable golden tests, exact monthly rating with a trace and German explanation per charge, German contract dates (TKG, TK-TransparenzV) and the customer bill model.
+- `telco-events`: one typed payload per `de.telco.*` CloudEvents type; optional JSON Schemas and Standard Webhooks verification.
+- `telco-render`: accessible HTML, PDF/UA-1 + PDF/A-3b, XRechnung and ZUGFeRD (EN 16931, BT-91 masked debtor IBAN on direct debits).
+- `telco`: the CLI (`cargo install telco`) for tariff checks and diffs, invoice replay and `why`, event listening and schemas, DATEV batch review, billing assurance packs, dispatch and complaint-procedure reviews, and migration rehearsal.
 
-### The services
+### Services
 
-- `contractd`: customers, billing accounts, contracts and subscriptions with dated
-  changes; renewal notices, renewals and endings on an injected clock; search.
-- `billd`: bills from a projection of contract facts; holds with the field that fixes
-  them; Stornorechnungen; the ledger; price books, their diff and golden tests.
-- Both: OpenAPI, the event catalogue with schemas, read-only MCP, a signed and ordered
-  webhook delivery, live and ready health, a conformance kit.
-- Both: named API keys with a role (`operator`, `integration`, `read`) and event
-  patterns (`TELCO_API_KEYS`, replacing the shared token); webhooks as an API — created
-  by the integration itself, secret shown once, test ping, delivery log, replay, refused
-  for non-public addresses (also after DNS); `Idempotency-Key` on every `POST`, per
-  caller, 24 hours; every problem's `type` links to its documented row.
+- `contractd` (9401): customers, contracts and subscriptions with signed, ordered events; signup, renewal, termination, carrier provisioning (S/PRI), outage and missed-appointment compensation, and the `/kuendigen` cancellation form.
+- `billd` (9402): invoice sealing, credit notes, TMF678 partner reads, downloadable rating cases, dispatch snapshots and finance-close counts.
+- `usaged` (9403): fixed-line CSV and JSON intake with switch receipts, invoice-linked itemisation and dispatch-based retention.
+- `accountingd` (9404): double-entry journal, receivables, bank reconciliation, prepaid wallets and DATEV booking batches.
+- `chargingd` (9405): online charging for mobile data and API calls (Nchf session subset).
+- `portald` (9406): stateless, account-scoped customer API.
+- `agentd` (9408, optional): billing investigator comparing consecutive fibre invoices; agent-proposed credits, tariff changes and dispute replies go through human review.
 
-### Using it
+### Desk and customer kit
 
-- `just demo`: the estate, a year of bills and the Desk in one command.
-- `just dev`: the same on your machine, one log; `just doctor` first.
-- `telco`: `price check|rate|diff|schema`, `demo`, `why`, `listen` (with `--subscribe`),
-  `events list|schema|asyncapi`; `--edge` reaches both services through the Desk's edge.
-- The Desk: Eingang, Konten, Neukunde (the signup beside the live quote), Rechnung,
-  Zeitreise, Preisbuch, Webhooks.
-- Selling: `telco::quote` (the first bill, the next and each price step, from the
-  composition that bills; `PlanRef` for `book@version/plan`), billd `GET /quote` and MCP
-  `quote_plan`, `telco price quote`; contractd `POST /signups` — one transaction,
-  idempotent on the order reference, a probe that starts nothing, refusals with a JSON
-  `pointer`; the CloudEvents extension `orderref` on every event of a signed-up contract.
-- `schemas/asyncapi.json`: the event contract as AsyncAPI 3.0.
+- The Desk: operator console with held-bill inbox, paginated customer search, quotes, proposals, outage and appointment cases, payments, webhooks, cutover review and price-book comparison.
+- Fibre self-care web components for bills, objections, outage claims, plan previews and the mailbox.
+- Tariff playground with downloadable TOML golden tests.
 
-[0.1.0]: https://github.com/hupe1980/telco/releases/tag/v0.1.0
+### Operations and integration
+
+- Field evidence for missed appointments uses the open-utility-stack `appointment@1` profile (`dataschema` `urn:open-utility-stack:appointment:1`).
+- Conformance kit for a CRM or billing replacement at the contractd and billd boundary.
+- Quarantined recovery rehearsal, legacy import validation, shadow billing and cutover with register reconciliation.
+- Built on `billing` 0.17, `doubleentry` 0.10 and `en16931` 0.11.

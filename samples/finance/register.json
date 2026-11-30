@@ -1,0 +1,17 @@
+{
+  "format": "telco.datev-batches.v1",
+  "month": "2026-11",
+  "journal": "telco.local/books",
+  "adviser": "12345",
+  "client": "1234",
+  "batches": [
+    {
+      "id": "526ae894-c7a6-4c1a-9b6e-82bbce461eec",
+      "issued_on": "2026-12-01",
+      "profile_revision": "training-1",
+      "entries": 3,
+      "rows": 5,
+      "parts": 1
+    }
+  ]
+}

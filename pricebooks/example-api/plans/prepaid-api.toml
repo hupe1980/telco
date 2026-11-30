@@ -1,0 +1,15 @@
+#:schema ../../schema.json
+[plan.prepaid-api]
+name = "Prepaid-API"
+tax = "standard"
+
+[plan.prepaid-api.allowance.calls]
+label = "100 Aufrufe inklusive"
+kinds = ["api-call"]
+units = "100"
+
+[plan.prepaid-api.usage.api-call]
+label = "Weitere API-Aufrufe"
+price = "0.10"
+per = "1"
+round = "none"

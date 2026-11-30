@@ -6,7 +6,7 @@
 //! cargo run -p telco-render --example samples -- --check samples  # compare with the committed sums
 //! ```
 
-#[path = "../../telco/tests/common/mod.rs"]
+#[path = "../../telco-core/tests/common/mod.rs"]
 #[allow(unused_imports)]
 mod common;
 
@@ -16,8 +16,8 @@ use std::process::ExitCode;
 
 use common::sample;
 use sha2::{Digest, Sha256};
-use telco::contract::Salutation;
-use telco::document::PaymentMethod;
+use telco_core::contract::Salutation;
+use telco_core::document::PaymentMethod;
 use telco_render::{einvoice, html};
 
 /// Every sample: its file name and its bytes. Fixed inputs only — no clock, no

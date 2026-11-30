@@ -1,0 +1,33 @@
+[package]
+name = "accountingd"
+description = "Receivables, booked bank receipts and the operator journal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+reqwest.workspace = true
+maud.workspace = true
+doubleentry.workspace = true
+rust_decimal.workspace = true
+sqlx.workspace = true
+telco-core.workspace = true
+telco-service.workspace = true
+time = { workspace = true, features = ["serde-well-known"] }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sepa.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+roxmltree = "0.21"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+telco-service = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

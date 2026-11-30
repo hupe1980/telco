@@ -8,7 +8,7 @@ use maud::{DOCTYPE, Markup, PreEscaped, html};
 
 use crate::qr;
 use crate::view::{self, IssuerView, LetterView, PrintView, RecipientView};
-use telco::document::{BillDocument, Letter};
+use telco_core::document::{BillDocument, Letter};
 
 const CSS: &str = r#"
 :root{--ink:#16191d;--muted:#5a6470;--line:#dfe3e8;--paper:#fff;--soft:#f4f6f8;--raise:#fff;--accent-soft:color-mix(in srgb,var(--accent) 12%,var(--paper));--plus:#8a4b0a;--minus:#0a6b4f;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;color-scheme:light dark}
@@ -326,6 +326,14 @@ fn bill_body(v: &PrintView) -> Markup {
                 tbody {
                     @for (label, value) in &v.totals { tr { th scope="row" { (label) } td.num { (value) } } }
                     tr.total { th scope="row" { (v.gross_label) } td.num { (v.gross) } }
+                }
+            }
+        }
+        @if !v.data_volumes.is_empty() {
+            section aria-labelledby="datenvolumen" {
+                h2 #datenvolumen { "Datenverbrauch im abgerechneten Zeitraum" }
+                @for (label,details) in &v.data_volumes {
+                    h3 { (label) } p { (details) }
                 }
             }
         }

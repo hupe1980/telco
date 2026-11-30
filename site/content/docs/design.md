@@ -2,6 +2,9 @@
 title = "Design principles"
 description = "Why the crate is pure, exact and deterministic, and what it deliberately leaves to other layers."
 weight = 90
+
+[extra]
+topic = "Understand the billing core"
 +++
 
 - **Pure.** No clock, file, environment, network or randomness in the library; the
@@ -17,8 +20,6 @@ weight = 90
 - **Refusing.** Unknown keys, unknown kinds, out-of-period usage, a missing VAT rate —
   each is a refusal with a stable code, never a default.
 
-## What it is not
+## Service boundaries
 
-Not a database, an HTTP service, a document renderer, a CDR collector or a tax
-engine for other countries. Germany, EUR and calendar months are the scope. The BSS
-that persists bills, seals them, renders them and collects payments is built on top.
+The core models German tariffs in EUR and calendar months. contractd owns contract state. usaged classifies switch calls and serves itemised statements. billd persists classified usage and sealed invoices, sends booking commands to accountingd and serves documents produced by telco-render. [Service architecture](@/docs/services.md)

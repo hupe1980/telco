@@ -1,48 +1,75 @@
 <script src="{{ get_url(path='elasticlunr.min.js') | safe }}" defer></script>
 <script src="{{ get_url(path='search_index.en.js') | safe }}" defer></script>
 <script>
-// Client-side search over the static index Zola builds. No server, no third
-// party, no tracking — the index is a file the page fetches once.
-window.addEventListener('load', function () {
-  var input = document.getElementById('q');
-  var list = document.getElementById('results');
-  if (!input || !list || !window.elasticlunr || !window.searchIndex) return;
+document.addEventListener('DOMContentLoaded', function () {
+  if (!window.elasticlunr || !window.searchIndex) return;
+  const index = elasticlunr.Index.load(window.searchIndex);
+  const input = document.getElementById('q');
+  const form = input.form;
+  const list = document.getElementById('results');
+  const status = document.getElementById('search-status');
+  const fallback = document.getElementById('search-fallback');
+  if (fallback) fallback.hidden = true;
+  form.hidden = false;
 
-  var index = elasticlunr.Index.load(window.searchIndex);
+  function dismiss() {
+    list.hidden = true;
+    status.textContent = '';
+  }
 
-  function render(hits) {
-    list.innerHTML = '';
-    if (!hits.length) { list.hidden = true; return; }
-    hits.slice(0, 8).forEach(function (hit) {
-      var doc = index.documentStore.getDoc(hit.ref);
-      var li = document.createElement('li');
-      var a = document.createElement('a');
-      a.href = hit.ref;
-      a.textContent = doc.title;
-      li.appendChild(a);
-      list.appendChild(li);
-    });
+  function search() {
+    const term = input.value.trim();
+    if (term.length < 2) {
+      dismiss();
+      return;
+    }
+    const hits = index.search(term, { bool: 'AND', expand: true }).slice(0, 8);
+    list.replaceChildren();
+    for (const hit of hits) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = hit.ref;
+      link.textContent = index.documentStore.getDoc(hit.ref).title;
+      item.append(link);
+      list.append(item);
+    }
+    if (!hits.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'No matching guides';
+      list.append(empty);
+    }
+    status.textContent = hits.length ? hits.length + ' results shown' : 'No matching guides';
     list.hidden = false;
   }
 
-  input.addEventListener('input', function () {
-    var term = input.value.trim();
-    if (term.length < 2) { list.hidden = true; return; }
-    render(index.search(term, { bool: 'AND', expand: true }));
+  input.addEventListener('input', search);
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dismiss();
+      input.focus();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (list.hidden) search();
+      const links = Array.from(list.querySelectorAll('a'));
+      if (list.hidden || !links.length) return;
+      event.preventDefault();
+      const current = links.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown') links[Math.min(current + 1, links.length - 1)].focus();
+      else if (current > 0) links[current - 1].focus();
+      else input.focus();
+    }
   });
-
-  input.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { input.value = ''; list.hidden = true; }
+  form.addEventListener('focusout', event => {
+    if (!form.contains(event.relatedTarget)) dismiss();
   });
-
-  document.addEventListener('click', function (e) {
-    if (!list.contains(e.target) && e.target !== input) list.hidden = true;
+  document.addEventListener('click', event => {
+    if (!form.contains(event.target)) dismiss();
   });
-
-  // `/` focuses search, the convention every documentation site shares.
-  document.addEventListener('keydown', function (e) {
-    if (e.key === '/' && document.activeElement !== input) {
-      e.preventDefault();
+  document.addEventListener('keydown', event => {
+    if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !event.target.closest('input, textarea, [contenteditable]')) {
+      event.preventDefault();
       input.focus();
     }
   });

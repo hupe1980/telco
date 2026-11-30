@@ -1,4 +1,0 @@
-Contact: https://github.com/hupe1980/telco/security/advisories/new
-Policy: https://github.com/hupe1980/telco/blob/main/SECURITY.md
-Preferred-Languages: en, de
-Expires: 2027-11-20T00:00:00.000Z

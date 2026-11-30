@@ -358,6 +358,7 @@ async fn every_route_but_the_open_ones_needs_the_token() {
         }
     }
     let (s, h) = c.raw("GET", "/health", None, None).await;
+    assert_eq!(h["today"], telco_core::period::iso(c.today()));
     assert_eq!((s, h["database"].clone()), (StatusCode::OK, json!("ok")));
     c.finish().await;
 }
@@ -370,7 +371,7 @@ async fn strict_bodies_and_limits() {
         (s, p["code"].clone()),
         (StatusCode::UNPROCESSABLE_ENTITY, json!("request.invalid"))
     );
-    assert!(p["detail"].as_str().unwrap().contains("unknown field"));
+    assert!(p["detail"].as_str().unwrap().contains("unbekanntes Feld"));
     let (s, p) = c.call("POST", "/customers", Some(json!({ "name": "Erika Geheim", "street": "S", "postcode": "1", "city": "C", "consumer": "yes", "salutation": "sie" }))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(

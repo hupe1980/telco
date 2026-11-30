@@ -1,11 +1,13 @@
 +++
-title = "The CLI"
-description = "telco price check, rate, quote, diff and schema for tariff authors; telco demo, why, listen and events against the running services."
+title = "CLI reference"
+description = "Check and compare price books, explain a bill, inspect event schemas or listen for signed deliveries."
 weight = 70
+
+[extra]
+topic = "Build and test tariffs"
 +++
 
-Install it with `cargo install telco-cli`, or take a binary from a release (each with a
-build attestation: `gh attestation verify telco-… --repo hupe1980/telco`).
+Install the CLI with `cargo install telco`, or from a checkout with `cargo install --path crates/telco`. Run `telco --help` for global options.
 
 ```text
 telco price check <BOOK_DIR> [--json]
@@ -14,8 +16,29 @@ telco price rate  <BOOK_DIR> --plan <ID> --start <YYYY-MM-DD> [--end <YYYY-MM-DD
 telco price quote <BOOK_DIR> --plan <ID> --start <YYYY-MM-DD> [--json]
 telco price diff  <OLD_DIR> <NEW_DIR> [--format text|json|markdown]
 telco price schema
+telco price test  <CASE.json> --book <BOOK_DIR> [--book <BOOK_DIR>…]
+telco price test  --from-bill <BILL> [--url URL]                  # TELCO_TOKEN
+telco export <BILL> [--url URL]                                   # TELCO_TOKEN
 
-telco demo                    [--contractd URL] [--billd URL]     # TELCO_TOKEN
+telco evidence tariff-check <TARIFFS.json>
+telco evidence prepare <REVIEW.json> <TARIFFS.json> --out <NEW_DIR>
+telco evidence verify <PACK> --keyring <TRUSTED.gpg> --fingerprint <PRIMARY_FPR>
+
+telco migration validate <PACKAGE.json>
+telco migration shadow <PACKAGE.json>
+telco migration verify <PACKAGE.json> <REPORT.json>
+telco migration reconcile <PACKAGE.json> <REGISTER.json> [--details]
+
+telco finance batches <YYYY-MM> --journal <JOURNAL> --adviser <NUMBER> --client <NUMBER>
+                     [--url <ACCOUNTING_ORIGIN>] [--token-file <FILE>]
+telco finance reconcile <RECEIPT.json> <IMPORTED.json>
+telco finance review-month <REGISTER.json> <EVIDENCE_DIR>
+
+telco dispatch review <SNAPSHOT.json> <SENDER.json>
+telco complaints review <REGISTRY.json> <RETURN.json>…
+telco complaints draft  <REGISTRY.json> <RETURN.json>… --reviewed <REVIEW_SHA256>
+
+telco demo                    [--contractd URL] [--billd URL] [--accountingd URL] [--chargingd URL] [--usaged URL]
 telco why <BILL_ID> [N]       [--url URL]                         # TELCO_TOKEN
 telco listen [--types T,…] [--json] [--all]                       # TELCO_TOKEN
 telco listen --webhook ADDR --secret S                            # TELCO_WEBHOOK_SECRET
@@ -24,13 +47,14 @@ telco events list
 telco events schema <TYPE> | --out DIR
 telco events asyncapi
 
---edge URL   (any command, TELCO_EDGE) reach both services through the Desk's edge
+--edge URL   (TELCO_EDGE) reach operator services through the Desk’s edge
 ```
 
-The `price` commands need only the book. The others talk to running services: by default
-contractd on `127.0.0.1:9401` and billd on `127.0.0.1:9402` (`just dev`); `--edge
-http://localhost:9400` reaches both through the Desk's edge instead, which is all
-`just demo` publishes. `NO_COLOR` turns colour off.
+`finance batches` uses the private accounting origin (`TELCO_ACCOUNTING_URL`) and a named finance key file (`TELCO_FINANCE_TOKEN_FILE`). It prints a complete register in issue order. `finance review-month` checks the entire issued set against the adviser’s evidence. Month review, `finance reconcile`, billing assurance, migration rehearsal, tariff checks and event-schema commands run offline. [Reconcile a DATEV import](@/docs/finance-export.md) · [Billing assurance](@/docs/billing-assurance.md) · [Migration guide](@/docs/migration.md)
+
+By default, service commands reach contractd on `127.0.0.1:9401` and billd on
+`127.0.0.1:9402` (`just dev`). `--edge http://localhost:9400` reaches both through the
+Desk's edge, which is all `just demo` publishes. `NO_COLOR` turns colour off.
 
 ## check
 
@@ -86,8 +110,8 @@ The same composition a seal runs, so the quote is the bill. `--json` prints what
 
 ## diff
 
-`telco price diff <old> <new>` shows what a new version of a book does to the bills
-before anyone pays it. Every plan is rated for a regular month (the seventh month of a
+`telco price diff <old> <new>` shows what one version of a book does to the bills
+compared with another, before anyone pays it. Every plan is rated for a regular month (the seventh month of a
 contract, past the usual promotions and one-off charges) and every golden test of the
 new book under both versions; the changes come largest first, with one sentence at the
 end.
@@ -107,7 +131,7 @@ Preisbuch example-fibre@2026-11 → example-fibre@2026-12
 
 `--format markdown` prints the same as a table for a pull request (unchanged cases
 counted, not listed); `--format json` as one document with exact amounts. A plan only
-in one book is named as new or removed; a scenario one book refuses shows the refusal
+in one book is marked as added or removed; a scenario one book refuses shows the refusal
 code instead of an amount.
 
 ## schema
@@ -124,8 +148,8 @@ unknown one:
 name = "Glasfaser 1000"
 ```
 
-The schema is generated from the types that parse the files, so it cannot drift; a test
-keeps `pricebooks/schema.json` equal to it.
+The schema is generated from the types that parse the files; a test keeps
+`pricebooks/schema.json` equal to it.
 
 ## demo
 
@@ -145,6 +169,17 @@ $ just seed        # = TELCO_TOKEN=dev-token-0123456789 telco demo
 It exits 1 naming each broken invariant, and refuses to start against a service on the
 system clock — before it writes anything. The seeder of `just demo` is this command.
 
+## export and price test
+
+Use `telco export BILL` or `telco price test --from-bill BILL` to write the invoice’s JSON rating case to standard output. Both accept an invoice number or UUID and use the operator credential for billd. The local test reads the saved case and the supplied price-book directories.
+
+```sh
+telco --edge http://localhost:9400 export RE-2026-000002 > invoice.replay.json
+telco price test invoice.replay.json --book pricebooks/example-fibre
+```
+
+[Inputs, hash checks and the offline example](@/docs/golden-tests.md)
+
 ## why
 
 `telco why <bill-id> [n]` prints a sealed bill's lines, or line n, with the explanation
@@ -161,12 +196,12 @@ Glasfaser-Anschluss
 
 ## listen
 
-`telco listen` follows both services' feeds and prints one line per event as it happens,
+`telco listen` follows the contract, billing and usage feeds and prints one line per event as it happens,
 each aggregate in its colour; `--types bill,contract.ended` filters (a bare aggregate
 means all its types), `--json` prints the envelopes for `jq`, `--all` starts from the
 beginning. With `--webhook 127.0.0.1:9199 --secret whsec_…` it receives deliveries
 instead and checks each signature — a way to rehearse a subscriber. `--subscribe`
-does the setup too: it registers a webhook on both services pointing at itself
+registers a webhook on contractd and billd pointing at the listener
 (`127.0.0.1:9199` unless `--webhook` says otherwise), prints every signed delivery, and
 removes the webhook on Ctrl-C — so you see exactly what an integration would receive.
 The services must be able to reach the address (`just dev`; in production only a public
@@ -179,3 +214,11 @@ The services must be able to reach the address (`just dev`; in production only a
 bill.held` prints one type's JSON Schema; `--out schemas/events` writes all of them
 (`just schemas`), as committed in the repository. `telco events asyncapi` prints the
 whole contract as one AsyncAPI 3.0 document (`schemas/asyncapi.json`).
+
+## dispatch
+
+Use `telco dispatch review snapshot.json sender.json` to find missing or conflicting invoice handoffs in a closed seal month. [Reconcile invoice dispatch](@/docs/invoice-dispatch.md)
+
+## complaints
+
+Run `telco complaints review registry.json crm.json portal.json` to check the sources behind a reporting interval. A complete review gives the fingerprint for `telco complaints draft`. [Complaint procedure](@/docs/complaint-procedure.md)

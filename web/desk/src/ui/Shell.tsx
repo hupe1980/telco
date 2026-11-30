@@ -1,16 +1,40 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { billd, ok } from "../api/client";
+import { ApiError, billd, ok } from "../api/client";
 import type { Clock } from "../api/types";
 import { date } from "../lib/format";
 
-const NAV = [
-  { to: "/", label: "Eingang" },
-  { to: "/konten", label: "Konten" },
-  { to: "/preisbuch", label: "Preisbuch" },
-  { to: "/zeitreise", label: "Zeitreise" },
-  { to: "/webhooks", label: "Webhooks" },
+const groups = [
+  {
+    name: "Arbeitsplatz",
+    links: [
+      ["/", "Eingang"],
+      ["/konten", "Konten"],
+      ["/stoerungen", "Störungsfälle"],
+      ["/terminfaelle", "Terminfälle"],
+      ["/vorschlaege", "Vorschläge"],
+    ],
+  },
+  {
+    name: "Abrechnung",
+    links: [
+      ["/zahlungen", "Zahlungen"],
+      ["/preisbuch", "Preisbuch"],
+      ["/nutzung", "Gesprächsimporte"],
+      ["/mobilfunk", "Mobilfunk"],
+      ["/online-abrechnung", "Online-Abrechnung"],
+    ],
+  },
+  {
+    name: "Betrieb",
+    links: [
+      ["/netz", "Netz"],
+      ["/umstieg", "Umstieg"],
+      ["/webhooks", "Webhooks"],
+      ["/zeitreise", "Zeitreise"],
+    ],
+  },
 ] as const;
 
 /** The business date: billd's clock, which decides what is billed. */
@@ -20,31 +44,30 @@ function DatePill() {
     queryFn: () => ok<Clock>("billd", billd.GET("/clock")),
     retry: false,
   });
-  if (clock.isError)
-    return <span className="rounded-full bg-soft px-3 py-1 text-xs text-muted">Systemuhr</span>;
+  if (clock.isError) {
+    const missing = clock.error instanceof ApiError && clock.error.status === 404;
+    return <span className="desk-clock">{missing ? "Keine Testuhr" : "Uhr nicht abrufbar"}</span>;
+  }
   if (!clock.data) return null;
   return (
-    <Link
-      to="/zeitreise"
-      className="rounded-full bg-accent-soft px-3 py-1 font-mono text-xs text-accent"
-      title="Testuhr — zur Zeitreise"
-    >
+    <Link to="/zeitreise" className="desk-clock desk-test-clock" title="Testuhr — zur Zeitreise">
       Testuhr {date(clock.data.today)}
     </Link>
   );
 }
 
-/** ⌘K or / focuses the search; Enter opens the customer list for it. */
-function Search() {
+/** Global customer lookup. Keep plain typing and modal shortcuts local. */
+function Search({ live }: { live: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
-  const [q, setQ] = useState("");
+  const [draft, setDraft] = useState("");
+  const query = useSearch({ strict: false, select: (search) => search.q ?? "" });
+  const value = live ? query : draft;
+  const canSubmit = !live && draft.trim().length > 0;
   const navigate = useNavigate();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (
-        (e.key === "k" && (e.metaKey || e.ctrlKey)) ||
-        (e.key === "/" && document.activeElement === document.body)
-      ) {
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         ref.current?.focus();
       }
@@ -53,12 +76,12 @@ function Search() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <search className="relative w-full max-w-xs">
+    <search className="relative w-full max-w-sm min-w-0">
       <form
         className="relative"
         onSubmit={(e) => {
           e.preventDefault();
-          void navigate({ to: "/konten", search: { q } });
+          void navigate({ to: "/konten", search: { q: value.trim() } });
         }}
       >
         <label htmlFor="desk-search" className="sr-only">
@@ -67,55 +90,111 @@ function Search() {
         <input
           id="desk-search"
           ref={ref}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Kunde suchen"
-          className="w-full rounded-full border border-line bg-raise py-1.5 pr-10 pl-4 text-sm outline-none focus:border-accent"
+          value={value}
+          onChange={(e) => {
+            const q = e.target.value;
+            if (live) void navigate({ to: "/konten", search: { q }, replace: true });
+            else setDraft(q);
+          }}
+          enterKeyHint="search"
+          placeholder="Kunden suchen"
+          aria-keyshortcuts="Meta+K Control+K"
+          className={canSubmit ? "desk-search desk-search-submit" : "desk-search"}
         />
-        <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-[10px] text-muted">
-          ⌘K
-        </kbd>
+        {canSubmit ? (
+          <button className="desk-search-action" type="submit">
+            Suchen
+          </button>
+        ) : (
+          <kbd className="desk-shortcut">{navigator.platform.includes("Mac") ? "⌘ K" : "Strg K"}</kbd>
+        )}
       </form>
     </search>
   );
 }
 
 export function Shell() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const previousPath = useRef(path);
+  useEffect(() => {
+    if (previousPath.current !== path) {
+      previousPath.current = path;
+      setOpen(false);
+      if (path === "/konten") document.getElementById("desk-search")?.focus();
+      else if (!document.activeElement?.matches("input, textarea, select"))
+        document.getElementById("desk-content")?.focus({ preventScroll: true });
+    }
+  }, [path]);
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
-            <span
-              aria-hidden="true"
-              className="grid size-7 place-items-center rounded-lg bg-accent text-sm text-paper"
-            >
-              t
+    <div className="desk-shell">
+      <a href="#desk-content" className="desk-skip">
+        Zum Inhalt
+      </a>
+      <aside
+        className="desk-rail"
+        onKeyDown={(event) => {
+          if (open && event.key === "Escape") {
+            setOpen(false);
+            toggle.current?.focus();
+          }
+        }}
+      >
+        <div className="desk-brand-row">
+          <Link to="/" className="desk-brand" onClick={() => setOpen(false)}>
+            <span aria-hidden="true" className="desk-mark">
+              ◈
             </span>
-            telco <span className="font-normal text-muted">Desk</span>
+            telco <span className="desk-brand-product">Desk</span>
           </Link>
-          <nav
-            aria-label="Bereiche"
-            className="order-3 flex w-full justify-between gap-1 overflow-x-auto sm:order-none sm:w-auto sm:justify-start"
+          <button
+            type="button"
+            className="desk-toggle"
+            ref={toggle}
+            aria-expanded={open}
+            aria-controls="desk-nav"
+            onClick={() => setOpen(!open)}
           >
-            {NAV.map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                activeOptions={{ exact: n.to === "/" }}
-                className="rounded-full px-1.5 py-1 text-[13px] whitespace-nowrap text-muted hover:text-ink data-[status=active]:bg-soft data-[status=active]:text-ink sm:px-3 sm:text-sm"
-              >
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3">
-            <Search />
+            Bereiche <span aria-hidden="true" className="desk-caret" />
+          </button>
+        </div>
+        <nav id="desk-nav" className="desk-nav" data-open={open} aria-label="Bereiche">
+          {groups.map((group) => (
+            <div key={group.name}>
+              <p className="desk-nav-title">{group.name}</p>
+              <ul aria-label={group.name}>
+                {group.links.map(([to, label]) => (
+                  <li key={to}>
+                    <Link
+                      to={to}
+                      activeOptions={{ exact: to === "/", includeSearch: false }}
+                      className="desk-nav-link"
+                      onClick={() => {
+                        if (open && path === to) {
+                          setOpen(false);
+                          document.getElementById("desk-content")?.focus();
+                        }
+                      }}
+                    >
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </aside>
+      <div className="min-w-0">
+        <header className="desk-tools">
+          <div className="desk-tools-inner">
+            <Search live={path === "/konten"} />
             <DatePill />
           </div>
-        </div>
-      </header>
-      <Outlet />
+        </header>
+        <Outlet />
+      </div>
     </div>
   );
 }

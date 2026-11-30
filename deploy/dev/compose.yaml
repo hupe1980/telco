@@ -1,19 +1,19 @@
 # Postgres for `just dev` and the database tests: one Postgres, a schema per service
-# (deploy/postgres/init.sql), published on 127.0.0.1:55432 only. Its own project, so it
+# (deploy/postgres/init.sql), published on loopback (default port 55432). Its own project, so it
 # runs beside `just demo`.
 name: telco-dev
 
 services:
   postgres:
     image: postgres:17
-    # Every database test runs a whole estate (both services, the ledger): room for them.
+    # Every database test runs a whole estate (its services and the ledger): room for them.
     command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_USER: telco_owner
       POSTGRES_PASSWORD: telco_owner
       POSTGRES_DB: telco
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${TELCO_DEV_PG_PORT:-55432}:5432"
     volumes:
       - ../postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:

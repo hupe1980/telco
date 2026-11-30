@@ -2,6 +2,8 @@
 //! credit notes, usage, gapless numbers and the ledger.
 
 mod common;
+#[path = "billing/usage_door.rs"]
+mod usage_door;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -118,6 +120,61 @@ async fn the_first_two_bills() {
 }
 
 #[tokio::test]
+async fn investigate_adjacent_seals_and_refuse_cancelled_evidence() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (account, _, _) = fibre(&c, "2026-10-05", BOOK).await;
+    for day in [
+        date!(2026 - 10 - 05),
+        date!(2026 - 11 - 01),
+        date!(2026 - 12 - 01),
+        date!(2027 - 01 - 01),
+    ] {
+        c.set_today(day).await;
+    }
+    let list = bills(&c, &account).await;
+    let path = |i: usize| {
+        format!(
+            "/bills/{}/investigation-evidence",
+            list[i]["id"].as_str().unwrap()
+        )
+    };
+    let (s, first) = c.call("GET", &path(0), None).await;
+    assert_eq!(s, StatusCode::OK, "{first}");
+    assert_eq!(first["refusal"], "first");
+    let (s, evidence) = c.call("GET", &path(3), None).await;
+    assert_eq!(s, StatusCode::OK, "{evidence}");
+    assert_eq!(evidence["previous"], list[2]["id"]);
+    assert_eq!(evidence["seal"], list[3]["sha256"]);
+    assert!(evidence["refusal"].is_null(), "{evidence}");
+    let discount = evidence["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "discount")
+        .unwrap();
+    assert_eq!(discount["final_discount"], true, "{evidence}");
+    assert_eq!(discount["new_lines"], json!([]));
+    assert_eq!(discount["delta"], evidence["gross_delta"]);
+    let totals = &evidence["reconciliation"];
+    assert_eq!(totals["previous_gross"], list[2]["gross"]);
+    assert_eq!(totals["current_gross"], list[3]["gross"]);
+    assert_eq!(totals["position_delta"], discount["delta"]);
+    assert_eq!(totals.get("additional_vat_delta"), Some(&Value::Null));
+    let (_, note) = c
+        .call(
+            "POST",
+            &format!("/bills/{}/credit-note", list[2]["id"].as_str().unwrap()),
+            Some(json!({"reason":"Prüffall"})),
+        )
+        .await;
+    assert_eq!(note["kind"], "credit-note", "{note}");
+    let (_, withdrawn) = c.call("GET", &path(3), None).await;
+    assert_eq!(withdrawn["refusal"], "cancelled");
+    assert_eq!(withdrawn["changes"], json!([]));
+    c.finish().await;
+}
+
+#[tokio::test]
 async fn a_plan_change_corrects_itself_and_every_cent_adds_up() {
     let c = ctx!(date!(2026 - 10 - 01));
     let (account, _, sub) = fibre(&c, "2026-10-05", BOOK).await;
@@ -181,7 +238,7 @@ async fn a_plan_change_corrects_itself_and_every_cent_adds_up() {
 #[tokio::test]
 async fn the_final_bill_credits_unused_days_and_ends_billing() {
     let c = ctx!(date!(2026 - 10 - 01));
-    let (account, contract, _) = fibre(&c, "2026-10-01", BOOK).await;
+    let (account, contract, sub) = fibre(&c, "2026-10-01", BOOK).await;
     // A jump of 26 months: every month is sealed in order, December 2028 in advance in full.
     c.set_today(date!(2028 - 12 - 02)).await;
     assert_eq!(
@@ -206,6 +263,19 @@ async fn the_final_bill_credits_unused_days_and_ends_billing() {
     assert_eq!(b.len(), 28);
     let last = b.last().unwrap();
     assert_eq!(last["kind"], "final");
+    let settlement = c.settlement(last["id"].as_str().unwrap()).await;
+    assert_eq!(settlement["open"], last["gross"]);
+    let path = format!("/bill-replays/{}", last["number"].as_str().unwrap());
+    let (status, case) = c.call("GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let replay: telco_core::replay::BillReplay = serde_json::from_value(case).unwrap();
+    let rated = replay.verify(&|r| c.billd_state.books.get(r)).unwrap();
+    assert!(
+        rated
+            .charges
+            .iter()
+            .any(|c| c.kind == telco_core::bill::LineKind::Correction)
+    );
     assert_eq!(
         lines(last),
         [
@@ -224,6 +294,9 @@ async fn the_final_bill_credits_unused_days_and_ends_billing() {
         28,
         "nothing after the final bill"
     );
+    let (status, refusal) = usage(&c, &sub, "after-final", "2029-04-01", 61).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["code"], "usage.period-closed");
     c.finish().await;
 }
 
@@ -309,6 +382,9 @@ async fn credit_notes_reverse_once_and_the_ledger_follows() {
         .call("GET", &format!("/billing-accounts/{account}/balance"), None)
         .await;
     assert_eq!(bal["receivable"], "96.10");
+    let settlement = c.settlement(&nov).await;
+    assert_eq!(settlement["credits"], "-32.44");
+    assert_eq!(settlement["open"], "0.00");
     c.ledger.audit().await.expect("the ledger audit passes");
     c.finish().await;
 }
@@ -327,7 +403,7 @@ async fn a_refused_booking_is_parked_not_lost() {
     .execute(&c.pool)
     .await
     .unwrap();
-    let unbalanced = json!({ "key": "RE-2099-000001", "date": "2030-01-01", "kind": "invoice", "reference": "RE-2099-000001", "sha256": "0".repeat(64),
+    let unbalanced = json!({ "key": "RE-2099-000001", "date": "2026-09-30", "kind": "invoice", "reference": "RE-2099-000001", "sha256": "0".repeat(64),
         "postings": [{ "account": "Assets:Receivables:Atest", "side": "debit", "amount": "1.00" }] });
     sqlx::query("INSERT INTO booking_drafts (id, bill_id, entry, created_on) VALUES ($1, $2, $3, '2026-10-01')")
         .bind(uuid::Uuid::now_v7())
@@ -336,6 +412,19 @@ async fn a_refused_booking_is_parked_not_lost() {
         .execute(&c.pool)
         .await
         .unwrap();
+    c.assert_pending_finance("2026-09", 1).await;
+    assert_eq!(c.call("GET", "/finance-close/2026-09", None).await.0, 403);
+    assert_eq!(
+        c.raw(
+            "GET",
+            "/finance-close/2030-13",
+            None,
+            Some("test-finance-token")
+        )
+        .await
+        .0,
+        422
+    );
     let r = c.set_today(date!(2026 - 10 - 02)).await;
     assert_eq!(r["passes"]["parked"], 1, "{r}");
     let (state, reason): (String, Option<String>) =
@@ -346,6 +435,22 @@ async fn a_refused_booking_is_parked_not_lost() {
             .unwrap();
     assert_eq!(state, "parked");
     assert!(reason.is_some_and(|r| !r.is_empty()));
+    c.assert_pending_finance("2026-09", 1).await;
+    c.assert_pending_finance("2030-02", 0).await;
+    let preview = reqwest::Client::new()
+        .get(format!(
+            "{}/finance/exports/preview?month=2026-09",
+            c.accounting_url
+        ))
+        .bearer_auth(common::PREPARER_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        preview.json::<Value>().await.unwrap()["code"],
+        "datev.pending"
+    );
     c.finish().await;
 }
 
@@ -394,6 +499,13 @@ async fn usage_is_idempotent_strict_and_closes_with_the_bill() {
         "{st}"
     );
     c.set_today(date!(2026 - 11 - 01)).await;
+    let (status, replay) = usage(&c, &sub, "c1", "2026-10-12", 754).await;
+    assert_eq!(
+        (status, replay["duplicates"].clone()),
+        (StatusCode::OK, json!(1))
+    );
+    let (_, changed) = usage(&c, &sub, "c1", "2026-10-12", 755).await;
+    assert_eq!(changed["code"], "usage.conflict");
     let (st, p) = usage(&c, &sub, "late", "2026-10-30", 60).await;
     assert_eq!(
         (st, p["code"].clone()),
@@ -500,10 +612,522 @@ async fn price_books_are_listed() {
     assert_eq!(
         refs,
         [
+            "example-api@2026-11",
             "example-business@2026-11",
             "example-fibre@2026-11",
             "example-mobile@2026-11"
         ]
     );
     c.finish().await;
+}
+
+async fn json_response(response: Result<reqwest::Response, reqwest::Error>) -> Value {
+    response
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_classified_delivery_keeps_its_outcome_across_retries_and_sealing() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (account, _, sub) = fibre(&c, "2026-10-05", BOOK).await;
+    let http = reqwest::Client::new();
+    let key = format!("voice:{}", "e".repeat(64));
+    let body = json!({"source":"switch-east","rows":[{"row":1,"subscription":sub,"id":key,
+        "date":"2026-10-31","kind":"calls-mobile","quantity":61}]});
+    let put = |id, body: &Value| {
+        http.put(format!("{}/classified-voice-batches/{id}", c.billd_url))
+            .bearer_auth("test-mediation-service-token")
+            .json(body)
+            .send()
+    };
+    let id = uuid::Uuid::new_v4();
+    let (one, two) = tokio::join!(put(id, &body), put(id, &body));
+    let first = json_response(one).await;
+    assert_eq!(first, json_response(two).await);
+    assert_eq!(first["rows"][0]["status"], "accepted");
+    c.set_today(date!(2026 - 11 - 01)).await;
+    let bills = bills(&c, &account).await;
+    let bill = bills.last().unwrap();
+    assert!(lines(bill).contains(&s("Anrufe in Mobilfunknetze (2 Min.)", "0.38")));
+    let bill = bill["id"].as_str().unwrap();
+    let facts_url = format!("{}/voice-invoice-facts/{bill}", c.billd_url);
+    let facts = || {
+        http.get(&facts_url)
+            .bearer_auth("test-mediation-service-token")
+            .send()
+    };
+    let sealed = json_response(facts().await).await;
+    assert!(sealed["dispatched_on"].is_null());
+    let row = &sealed["records"][0];
+    assert_eq!(row["id"], key);
+    assert_eq!(row["amount"], "0.38");
+    assert_eq!(row["billed_units"], 120);
+    assert_eq!(row["lines"].as_array().unwrap().len(), 1);
+    let dispatch = format!("/invoice-dispatches/{bill}");
+    let proof = json!({"dispatched_on":"2026-11-01","reference":"mail-receipt-42"});
+    for _ in 0..2 {
+        assert_eq!(
+            c.call("PUT", &dispatch, Some(proof.clone())).await.0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    assert_eq!(
+        c.call(
+            "PUT",
+            &dispatch,
+            Some(json!({"dispatched_on":"2026-11-01","reference":"other"}))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let refreshed: Value = facts().await.unwrap().json().await.unwrap();
+    assert_eq!(refreshed["dispatched_on"], "2026-11-01");
+    let matched: Value = http
+        .post(format!("{}/voice-invoice-facts/lookup", c.billd_url))
+        .bearer_auth("test-mediation-service-token")
+        .json(&json!({"ids":[key]}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(matched["invoices"], json!([refreshed]));
+    assert_eq!(
+        first,
+        put(id, &body).await.unwrap().json::<Value>().await.unwrap()
+    );
+    let duplicated: Value = put(uuid::Uuid::new_v4(), &body)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(duplicated["rows"][0]["status"], "duplicate");
+    let mut changed = body.clone();
+    changed["rows"][0]["quantity"] = json!(60);
+    assert_eq!(
+        put(id, &changed).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    let conflict: Value = put(uuid::Uuid::new_v4(), &changed)
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(conflict["rows"][0]["status"], "rejected");
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn subscription_usage_tracks_month_pages_and_actual_invoice() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (account, _, sub) = fibre(&c, "2026-10-01", BOOK).await;
+    let (_, _, other) = fibre(&c, "2026-10-01", BOOK).await;
+    let path = format!("/subscriptions/{sub}/usage");
+    for (token, status) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some("east-switch-test-token"), StatusCode::FORBIDDEN),
+        (Some("north-gateway-test-token"), StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(c.raw("GET", &path, None, token).await.0, status);
+    }
+    let (_, empty) = c.call("GET", &path, None).await;
+    assert_eq!(empty, json!({"period":"2026-10","records":[],"next":null}));
+    for (s, id, day, qty) in [
+        (&sub, "a", "2026-10-01", 60),
+        (&sub, "c", "2026-10-31", 120),
+        (&sub, "b", "2026-11-01", 9_007_199_254_740_993),
+        (&other, "b", "2026-10-15", 30),
+    ] {
+        assert_eq!(usage(&c, s, id, day, qty).await.0, StatusCode::OK);
+    }
+    let (_, first) = c.call("GET", &format!("{path}?limit=1"), None).await;
+    assert_eq!(first["next"], "a");
+    assert_eq!(first["records"][0]["bill_id"], Value::Null);
+    let (_, second) = c
+        .call("GET", &format!("{path}?limit=1&after=a"), None)
+        .await;
+    assert_eq!(second["records"][0]["id"], "c");
+    assert_eq!(second["next"], Value::Null);
+    c.set_today(date!(2026 - 11 - 01)).await;
+    let (_, november) = c.call("GET", &path, None).await;
+    assert_eq!(november["records"][0]["quantity"], "9007199254740993");
+    let (_, october) = c.call("GET", &format!("{path}?period=2026-10"), None).await;
+    let invoice = &october["records"][0]["bill_id"];
+    assert!(invoice.is_string());
+    assert!(
+        bills(&c, &account)
+            .await
+            .iter()
+            .any(|b| &b["id"] == invoice)
+    );
+    for query in [
+        "period=2026-13",
+        "period=2026-%2B1",
+        "after=%00",
+        "limit=0",
+        "limit=101",
+        "after=",
+        "ignored=yes",
+    ] {
+        let (status, problem) = c.call("GET", &format!("{path}?{query}"), None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(problem["code"], "request.invalid");
+    }
+    assert_eq!(
+        c.call(
+            "GET",
+            "/subscriptions/00000000-0000-0000-0000-000000000000/usage",
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn a_replay_storage_failure_rolls_back_the_seal_and_number() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (account, _, _) = fibre(&c, "2026-10-01", BOOK).await;
+    let account = uuid::Uuid::parse_str(&account).unwrap();
+    let seal = || {
+        billd::billing::seal(
+            &c.pool,
+            &c.billd_state.books,
+            &c.billd_state.issuer,
+            account,
+            "2026-10".parse().unwrap(),
+            date!(2026 - 10 - 01),
+        )
+    };
+    sqlx::query(
+        "ALTER TABLE bill_replays ADD CONSTRAINT simulated_failure CHECK (false) NOT VALID",
+    )
+    .execute(&c.owner)
+    .await
+    .unwrap();
+    assert!(seal().await.is_err());
+    let remaining: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM bills), (SELECT count(*) FROM bill_files), (SELECT count(*) FROM booking_drafts)")
+        .fetch_one(&c.pool).await.unwrap();
+    assert_eq!(remaining, (0, 0, 0));
+    sqlx::query("ALTER TABLE bill_replays DROP CONSTRAINT simulated_failure")
+        .execute(&c.owner)
+        .await
+        .unwrap();
+    assert!(
+        matches!(seal().await.unwrap(), billd::billing::Sealed::Bill {number,..} if number == "RE-2026-000001")
+    );
+    assert_eq!(seal().await.unwrap(), billd::billing::Sealed::AlreadyBilled);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM bill_replays")
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn sealed_bill_evidence_and_replays_stay_bound_to_the_original_account() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use std::sync::Arc;
+    use telco_service::auth::{Key, Keys, Role};
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    let c = ctx!(date!(2026 - 11 - 01));
+    let (account, _, _) = fibre(&c, "2026-11-01", BOOK).await;
+    c.set_today(date!(2026 - 12 - 01)).await;
+    let sealed = bills(&c, &account).await;
+    let bill = sealed.last().unwrap();
+    let path = format!("/billing-accounts/{account}/agent-evidence");
+    let input = json!({"kind":"bill","bill":bill["id"]});
+    let request = || {
+        Request::builder()
+            .method("POST")
+            .uri(&path)
+            .header("authorization", format!("Bearer {}", common::TOKEN))
+            .header("content-type", "application/json")
+            .header("idempotency-key", "first-bill")
+            .body(Body::from(input.to_string()))
+            .unwrap()
+    };
+    let router = |owner| {
+        let keys = Keys(Arc::new(vec![Key {
+            name: "portal".into(),
+            role: Role::Customer(owner),
+            secret: common::TOKEN.into(),
+            patterns: vec![],
+        }]));
+        billd::router(c.billd_state.clone(), keys, None)
+    };
+    let original = router(account.parse().unwrap());
+    let first = original.clone().oneshot(request()).await.unwrap();
+    assert_eq!(first.status(), 201);
+    assert_eq!(first.headers()["cache-control"], "private, no-store");
+    let data = first.into_body().collect().await.unwrap().to_bytes();
+    let evidence: Value = serde_json::from_slice(&data).unwrap();
+    assert_eq!(evidence["source"]["bill"], bill["id"]);
+    assert_eq!(evidence["source"]["sha256"], bill["sha256"]);
+    let facts = evidence["facts"].as_array().unwrap();
+    assert!(facts.contains(&json!({"field":"total","value":bill["gross"],"unit":"eur"})));
+    let replay = original.oneshot(request()).await.unwrap();
+    assert_eq!(replay.headers()["idempotent-replayed"], "true");
+    assert_eq!(replay.headers()["cache-control"], "private, no-store");
+    assert_eq!(replay.into_body().collect().await.unwrap().to_bytes(), data);
+
+    let rotated = router(Uuid::now_v7()).oneshot(request()).await.unwrap();
+    assert_eq!(rotated.status(), 422);
+    let body = rotated.into_body().collect().await.unwrap().to_bytes();
+    let problem: Value = serde_json::from_slice(&body).unwrap();
+    assert!(problem.get("facts").is_none());
+    let (_, other, _) = c.signup().await;
+    let other_path = format!("/billing-accounts/{other}");
+    let (status, _) = c
+        .call("POST", &format!("{other_path}/agent-evidence"), Some(input))
+        .await;
+    assert_eq!(status, 404);
+    let contact = Uuid::now_v7();
+    let (status, _) = c
+        .call(
+            "PUT",
+            &format!("/agent/contacts/{contact}"),
+            Some(json!({"account":other})),
+        )
+        .await;
+    assert_eq!(status, 204);
+    let forged = json!({"contact_id":contact,"evidence":evidence["id"],"claims":[facts[0]]});
+    let (status, _) = c
+        .call("POST", &format!("{other_path}/agent-answers"), Some(forged))
+        .await;
+    assert_eq!(status, 404);
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn compare_net_bills_with_tax_only_offsets_and_unbalanced_totals() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    let (_, account, _) = c.signup().await;
+    let account = uuid::Uuid::parse_str(&account).unwrap();
+    let mut ids = Vec::new();
+    for (month, net, vat, gross, items) in [
+        (1, "10.00", "1.90", "11.90", vec![("base", "10.00")]),
+        (2, "10.00", "1.60", "11.60", vec![("base", "10.00")]),
+        (
+            3,
+            "10.00",
+            "1.60",
+            "11.60",
+            vec![("base", "7.00"), ("router", "3.00")],
+        ),
+        (4, "11.00", "1.60", "12.60", vec![("base", "10.00")]),
+        (5, "11.00", "1.60", "12.60", vec![("base", "10.00")]),
+        (6, "10.00", "1.60", "11.60", vec![("base", "10.00")]),
+        (7, "10.00", "1.90", "11.90", vec![("base", "10.00")]),
+        (8, "10.00", "1.90", "11.90", vec![("base", "10.00")]),
+    ] {
+        let id = uuid::Uuid::now_v7();
+        let lines: Vec<_> = items
+            .into_iter()
+            .map(|(item, amount)| {
+                json!({"kind": "recurring", "item": item, "label": item, "amount": amount, "charges": []})
+            })
+            .collect();
+        let sealed_vat = if month == 8 { "1.80" } else { vat };
+        let content = json!({
+            "totals": {"lines": lines, "prices": "net", "net": net, "vat": sealed_vat, "gross": gross},
+            "charges": []
+        });
+        sqlx::query(
+            "INSERT INTO bills(id,billing_account_id,period,number,kind,sealed_on,prices,net,vat,gross,content,sha256)
+             VALUES ($1,$2,make_date(2025,$3,1),$4,'invoice',make_date(2025,$3,1),'net',
+                     $5::text::numeric,$6::text::numeric,$7::text::numeric,$8,repeat('a',64))"
+        )
+        .bind(id)
+        .bind(account)
+        .bind(month)
+        .bind(format!("NET-{month}"))
+        .bind(net)
+        .bind(vat)
+        .bind(gross)
+        .bind(content)
+        .execute(&c.owner)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO bill_replays (bill_id,facts) VALUES ($1,$2)")
+            .bind(id)
+            .bind(json!({"books":{(BOOK):"sample"}}))
+            .execute(&c.owner)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    let get = |i: usize| format!("/bills/{}/investigation-evidence", ids[i]);
+    let (status, tax) = c.call("GET", &get(1), None).await;
+    assert_eq!(status, StatusCode::OK, "{tax}");
+    assert_eq!(tax["changes"], json!([]));
+    assert_eq!(
+        tax["reconciliation"],
+        json!({"previous_gross":"11.90","current_gross":"11.60","position_delta":"0.00","additional_vat_delta":"-0.30"})
+    );
+    let (_, offset) = c.call("GET", &get(2), None).await;
+    assert_eq!(offset["gross_delta"], "0.00");
+    assert_eq!(offset["changes"].as_array().unwrap().len(), 2);
+    assert_eq!(offset["changes"][0]["delta"], "-3.00");
+    assert_eq!(offset["changes"][1]["delta"], "3.00");
+    let (_, tax_increase) = c.call("GET", &get(6), None).await;
+    assert_eq!(tax_increase["gross_delta"], "0.30");
+    assert_eq!(
+        tax_increase["reconciliation"]["additional_vat_delta"],
+        "0.30"
+    );
+    assert_eq!(tax_increase["changes"], json!([]));
+    for i in [4, 7] {
+        let (_, broken) = c.call("GET", &get(i), None).await;
+        assert_eq!(broken["refusal"], "totals");
+        assert!(broken["gross_delta"].is_null() && broken["reconciliation"].is_null());
+        assert_eq!(broken["changes"], json!([]));
+    }
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn dispatch_snapshot_covers_the_seal_month_and_matches_the_sender() {
+    let c = ctx!(date!(2026 - 12 - 03));
+    let (_, account, _) = c.signup().await;
+    let account = uuid::Uuid::parse_str(&account).unwrap();
+    let original = uuid::Uuid::now_v7();
+    let final_bill = uuid::Uuid::now_v7();
+    let credit = uuid::Uuid::now_v7();
+    for (id, kind, period, seal, cites) in [
+        (
+            original,
+            "invoice",
+            date!(2026 - 10 - 01),
+            date!(2026 - 11 - 01),
+            None,
+        ),
+        (
+            final_bill,
+            "final",
+            date!(2026 - 11 - 01),
+            date!(2026 - 11 - 30),
+            None,
+        ),
+        (
+            credit,
+            "credit-note",
+            date!(2026 - 10 - 01),
+            date!(2026 - 11 - 30),
+            Some(original),
+        ),
+        (
+            uuid::Uuid::now_v7(),
+            "invoice",
+            date!(2026 - 12 - 01),
+            date!(2026 - 12 - 01),
+            None,
+        ),
+    ] {
+        sqlx::query("INSERT INTO bills (id,billing_account_id,period,number,kind,sealed_on,cites,reason,prices,net,vat,gross,content,sha256)
+            VALUES ($1,$2,$3,$1::text,$4,$5,$6,'Korrektur','gross',0,0,0,'{}',repeat('a',64))")
+            .bind(id).bind(account).bind(period).bind(kind).bind(seal).bind(cites).execute(&c.owner).await.unwrap();
+    }
+    let path = "/invoice-dispatches?seal_month=2026-11";
+    for (token, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (
+            Some(telco_service::testing::BI_TOKEN),
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        for method in ["GET", "HEAD"] {
+            let (status, body) = c.raw(method, path, None, token).await;
+            assert_eq!(status, expected, "{method} {body}");
+            assert!(body.get("invoices").is_none());
+        }
+    }
+    let (status, first) = c.call("GET", path, None).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["eligible_count"], 2);
+    assert_eq!(first["excluded_credit_count"], 1);
+    assert!(
+        first["invoices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|b| b["proof"].is_null())
+    );
+    let mut rows = Vec::new();
+    for bill in [original, final_bill] {
+        let proof = json!({"reference":bill.to_string(),"dispatched_on":"2026-12-01"});
+        assert_eq!(
+            c.call("PUT", &format!("/invoice-dispatches/{bill}"), Some(proof))
+                .await
+                .0,
+            StatusCode::NO_CONTENT
+        );
+        rows.push(json!({"bill":bill,"outcome":"sent","reference":bill.to_string(),"dispatched_on":"2026-12-01"}));
+    }
+    assert_dispatch_review(&c, path, &first["estate"], rows).await;
+    let (_, open) = c
+        .call("GET", "/invoice-dispatches?seal_month=2026-12", None)
+        .await;
+    assert_eq!(open["code"], "dispatch.month-open");
+    sqlx::query("INSERT INTO bills (id,billing_account_id,period,number,kind,sealed_on,prices,net,vat,gross,content,sha256)
+        SELECT gen_random_uuid(),$1,(date '3000-01-01'+ n * interval '1 month')::date,'D-'||n,'invoice',date '2026-11-15','gross',0,0,0,'{}',repeat('a',64) FROM generate_series(1,9999) n")
+        .bind(account).execute(&c.owner).await.unwrap();
+    let (_, over) = c.call("GET", path, None).await;
+    assert_eq!(over["code"], "dispatch.scope-limit");
+    assert!(over.get("invoices").is_none());
+    c.finish().await;
+}
+
+async fn assert_dispatch_review(c: &common::Ctx, path: &str, estate: &Value, rows: Vec<Value>) {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    use tower::ServiceExt;
+    let response = c
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(path)
+                .header("authorization", format!("Bearer {}", common::TOKEN))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["cache-control"], "private, no-store");
+    let etag = response.headers()["etag"].clone();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let mut digest = String::new();
+    for b in Sha256::digest(&bytes) {
+        write!(digest, "{b:02x}").unwrap();
+    }
+    assert_eq!(etag.to_str().unwrap(), format!("\"{digest}\""));
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = dir.path().join("snapshot");
+    let sender = dir.path().join("sender");
+    std::fs::write(&snapshot, bytes).unwrap();
+    std::fs::write(&sender,json!({"format":"telco.dispatch-sender.v1","estate":estate,"seal_month":"2026-11","extracted_on":"2026-12-03","rows":rows}).to_string()).unwrap();
+    let review =
+        serde_json::to_value(telco::dispatch::review(&snapshot, &sender).unwrap()).unwrap();
+    assert_eq!(review["matched_count"], 2);
+    assert_eq!(review["snapshot_sha256"], digest);
 }

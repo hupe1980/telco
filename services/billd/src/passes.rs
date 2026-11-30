@@ -74,7 +74,7 @@ async fn release(
 pub async fn seal(
     pool: &PgPool,
     books: &crate::books::Registry,
-    issuer: &telco::document::Issuer,
+    issuer: &telco_core::document::Issuer,
     today: Date,
 ) -> Result<Report, Problem> {
     let Some(lock) = session_lock(pool, LOCK_SEAL).await? else {
@@ -127,15 +127,27 @@ pub async fn post(pool: &PgPool, ledger: &crate::ledger::Handle) -> Result<Repor
             ..Report::default()
         });
     };
-    let drafts: Vec<(Uuid, serde_json::Value)> =
-        sqlx::query_as("SELECT id, entry FROM booking_drafts WHERE state = 'open' ORDER BY created_on, id LIMIT 500")
+    let drafts: Vec<(Uuid, serde_json::Value, Uuid, Uuid, Option<Uuid>, String)> =
+        sqlx::query_as("SELECT d.id,d.entry,b.id,b.billing_account_id,b.cites,b.gross::text FROM booking_drafts d JOIN bills b ON b.id=d.bill_id WHERE d.state = 'open' ORDER BY d.created_on,d.id LIMIT 500")
             .fetch_all(pool)
             .await?;
     let mut report = Report::default();
-    for (id, entry) in drafts {
+    for (id, entry, bill, account, cites, gross) in drafts {
         let parsed: Result<crate::ledger::Draft, _> = serde_json::from_value(entry);
-        let result = match &parsed {
-            Ok(d) => crate::ledger::post(ledger, d).await,
+        let result = match parsed {
+            Ok(d) => {
+                crate::ledger::post(
+                    ledger,
+                    &crate::ledger::Booking {
+                        bill,
+                        account,
+                        cites,
+                        gross,
+                        draft: d,
+                    },
+                )
+                .await
+            }
             Err(e) => Err(crate::ledger::PostError {
                 transient: false,
                 message: e.to_string(),

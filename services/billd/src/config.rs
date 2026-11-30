@@ -13,8 +13,16 @@ pub struct Config {
     pub common: Common,
     /// The directory of price-book directories; none means no books are loaded.
     pub pricebooks: Option<String>,
-    /// The ledger's id (`doubleentry`'s `LedgerId`).
-    pub ledger_id: String,
+    /// Comma-separated pinned tariffs offered to the anonymous MCP checker.
+    pub public_plans: String,
+    /// Complete tariff sources approved for client-side bill verification.
+    pub replay_books: String,
+    /// Tariff book versions eligible for the billing investigator.
+    pub investigation_books: String,
+    /// Canonical customer-facing origin.
+    pub selfcare_origin: Option<String>,
+    pub accounting_url: String,
+    pub booking_token: String,
     /// Where contract facts are read (`TELCO_SOURCE_URL`, contractd or a replacement).
     pub source_url: String,
     /// billd's token for the source (`TELCO_SOURCE_TOKEN` or `…_FILE`).
@@ -65,14 +73,24 @@ pub fn from_vars(
         );
     }
     let pricebooks = r.get("TELCO_PRICEBOOKS");
-    let ledger_id = r
-        .get("TELCO_LEDGER_ID")
-        .unwrap_or_else(|| "telco.local/books".to_owned());
+    let accounting_url = r
+        .url("TELCO_ACCOUNTING_URL", environment)
+        .unwrap_or_default();
+    let booking_token = r.secret("TELCO_BOOKING_TOKEN").unwrap_or_default();
+    if booking_token.trim().is_empty() {
+        r.findings
+            .push("TELCO_BOOKING_TOKEN is required for the accounting handoff".into());
+    }
     let config = match (common, source_url) {
         (Some(common), Some(source_url)) => Some(Config {
             common,
             pricebooks,
-            ledger_id,
+            investigation_books: r.get("TELCO_INVESTIGATION_BOOKS").unwrap_or_default(),
+            selfcare_origin: r.get("TELCO_SELFCARE_ORIGIN"),
+            replay_books: r.get("TELCO_PUBLIC_REPLAY_BOOKS").unwrap_or_default(),
+            public_plans: r.get("TELCO_PUBLIC_PLANS").unwrap_or_default(),
+            accounting_url,
+            booking_token,
             source_url,
             source_token,
             inbox_secrets,
@@ -86,8 +104,16 @@ impl std::fmt::Debug for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Config")
             .field("common", &self.common)
+            .field("booking_token", &"[redacted]")
             .field("pricebooks", &self.pricebooks)
-            .field("ledger_id", &self.ledger_id)
+            .field("investigation_books", &self.investigation_books)
+            .field("selfcare_origin", &self.selfcare_origin)
+            .field("replay_books", &self.replay_books)
+            .field("public_plans", &self.public_plans)
+            .field(
+                "accounting_url",
+                &telco_service::config::redact_url(&self.accounting_url),
+            )
             .field(
                 "source_url",
                 &telco_service::config::redact_url(&self.source_url),
@@ -129,6 +155,8 @@ mod tests {
         let token = "billd-source-token-0123";
         let ok = read(&[
             ("TELCO_SOURCE_URL", "https://contractd.example"),
+            ("TELCO_ACCOUNTING_URL", "https://accounting.example"),
+            ("TELCO_BOOKING_TOKEN", token),
             ("TELCO_SOURCE_TOKEN", token),
             ("TELCO_INBOX_SECRETS", &secret),
         ])

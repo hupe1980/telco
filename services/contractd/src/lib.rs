@@ -9,7 +9,9 @@
 pub mod api;
 pub mod config;
 pub mod letters;
+pub mod mail;
 pub mod mcp;
+pub mod migration;
 pub mod passes;
 pub mod signup;
 pub mod store;
@@ -27,5 +29,18 @@ pub const SCHEMA: telco_service::db::Schema = telco_service::db::Schema {
         telco_service::webhooks::SQL,
         telco_service::idempotency::SQL,
     ],
-    history: &[],
+    history: &[
+        "agent_plan_changes",
+        "migration_receipts",
+        "migration_mandates",
+        "outage_cases",
+        "outage_observations",
+        "outage_claims",
+        "outage_reviews",
+        "outage_awards",
+        "appointment_cases",
+        "appointment_evidence",
+        "appointment_decisions",
+        "appointment_awards",
+    ],
 };

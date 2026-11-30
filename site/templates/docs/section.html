@@ -12,33 +12,22 @@
 }{% endblock %}
 
 {% block content %}
-<div class="doclayout wrap">
-  {% include "docs/nav.html" %}
+<div class="hub wrap">
+  <header class="hub-head">
+    <div><h1>{{ section.title }}</h1><p class="lede">{{ section.description }}</p></div>
+    {% include "docs/search-form.html" %}
+  </header>
+  {% for topic in config.extra.doc_topics %}
 
-  <article class="doccontent">
-    <nav class="crumbs" aria-label="Breadcrumb">
-      <a href="{{ get_url(path='@/_index.md') | safe }}">Home</a>
-      <span aria-hidden="true">/</span>
-      <span>Documentation</span>
-    </nav>
-
-    <h1>{{ section.title }}</h1>
-    {%- if section.description %}<p class="lede">{{ section.description }}</p>{% endif %}
-
-    {{ section.content | safe }}
-
-    <h2 id="pages">Every page</h2>
-    <ul class="cards">
-      {%- for p in section.pages %}
-      <li>
-        <a href="{{ p.permalink | safe }}">
-          <strong>{{ p.title }}</strong>
-          {%- if p.description %}<span>{{ p.description }}</span>{% endif %}
-        </a>
-      </li>
-      {%- endfor %}
-    </ul>
-  </article>
+    <section class="guide-group">
+      <h2>{{ topic }}</h2>
+      <ul class="guide-grid">
+        {% for guide in section.pages %}{% if guide.extra.topic == topic %}
+          <li><a href="{{ guide.permalink | safe }}"><strong>{{ guide.title }}</strong><span>{{ guide.description }}</span></a></li>
+        {% endif %}{% endfor %}
+      </ul>
+    </section>
+  {% endfor %}
 </div>
 {% endblock %}
 

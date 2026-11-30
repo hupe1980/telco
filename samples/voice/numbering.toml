@@ -1,0 +1,8 @@
+version = "example-de-1"
+[prefixes]
+"49151" = "calls-mobile"
+"4930" = "calls-landline"
+
+# German directory enquiries such as 11833 are short codes, with no E.164 prefix.
+[classes]
+DIRECTORY = "calls-premium"

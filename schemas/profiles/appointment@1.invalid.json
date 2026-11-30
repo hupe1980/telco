@@ -1,0 +1,54 @@
+[
+  {
+    "why": "a confirmed slot with a failure reason",
+    "set": {
+      "status": "confirmed"
+    },
+    "drop": [
+      "responsible",
+      "disputed"
+    ]
+  },
+  {
+    "why": "a failed visit with an agreed slot",
+    "set": {
+      "from": "08:00"
+    }
+  },
+  {
+    "why": "a status TMF646 does not have",
+    "set": {
+      "status": "gescheitert"
+    }
+  },
+  {
+    "why": "a slot time that is not HH:MM",
+    "set": {
+      "status": "confirmed",
+      "from": "8:00"
+    },
+    "drop": [
+      "reason",
+      "responsible",
+      "disputed"
+    ]
+  },
+  {
+    "why": "an unknown responsible party",
+    "set": {
+      "responsible": "dso"
+    }
+  },
+  {
+    "why": "no client reference",
+    "drop": [
+      "client_reference"
+    ]
+  },
+  {
+    "why": "a performer name over 120 characters",
+    "set": {
+      "performer": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  }
+]

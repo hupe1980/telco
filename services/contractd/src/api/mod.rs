@@ -17,10 +17,15 @@ use telco_service::feed::{self, FeedQuery};
 use telco_service::problem::Problem;
 use telco_service::webhooks::{self, Hub};
 
+mod appointments;
+mod cancellation;
+mod carrier;
 mod clock;
 mod contracts;
 mod customers;
 mod letters;
+mod outages;
+mod selfcare;
 mod signups;
 mod subscriptions;
 
@@ -30,6 +35,8 @@ pub const SOURCE: &str = telco_events::sources::CONTRACTD;
 /// Shared state.
 #[derive(Clone)]
 pub struct AppState {
+    /// Private finance readback.
+    pub accounting: Option<crate::config::AccountingPeer>,
     /// The runtime pool.
     pub pool: PgPool,
     /// The clock.
@@ -37,7 +44,7 @@ pub struct AppState {
     /// Renewal-notice lead time in days.
     pub lead_days: u16,
     /// The operator every letter names.
-    pub issuer: Arc<telco::document::Issuer>,
+    pub issuer: Arc<telco_core::document::Issuer>,
     /// Where the events go: configured subscribers and webhooks.
     pub hub: Arc<Hub>,
 }
@@ -52,11 +59,48 @@ impl AppState {
 /// Every route contractd serves, as `(method, path)`. The router, the `OpenAPI` document
 /// and the auth test are all checked against this one table.
 pub const ROUTES: &[(&str, &str)] = &[
+    ("GET", "/kuendigen"),
+    ("GET", "/kuendigen/bestaetigen"),
+    ("POST", "/kuendigen"),
+    ("GET", "/selfcare/service"),
+    ("GET", "/selfcare/block-requests"),
+    ("GET", "/selfcare/cancellations"),
+    ("POST", "/selfcare/cancellations/{id}/decision"),
+    ("PUT", "/selfcare/subscriptions/{id}/facts/{request}"),
+    ("PUT", "/selfcare/subscriptions/{id}/blocks/{request}"),
+    ("PUT", "/selfcare/mailbox/{id}/read"),
+    ("POST", "/agent-plan-changes"),
     ("GET", "/health"),
     ("GET", "/health/live"),
     ("GET", "/health/ready"),
     ("GET", "/openapi.yaml"),
     ("GET", "/event-types"),
+    ("GET", "/outage-cases"),
+    ("GET", "/outage-claims/{request}"),
+    ("GET", "/outage-cases/{case}"),
+    ("GET", "/outage-cases/{case}/award"),
+    ("PUT", "/outage-cases/{case}/claims/{request}"),
+    ("PUT", "/outage-cases/{case}/reviews/{revision}"),
+    ("POST", "/outage-cases/{case}/approval"),
+    ("GET", "/selfcare/subscriptions/{id}/outages/{case}"),
+    (
+        "GET",
+        "/selfcare/subscriptions/{id}/outages/{case}/claims/{request}",
+    ),
+    (
+        "PUT",
+        "/selfcare/subscriptions/{id}/outages/{case}/claims/{request}",
+    ),
+    ("GET", "/appointment-cases"),
+    ("POST", "/appointment-cases"),
+    ("GET", "/appointment-cases/{id}"),
+    ("GET", "/appointment-cases/{id}/award"),
+    ("POST", "/appointment-cases/{id}/evidence"),
+    ("POST", "/appointment-cases/{id}/decision"),
+    ("POST", "/appointment-cases/{id}/approval"),
+    ("GET", "/carrier-orders"),
+    ("POST", "/carrier-orders"),
+    ("POST", "/carrier-messages"),
     ("POST", "/signups"),
     ("POST", "/customers"),
     ("GET", "/customers"),
@@ -97,6 +141,8 @@ pub const ROUTES: &[(&str, &str)] = &[
 
 /// Routes answered without a token.
 pub const OPEN: &[&str] = &[
+    "/kuendigen",
+    "/kuendigen/bestaetigen",
     "/health",
     "/health/live",
     "/health/ready",
@@ -107,12 +153,48 @@ pub const OPEN: &[&str] = &[
 /// The `OpenAPI` 3.1 description of [`ROUTES`].
 pub const OPENAPI: &str = include_str!("../../openapi.yaml");
 
-/// What contractd consumes (nothing yet; M7 adds `de.esales.montage.*`).
-pub const CONSUMES: &[&str] = &[];
+/// Field evidence, under any event type, routed by its `dataschema`.
+pub const CONSUMES: &[feed::Profile] = &[feed::Profile {
+    name: "appointment@1",
+    dataschema: appointments::PROFILE,
+    meaning: "A field visit was agreed (confirmed), done (completed) or failed: evidence for the § 58 Abs. 4 TKG case it names in client_reference. cancelled is refused.",
+    route: "POST /appointment-cases/{id}/evidence",
+}];
+
+fn appointment_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/appointment-cases",
+            get(appointments::list).post(appointments::register),
+        )
+        .route("/appointment-cases/{id}", get(appointments::get))
+        .route("/appointment-cases/{id}/award", get(appointments::award))
+        .route(
+            "/appointment-cases/{id}/evidence",
+            post(appointments::evidence),
+        )
+        .route(
+            "/appointment-cases/{id}/decision",
+            post(appointments::decide),
+        )
+        .route(
+            "/appointment-cases/{id}/approval",
+            post(appointments::approve),
+        )
+}
 
 /// The router. `mcp` is the `/mcp` service, mounted inside the token layer when given.
 pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
-    let mut protected = Router::new()
+    let mut protected = appointment_routes()
+        .merge(outages::routes())
+        .merge(selfcare::routes())
+        .merge(cancellation::review_routes())
+        .route("/agent-plan-changes", post(subscriptions::agent_change))
+        .route(
+            "/carrier-orders",
+            get(carrier::list).post(carrier::register),
+        )
+        .route("/carrier-messages", post(carrier::receive))
         .route("/signups", post(signups::create))
         .route("/customers", post(customers::create).get(customers::search))
         .route("/customers/{id}", get(customers::get))
@@ -185,8 +267,9 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
             state.pool.clone(),
             telco_service::idempotency::remember,
         ))
-        .route_layer(middleware::from_fn_with_state(keys, require_key));
-    Router::new()
+        .route_layer(middleware::from_fn_with_state(keys, require_key))
+        .layer(middleware::map_response(selfcare::private_response));
+    Router::new().merge(cancellation::public_routes())
         .route("/health", get(health))
         .route("/health/live", get(telco_service::health::live))
         .route(
@@ -214,7 +297,7 @@ async fn openapi() -> impl IntoResponse {
 }
 
 async fn event_types() -> Json<serde_json::Value> {
-    Json(feed::catalogue(SOURCE, CONSUMES))
+    Json(feed::catalogue(SOURCE, &[], CONSUMES))
 }
 
 async fn health(State(s): State<AppState>) -> Json<serde_json::Value> {
@@ -222,13 +305,14 @@ async fn health(State(s): State<AppState>) -> Json<serde_json::Value> {
         .fetch_one(&s.pool)
         .await
         .is_ok();
-    let backlog = telco_service::delivery::backlog(&s.pool)
-        .await
-        .unwrap_or_default();
+    let backlog = telco_service::delivery::backlog(&s.pool).await;
+    let degraded = !db || backlog.is_err();
+    let backlog = backlog.unwrap_or_default();
     let behind = backlog.iter().any(|b| b.pending > 0 || b.paused);
     Json(serde_json::json!({
         "service": "contractd",
-        "status": if !db { "degraded" } else if behind { "behind" } else { "ok" },
+        "today": telco_core::period::iso(s.today()),
+        "status": if degraded { "degraded" } else if behind { "behind" } else { "ok" },
         "database": if db { "ok" } else { "unavailable" },
         "clock": if s.clock.is_test() { "test" } else { "system" },
         "subscribers": backlog,

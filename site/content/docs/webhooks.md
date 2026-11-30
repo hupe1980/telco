@@ -1,16 +1,19 @@
 +++
-title = "Webhooks"
-description = "An integration registers its own webhook over the API: the signing secret once, a test ping, a delivery log, replay — scoped to what its key may see, and never to an internal address."
+title = "Webhook delivery"
+description = "Register an endpoint, verify signatures, inspect delivery attempts and replay missed events."
 weight = 97
+
+[extra]
+topic = "Connect systems"
 +++
 
-A CRM that should learn when a contract ends, a dunning system that should learn when a
-bill is sealed: each registers its own webhook with its own key, tests it, sees what was
-delivered, and replays what it missed. No ticket to the operator, no restart.
+Each integration (a CRM that learns when a contract ends, a dunning system that learns
+when a bill is sealed) registers its own webhook with its own key, tests it, sees what
+was delivered and replays what it missed, without an operator or a restart.
 
 Each service delivers its own events: register on **contractd** (`:9401`) for customers,
 contracts and subscriptions, on **billd** (`:9402`) for bills. The calls below are the
-same on both.
+same on both. To replace the caller’s bearer secret, reuse its name. The receiver keeps its signing secret, delivery cursor and history. [Rotate an API credential](@/docs/services.md#rotate-an-api-credential)
 
 ## 1. Register
 
@@ -36,7 +39,7 @@ curl -sS https://contractd.example/webhooks \
   from the service's `TELCO_WEBHOOK_KEY`, the service, the name and the moment of
   creation — nothing secret is stored, and deleting and re-creating the webhook gives a
   new one.
-- **It starts now.** The webhook receives what happens from here on; to fetch the
+- **It starts at registration.** The webhook receives what happens from then on; to fetch the
   history, [replay](#4-replay) from `0`.
 - **Types** are patterns: a bare aggregate (`contract`) means all its types. Empty means
   every type — but never more than the key's own patterns allow: a key limited to
@@ -75,7 +78,7 @@ the feed and does not move the cursor.
 ```
 
 An attempt that got no answer names why — `timeout`, `connect`, `address-not-public`
-(the host now resolves inward, so nothing was sent) — never more. Attempts are kept 30
+(the host resolves to a non-public address, so nothing was sent) — never more. Attempts are kept 30
 days. A failing receiver is retried after 1 s, doubling to 5 min,
 in order: the next event waits for the one before. `410 Gone` pauses the webhook until
 a replay.
@@ -125,4 +128,4 @@ signed delivery, and delete the webhook when it ends — see [the CLI](@/docs/cl
 | `read` | Lists and reads its own; creates none |
 
 Every call takes the key's name into the log; no secret and no event data is logged. The
-full contract of every event is the [AsyncAPI document](https://hupe1980.github.io/telco/schemas/asyncapi.json).
+full contract of every event is the [AsyncAPI document](../../schemas/asyncapi.json).

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="strict-origin">
+  <title>Mein Anschluss · Kundenportal</title>
+  <link rel="stylesheet" href="/selfcare.css">
+  <script type="module" src="/selfcare.js"></script>
+</head>
+<body class="sc-page">
+  <a class="sc-skip" href="#inhalt">Zum Inhalt</a>
+  <header class="sc-header"><div class="sc-wrap sc-header-row">
+    <a class="sc-brand" href="/" aria-label="Kundenportal, Startseite"><span class="sc-mark" aria-hidden="true"></span>Kundenportal</a>
+    <telco-session></telco-session>
+  </div></header>
+  <main id="inhalt" class="sc-wrap" tabindex="-1">
+    <h1>Mein Anschluss<span aria-hidden="true">.</span></h1>
+    <nav aria-label="Kundenportal" class="sc-nav" data-sc-private hidden>
+      <a href="#rechnung">Rechnungen</a><a href="#anschluss">Anschluss</a><a href="#tarif">Tarifvergleich</a><a href="#postfach">Postfach</a>
+    </nav>
+    <div data-sc-guest hidden class="sc-card sc-stack"><p>Melden Sie sich an, um Rechnungen zu prüfen, Termine einzusehen und Belege zu speichern.</p><div><a href="/login">Zum Kundenkonto</a></div></div>
+    <noscript><p>Für Ihre persönliche Übersicht aktivieren Sie bitte JavaScript. Die Kündigung und die Prüfung eines Rechnungslinks funktionieren auch ohne JavaScript.</p><p><a href="/login">Anmelden</a></p></noscript>
+    <section aria-labelledby="rechnung" data-sc-private hidden><h2 id="rechnung" tabindex="-1">Meine Rechnungen</h2><telco-bills></telco-bills></section>
+    <section aria-labelledby="anschluss" data-sc-private hidden><h2 id="anschluss" tabindex="-1">Anschluss &amp; Termine</h2><telco-service></telco-service></section>
+    <section aria-labelledby="tarif" data-sc-private hidden><h2 id="tarif" tabindex="-1">Tarifvergleich</h2><telco-plan-preview></telco-plan-preview></section>
+    <section aria-labelledby="postfach" data-sc-private hidden><h2 id="postfach" tabindex="-1">Mein Postfach</h2><telco-mailbox></telco-mailbox></section>
+  </main>
+  <footer class="sc-footer"><div class="sc-wrap"><a href="/kuendigen">Verträge hier kündigen</a></div></footer>
+</body></html>

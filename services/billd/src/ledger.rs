@@ -1,212 +1,162 @@
-//! The ledger: `doubleentry` in its own schema, written only through booking drafts.
+//! billd's client for the replaceable accounting interface.
+use reqwest::{Client, Response};
+pub use telco_service::finance::{Booking, Draft, Leg, Posting, REVENUE, receivable, vat};
 
-use std::str::FromStr;
-
-use doubleentry::prelude::*;
-use doubleentry::store::{Postgres, SqlOptions, SqlStore};
-use serde::{Deserialize, Serialize};
-
-/// The schema the ledger lives in; it holds nothing else.
-pub const SCHEMA: &str = "ledger";
-
-/// The ledger handle.
-pub type Handle = Ledger<SqlStore<Postgres>>;
-
-/// Revenue for telecommunication services.
-pub const REVENUE: &str = "Income:Telecommunication";
-
-/// The receivable account of a billing account.
-pub fn receivable(account: uuid::Uuid) -> String {
-    format!("Assets:Receivables:A{}", account.simple())
+pub struct Handle {
+    base: String,
+    token: String,
+    http: Client,
 }
 
-/// The VAT liability account of a rate, e.g. `Liabilities:VAT:R19`.
-pub fn vat(rate: rust_decimal::Decimal) -> String {
-    format!(
-        "Liabilities:VAT:R{}",
-        rate.normalize().to_string().replace('.', "_")
-    )
-}
-
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
-
-fn options() -> SqlOptions {
-    SqlOptions {
-        schema: SCHEMA.to_owned(),
-        // Posting is one pass at a time; a few connections are plenty.
-        max_connections: 4,
-        ..SqlOptions::default()
+impl Handle {
+    pub fn new(url: &str, token: String) -> Self {
+        Self {
+            base: url.trim_end_matches('/').to_owned(),
+            token,
+            http: telco_service::delivery::client(),
+        }
     }
 }
 
-/// Creates (or opens) the ledger as the owner, declares EUR and grants the runtime role
-/// exactly the rights the ledger library lists.
-pub async fn setup(owner_url: &str, runtime_role: &str, ledger_id: &str) -> Result<(), BoxError> {
-    let store = SqlStore::postgres_with(owner_url, options()).await?;
-    let grants = store.with_schema(SCHEMA)?;
-    let ledger = Ledger::new(store, LedgerId::new(ledger_id)?).await?;
-    if ledger.exponent(EUR).await?.is_none() {
-        ledger.declare_currency(EUR, 2, date!("2000-01-01")).await?;
-    }
-    grants.grant_runtime(runtime_role).await?;
-    Ok(())
-}
-
-/// Opens the ledger as the runtime role.
-pub async fn open(url: &str, ledger_id: &str) -> Result<Handle, BoxError> {
-    let store = SqlStore::postgres_with(url, options()).await?;
-    Ok(Ledger::new(store, LedgerId::new(ledger_id)?)
-        .await?
-        .as_actor("billd"))
-}
-
-/// Debit or credit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Leg {
-    /// Debit.
-    Debit,
-    /// Credit.
-    Credit,
-}
-
-/// One posting of a draft.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Posting {
-    /// The account path.
-    pub account: String,
-    /// Debit or credit.
-    pub side: Leg,
-    /// A positive amount with two decimals.
-    pub amount: String,
-}
-
-/// What the seal hands to the ledger.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Draft {
-    /// The idempotency key: the document number.
-    pub key: String,
-    /// The booking date.
-    #[serde(with = "telco::period::date_str")]
-    pub date: time::Date,
-    /// `invoice` or `credit-note`.
-    pub kind: String,
-    /// The document's number.
-    pub reference: String,
-    /// The document's SHA-256, hex.
-    pub sha256: String,
-    /// The postings.
-    pub postings: Vec<Posting>,
-}
-
-/// Why a draft was not booked.
-#[derive(Debug)]
 pub struct PostError {
-    /// Whether a retry may succeed.
     pub transient: bool,
-    /// What the ledger said.
     pub message: String,
 }
 
-fn kind_of(path: &str) -> AccountKind {
-    if path.starts_with("Assets:") {
-        AccountKind::Asset
-    } else if path.starts_with("Liabilities:") {
-        AccountKind::Liability
-    } else {
-        AccountKind::Income
-    }
-}
-
-fn hex32(s: &str) -> Option<[u8; 32]> {
-    let mut out = [0u8; 32];
-    if s.len() != 64 {
-        return None;
-    }
-    for (i, b) in out.iter_mut().enumerate() {
-        *b = u8::from_str_radix(&s[2 * i..2 * i + 2], 16).ok()?;
-    }
-    Some(out)
-}
-
-fn fail(e: &Error) -> PostError {
+fn unavailable(_: reqwest::Error) -> PostError {
     PostError {
-        transient: e.is_transient(),
-        message: e.to_string(),
+        transient: true,
+        message: "Buchhaltung nicht erreichbar.".into(),
     }
 }
 
-/// Books a draft: opens missing accounts and months, then records the entry. Replaying a
-/// draft that is already booked is a no-op (the key is the entry's identity).
-pub async fn post(ledger: &Handle, d: &Draft) -> Result<(), PostError> {
-    let opened_on = date!("2000-01-01");
-    for p in &d.postings {
-        if ledger
-            .account(p.account.as_str())
-            .await
-            .map_err(|e| fail(&e))?
-            .is_none()
-        {
-            ledger
-                .open(&p.account, kind_of(&p.account), opened_on)
-                .await
-                .map_err(|e| fail(&e))?;
-        }
+async fn checked(response: Response) -> Result<Response, PostError> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
     }
-    let periods = ledger.periods().await.map_err(|e| fail(&e))?;
-    if !periods.iter().any(|p| p.start <= d.date && d.date <= p.end) {
-        ledger
-            .define_months(d.date.year(), 1..=12)
-            .await
-            .map_err(|e| fail(&e))?;
-    }
-    let mut entry = Entry::new(d.key.as_str(), d.date).kind(d.kind.as_str());
-    for p in &d.postings {
-        let amount = Amount::from_str(&p.amount).map_err(|e| PostError {
-            transient: false,
-            message: e.to_string(),
-        })?;
-        entry = match p.side {
-            Leg::Debit => entry.debit(p.account.as_str(), amount, EUR),
-            Leg::Credit => entry.credit(p.account.as_str(), amount, EUR),
-        };
-    }
-    let mut document = Document::new(d.kind.as_str(), d.reference.as_str())
-        .map_err(|e| PostError {
-            transient: false,
-            message: e.to_string(),
-        })?
-        .dated(d.date);
-    if let Some(h) = hex32(&d.sha256) {
-        document = document.with_sha256(h);
-    }
-    ledger
-        .record(entry.document(document))
-        .await
-        .map_err(|e| fail(&e))?;
-    Ok(())
-}
-
-/// The billing account's receivable: debits minus credits.
-pub async fn balance(
-    ledger: &Handle,
-    account: uuid::Uuid,
-) -> Result<rust_decimal::Decimal, PostError> {
-    let path = receivable(account);
-    if ledger
-        .account(path.as_str())
-        .await
-        .map_err(|e| fail(&e))?
-        .is_none()
-    {
-        return Ok(rust_decimal::Decimal::ZERO);
-    }
-    let b = ledger
-        .balance(path.as_str(), EUR, &BalanceQuery::all())
-        .await
-        .map_err(|e| fail(&e))?;
-    rust_decimal::Decimal::from_str(&b.net().to_string()).map_err(|e| PostError {
-        transient: false,
-        message: e.to_string(),
+    let code = response.json::<serde_json::Value>().await.ok();
+    Err(PostError {
+        transient: !matches!(status.as_u16(), 409 | 422),
+        message: code
+            .and_then(|v| v["detail"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| format!("Buchhaltung: HTTP {status}")),
     })
+}
+
+pub async fn post(h: &Handle, b: &Booking) -> Result<(), PostError> {
+    send(h, "bookings", b).await.map(drop)
+}
+
+pub(crate) async fn send<T: serde::Serialize>(
+    h: &Handle,
+    resource: &str,
+    body: &T,
+) -> Result<Response, PostError> {
+    checked(
+        h.http
+            .post(format!("{}/{resource}", h.base))
+            .timeout(std::time::Duration::from_secs(30))
+            .bearer_auth(&h.token)
+            .json(body)
+            .send()
+            .await
+            .map_err(unavailable)?,
+    )
+    .await
+}
+
+pub async fn balance(h: &Handle, id: uuid::Uuid) -> Result<rust_decimal::Decimal, PostError> {
+    let amount: String = checked(
+        h.http
+            .get(format!("{}/receivables/{id}", h.base))
+            .timeout(std::time::Duration::from_secs(30))
+            .bearer_auth(&h.token)
+            .send()
+            .await
+            .map_err(unavailable)?,
+    )
+    .await?
+    .json()
+    .await
+    .map_err(unavailable)?;
+    rust_decimal::Decimal::from_str_exact(&amount).map_err(|_| PostError {
+        transient: true,
+        message: "Die Buchhaltung hat einen ungültigen Saldo geliefert.".into(),
+    })
+}
+
+pub(crate) async fn wallet_evidence(
+    h: &Handle,
+    account: uuid::Uuid,
+) -> Result<crate::answers::Wallet, telco_service::problem::Problem> {
+    use crate::answers::{missing, unavailable};
+    let response = h
+        .http
+        .get(format!(
+            "{}/prepaid/wallets/{account}/agent-evidence",
+            h.base
+        ))
+        .bearer_auth(&h.token)
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|_| unavailable())?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(missing());
+    }
+    if !response.status().is_success() {
+        return Err(unavailable());
+    }
+    let wallet: crate::answers::Wallet = response.json().await.map_err(|_| unavailable())?;
+    if wallet.account != account {
+        return Err(unavailable());
+    }
+    Ok(wallet)
+}
+
+pub(crate) async fn credit_basis(
+    h: &Handle,
+    id: uuid::Uuid,
+) -> Result<serde_json::Value, PostError> {
+    checked(
+        h.http
+            .get(format!("{}/agent-credit-basis/{id}", h.base))
+            .timeout(std::time::Duration::from_secs(5))
+            .bearer_auth(&h.token)
+            .send()
+            .await
+            .map_err(unavailable)?,
+    )
+    .await?
+    .json()
+    .await
+    .map_err(unavailable)
+}
+
+pub(crate) async fn remedy<T: serde::Serialize>(
+    h: &Handle,
+    url: String,
+    command: &T,
+) -> Result<serde_json::Value, PostError> {
+    checked(
+        h.http
+            .post(url)
+            .timeout(std::time::Duration::from_secs(10))
+            .bearer_auth(&h.token)
+            .json(command)
+            .send()
+            .await
+            .map_err(unavailable)?,
+    )
+    .await?
+    .json()
+    .await
+    .map_err(unavailable)
+}
+
+impl Handle {
+    pub(crate) fn credit_url(&self) -> String {
+        format!("{}/agent-credits", self.base)
+    }
 }

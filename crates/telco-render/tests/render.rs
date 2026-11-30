@@ -1,16 +1,16 @@
 //! Rendering the sample bills: HTML, PDF and the e-invoice, each against the frozen
 //! document.
 
-#[path = "../../telco/tests/common/mod.rs"]
+#[path = "../../telco-core/tests/common/mod.rs"]
 mod common;
 
 use std::time::Instant;
 
 use common::sample;
 use sha2::{Digest, Sha256};
-use telco::contract::Salutation;
-use telco::document::{BillDocument, Cited, DocumentKind, PaymentMethod};
-use telco::money::eur;
+use telco_core::contract::Salutation;
+use telco_core::document::{BillDocument, Cited, DocumentKind, PaymentMethod};
+use telco_core::money::eur;
 use telco_render::{einvoice, html, pdf, view};
 
 fn october() -> BillDocument {
@@ -235,7 +235,7 @@ fn a_business_credit_note_is_type_381_and_cites_the_invoice() {
     doc.totals.net = -doc.totals.net;
     doc.totals.vat = -doc.totals.vat;
     doc.totals.gross = -doc.totals.gross;
-    doc.payment = telco::document::Payment::Credit {
+    doc.payment = telco_core::document::Payment::Credit {
         amount: original.totals.gross,
         text: String::new(),
     };
@@ -259,7 +259,7 @@ fn consumer_bills_have_no_einvoice() {
 
 #[test]
 fn the_renewal_notice_renders_in_both_formats() {
-    let letter = telco::document::renewal_notice(
+    let letter = telco_core::document::renewal_notice(
         &sample::issuer(),
         &sample::consumer(Salutation::Du),
         &sample::terms(),
@@ -294,10 +294,15 @@ fn a_business_customer_on_a_gross_book_gets_lines_that_add_up() {
     doc.recipient = sample::business(None);
     doc.contracts.clear();
     let inv = einvoice::invoice(&doc).unwrap();
-    let lines: telco::Decimal = inv
+    let lines: telco_core::Decimal = inv
         .lines
         .iter()
-        .map(|l| l.net_amount.to_string().parse::<telco::Decimal>().unwrap())
+        .map(|l| {
+            l.net_amount
+                .to_string()
+                .parse::<telco_core::Decimal>()
+                .unwrap()
+        })
         .sum();
     assert_eq!(
         lines, doc.totals.net,
@@ -309,7 +314,7 @@ fn a_business_customer_on_a_gross_book_gets_lines_that_add_up() {
 // ---------------------------------------------------------------- page one, as designed
 
 fn with_next(mut doc: BillDocument, gross: &str) -> BillDocument {
-    doc.next = Some(telco::document::NextBill {
+    doc.next = Some(telco_core::document::NextBill {
         period: "2026-11".parse().unwrap(),
         gross: gross.parse().unwrap(),
     });
@@ -391,7 +396,7 @@ fn the_action_follows_the_payment_and_the_salutation() {
 #[test]
 fn what_changed_is_a_waterfall_that_adds_up() {
     let (oct, nov, dec) = sample::fibre_walk();
-    let doc = |c: &telco::bill::Composed,
+    let doc = |c: &telco_core::bill::Composed,
                number: &str,
                issued: time::Date,
                period: &str,

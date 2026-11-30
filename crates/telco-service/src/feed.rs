@@ -179,8 +179,23 @@ pub async fn page(
     Ok(Feed { events, next })
 }
 
-/// `GET /event-types`: what a service emits (by its source) and consumes (by pattern).
-pub fn catalogue(source: &str, consumes: &[&str]) -> Value {
+/// A shared data profile a service consumes under any event type, routed by its
+/// `dataschema` (an open-utility-stack contract URN).
+#[derive(Debug, Clone, Copy)]
+pub struct Profile {
+    /// The profile's name and version, `appointment@1`.
+    pub name: &'static str,
+    /// The URN a sender puts in `dataschema`.
+    pub dataschema: &'static str,
+    /// What the service does with it.
+    pub meaning: &'static str,
+    /// Where to send it.
+    pub route: &'static str,
+}
+
+/// `GET /event-types`: what a service emits (by its source) and consumes: its own
+/// catalogue's types by pattern, and shared profiles by `dataschema`.
+pub fn catalogue(source: &str, consumes: &[&str], profiles: &[Profile]) -> Value {
     let inputs: Vec<&telco_events::Type> = telco_events::CATALOGUE
         .iter()
         .filter(|t| consumes.iter().any(|p| telco_events::matches(p, t.name)))
@@ -200,6 +215,17 @@ pub fn catalogue(source: &str, consumes: &[&str]) -> Value {
         "specversion": "1.0",
         "datacontenttype": "application/json",
         "emits": telco_events::emitted_by(source).map(typed).collect::<Vec<_>>(),
-        "consumes": inputs.into_iter().map(typed).collect::<Vec<_>>(),
+        "consumes": inputs
+            .into_iter()
+            .map(typed)
+            .chain(profiles.iter().map(|p| {
+                json!({
+                    "profile": p.name,
+                    "dataschema": p.dataschema,
+                    "meaning": p.meaning,
+                    "route": p.route,
+                })
+            }))
+            .collect::<Vec<_>>(),
     })
 }

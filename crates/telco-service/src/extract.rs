@@ -29,6 +29,20 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
     }
 }
 
+/// `value` read as `T`, a refusal under `code` located below `at` (a JSON pointer such as
+/// `/data`): for a member a body carries as raw JSON and reads once it knows its shape.
+///
+/// # Errors
+///
+/// A problem naming where `value` does not fit `T`.
+pub fn typed<T: DeserializeOwned>(
+    value: serde_json::Value,
+    at: &str,
+    code: &'static str,
+) -> Result<T, Problem> {
+    serde_path_to_error::deserialize(value).map_err(|e| Problem::data_error(&e, code).pointer(at))
+}
+
 /// A path id; a malformed id is simply not found.
 pub struct Id(pub Uuid);
 
@@ -54,7 +68,10 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for Params<T> {
             .await
             .map(|q| Self(q.0))
             .map_err(|_: QueryRejection| {
-                Problem::invalid("request.invalid", "a query parameter is missing or invalid")
+                Problem::invalid(
+                    "request.invalid",
+                    "Ein Abfrageparameter fehlt oder ist ungültig.",
+                )
             })
     }
 }

@@ -6,6 +6,8 @@
 # Each tool is pinned: the jars by SHA-256, checked before they run; veraPDF by image
 # digest. Needs Java 17+ and Docker. Any failure stops with the file and the rule.
 set -euo pipefail
+pdf_only=false
+if [ "${1:-}" = --pdf-only ]; then pdf_only=true; shift; fi
 DIR=${1:-samples}
 TOOLS=${TELCO_PROOF_TOOLS:-target/proof-tools}
 mkdir -p "$TOOLS"
@@ -24,38 +26,49 @@ MUSTANG_SHA=42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 # Download once; verify every time, before anything runs.
 fetch() {
-  local url=$1 want=$2 file="$TOOLS/$(basename "$1")"
+  local url=$1 want=$2 file
+  file="$TOOLS/${url##*/}"
   [ -s "$file" ] || curl -fsSL --retry 3 -o "$file" "$url" || fail "cannot download $url"
   local got; got=$(sha256 "$file")
   [ "$got" = "$want" ] || { rm -f "$file"; fail "$(basename "$file"): SHA-256 $got, expected $want — not run"; }
   echo "$file"
 }
 
-[ -s "$DIR/SHA256SUMS" ] || fail "no sample bills in $DIR — just samples"
-kosit=$(fetch "$KOSIT_URL" "$KOSIT_SHA")
-xr_zip=$(fetch "$XR_URL" "$XR_SHA")
-mustang=$(fetch "$MUSTANG_URL" "$MUSTANG_SHA")
-ok "tools verified against their pinned SHA-256"
+if ! "$pdf_only"; then
+  [ -s "$DIR/SHA256SUMS" ] || fail "no sample bills in $DIR — just samples"
+  kosit=$(fetch "$KOSIT_URL" "$KOSIT_SHA")
+  xr_zip=$(fetch "$XR_URL" "$XR_SHA")
+  mustang=$(fetch "$MUSTANG_URL" "$MUSTANG_SHA")
+  ok "tools verified against their pinned SHA-256"
+fi
+
+# veraPDF: one run per flavour over every PDF; the text report says PASS or FAIL per file.
+pdf_dir=$(cd "$DIR" && pwd)
+shopt -s nullglob
+pdfs=()
+for file in "$pdf_dir"/*.pdf; do pdfs+=("/data/${file##*/}"); done
+[ "${#pdfs[@]}" -gt 0 ] || fail "no PDFs in $DIR"
+for flavour in ua1 3b; do
+  report=$(docker run --rm -v "$pdf_dir:/data:ro" "$VERAPDF" --flavour "$flavour" --format text "${pdfs[@]}") || { echo "$report"; fail "veraPDF $flavour failed"; }
+  echo "$report" | grep -q "^FAIL" && { echo "$report"; fail "veraPDF $flavour: a sample PDF does not conform"; }
+  [ "$(echo "$report" | grep -c '^PASS')" -eq "${#pdfs[@]}" ] || { echo "$report"; fail "veraPDF $flavour: not every PDF was checked"; }
+  label=PDF/A-3b; [ "$flavour" = ua1 ] && label=PDF/UA-1
+  ok "veraPDF $label: ${#pdfs[@]} PDFs"
+done
+
+if "$pdf_only"; then exit 0; fi
+
 java -version >/dev/null 2>&1 || fail "Java 17+ is needed for KoSIT and Mustang"
 xr="$TOOLS/xrechnung"; rm -rf "$xr"; mkdir -p "$xr"; unzip -q "$xr_zip" -d "$xr"
 printf '%sveraPDF 1.30.4 · KoSIT 1.6.3 + XRechnung 3.0.2 (2026-08-31) · Mustang 2.26.0%s\n' "$dim" "$off"
 
-# veraPDF: one run per flavour over every PDF; the text report says PASS or FAIL per file.
-pdfs=$(cd "$DIR" && ls ./*.pdf | sed 's|^\./|/data/|')
-for flavour in ua1 3b; do
-  # shellcheck disable=SC2086
-  report=$(docker run --rm -v "$PWD/$DIR:/data:ro" "$VERAPDF" --flavour "$flavour" --format text $pdfs) || true
-  echo "$report" | grep -q "^FAIL" && { echo "$report"; fail "veraPDF $flavour: a sample PDF does not conform"; }
-  [ "$(echo "$report" | grep -c '^PASS')" -eq "$(echo "$pdfs" | wc -w | tr -d ' ')" ] || { echo "$report"; fail "veraPDF $flavour: not every PDF was checked"; }
-  label=PDF/A-3b; [ "$flavour" = ua1 ] && label=PDF/UA-1
-  ok "veraPDF $label: $(echo "$pdfs" | wc -w | tr -d ' ') PDFs"
-done
-
 # KoSIT: exit 0 means every file is acceptable; otherwise the number rejected.
 out="$TOOLS/kosit-report"; rm -rf "$out"; mkdir -p "$out"
-java -jar "$kosit" -s "$xr/scenarios.xml" -r "$xr" -o "$out" -h "$DIR"/*.xml >"$out/log.txt" 2>&1 \
+xmls=("$DIR"/*.xml)
+[ "${#xmls[@]}" -gt 0 ] || fail "no e-invoices in $DIR"
+java -jar "$kosit" -s "$xr/scenarios.xml" -r "$xr" -o "$out" -h "${xmls[@]}" >"$out/log.txt" 2>&1 \
   || { tail -30 "$out/log.txt"; fail "KoSIT rejected a sample e-invoice (reports in $out)"; }
-ok "KoSIT XRechnung: $(ls "$DIR"/*.xml | wc -l | tr -d ' ') e-invoices acceptable"
+ok "KoSIT XRechnung: ${#xmls[@]} e-invoices acceptable"
 
 # Mustang: the ZUGFeRD PDF as a whole.
 report=$(java -jar "$mustang" --action validate --no-notices --disable-file-logging --source "$DIR/zugferd.pdf" 2>&1) \

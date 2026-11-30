@@ -16,8 +16,14 @@ use crate::db::{self, Schema};
 
 /// The role pairs of every service (development passwords equal the role names).
 pub const ROLES: &[&str] = &[
+    "usaged_owner",
+    "usaged_app",
     "contractd_owner",
     "contractd_app",
+    "accountingd_owner",
+    "accountingd_app",
+    "chargingd_owner",
+    "chargingd_app",
     "billd_owner",
     "billd_app",
 ];
@@ -66,7 +72,7 @@ pub async fn database() -> Option<TestDb> {
         .expect("create database");
     admin
         .execute(sqlx::raw_sql(AssertSqlSafe(format!(
-            "GRANT CREATE ON DATABASE {name} TO contractd_owner, billd_owner"
+            "GRANT CREATE ON DATABASE {name} TO usaged_owner, contractd_owner, billd_owner, accountingd_owner, chargingd_owner"
         ))))
         .await
         .expect("grant create");
@@ -77,6 +83,10 @@ pub async fn database() -> Option<TestDb> {
         .execute("CREATE EXTENSION IF NOT EXISTS btree_gist")
         .await
         .expect("btree_gist");
+    in_db
+        .execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+        .await
+        .expect("pg_trgm");
     in_db.close().await;
     Some(TestDb {
         admin,
@@ -184,31 +194,65 @@ pub fn hub(
 
 /// The integration key of the test estate: `crm`, events `de.telco.contract.*` only.
 pub const CRM_TOKEN: &str = "crm-token-0123456789";
+/// The second credential for the same test integration during rotation.
+pub const CRM_REPLACEMENT_TOKEN: &str = "crm-replacement-0123456789";
+
 /// The read key of the test estate: `bi`.
 pub const BI_TOKEN: &str = "bi-token-01234567890";
 
-/// The keys of a test estate: `operator` (the harness's token), `crm` (integration,
-/// contracts only) and `bi` (read).
+/// Named service, customer-facing integration and operator credentials for the test estate.
 pub fn keys(operator_token: &str) -> crate::auth::Keys {
     use crate::auth::{Key, Keys, Role};
-    Keys(std::sync::Arc::new(vec![
-        Key {
-            name: "operator".into(),
-            role: Role::Operator,
-            secret: operator_token.into(),
-            patterns: vec![],
-        },
-        Key {
-            name: "crm".into(),
-            role: Role::Integration,
-            secret: CRM_TOKEN.into(),
-            patterns: vec!["de.telco.contract.*".into()],
-        },
-        Key {
-            name: "bi".into(),
-            role: Role::Read,
-            secret: BI_TOKEN.into(),
-            patterns: vec![],
-        },
-    ]))
+    let credentials = [
+        ("fault-desk", Role::FaultDesk, "test-fault-desk-token"),
+        (
+            "billing-source",
+            Role::BillingSource,
+            "test-billing-source-token",
+        ),
+        (
+            "outage-receipts",
+            Role::OutageReceipt,
+            "test-outage-receipt-token",
+        ),
+        ("finance", Role::Finance, "test-finance-token"),
+        ("usaged", Role::Mediation, "test-mediation-service-token"),
+        ("chargingd", Role::Charging, "test-charging-service-token"),
+        (
+            "network",
+            Role::ChargingClient,
+            "test-charging-client-token",
+        ),
+        ("reviewer", Role::Reviewer, "test-reviewer-0123456789"),
+        (
+            "courier",
+            Role::ReplyDelivery,
+            "test-reply-delivery-0123456789",
+        ),
+        ("field-east", Role::Field, "field-east-test-token"),
+        ("posting", Role::Booking, "test-booking-token"),
+        ("switch-east", Role::Switch, "east-switch-test-token"),
+        ("switch-west", Role::Switch, "west-switch-test-token"),
+        ("north", Role::Carrier, "north-gateway-test-token"),
+        ("south", Role::Carrier, "south-gateway-test-token"),
+        ("operator", Role::Operator, operator_token),
+        ("crm", Role::Integration, CRM_TOKEN),
+        ("crm", Role::Integration, CRM_REPLACEMENT_TOKEN),
+        ("bi", Role::Read, BI_TOKEN),
+    ];
+    Keys(std::sync::Arc::new(
+        credentials
+            .into_iter()
+            .map(|(name, role, secret)| Key {
+                name: name.into(),
+                role,
+                secret: secret.into(),
+                patterns: if role == Role::Integration {
+                    vec!["de.telco.contract.*".into()]
+                } else {
+                    vec![]
+                },
+            })
+            .collect(),
+    ))
 }

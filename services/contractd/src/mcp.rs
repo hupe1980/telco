@@ -110,7 +110,7 @@ impl Handler {
             let id = uuid(&p.id)?;
             let received_on = match p.received_on.as_deref() {
                 None => s.today(),
-                Some(d) => telco::period::parse_date(d).map_err(|_| {
+                Some(d) => telco_core::period::parse_date(d).map_err(|_| {
                     Problem::invalid("request.invalid", "received_on is a date YYYY-MM-DD")
                 })?,
             };

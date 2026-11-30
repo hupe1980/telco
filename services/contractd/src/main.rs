@@ -74,6 +74,7 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         c.environment != telco_service::config::Environment::Production,
     ));
     let state = AppState {
+        accounting: cfg.accounting.clone(),
         pool: pool.clone(),
         clock: clock.clone(),
         lead_days: cfg.renewal_lead_days,
@@ -95,6 +96,29 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         hub.clone(),
         "contractd_events",
     ));
+    if let Some(adapter) = cfg.confirmation {
+        let mail_pool = pool.clone();
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+            loop {
+                tick.tick().await;
+                if let Err(e) =
+                    contractd::mail::dispatch(&mail_pool, &client, &adapter.url, &adapter.token)
+                        .await
+                {
+                    tracing::error!(code = e.code(), "confirmation delivery unavailable");
+                }
+            }
+        });
+    } else {
+        tracing::warn!(
+            "cancellation receipts remain queued until TELCO_CONFIRMATION_URL is configured"
+        );
+    }
     let interval = c.pass_interval;
     let lead_days = cfg.renewal_lead_days;
     tokio::spawn(async move {
@@ -110,11 +134,14 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
 
     let listener = tokio::net::TcpListener::bind(c.listen).await?;
     tracing::info!(listen = %c.listen, mcp = c.mcp, "listening");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            let _ = tokio::signal::ctrl_c().await;
-            shutdown.cancel();
-        })
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        let _ = tokio::signal::ctrl_c().await;
+        shutdown.cancel();
+    })
+    .await?;
     Ok(())
 }

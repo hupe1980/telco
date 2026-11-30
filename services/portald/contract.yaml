@@ -1,0 +1,552 @@
+openapi: 3.1.0
+info:
+  title: telco customer portal
+  version: 0.1.0
+  description: 'Customer access to bills, service status and a unified mailbox. Send the current account''s scoped bearer
+    credential to the service. A browser behind an operator session adapter uses a same-origin session cookie at its
+    edge. Amounts and dates are supplied by the service that owns the record.
+
+    '
+servers:
+- url: /
+security:
+- customer: []
+paths:
+  /api/v1/portal/openapi.yaml:
+    get:
+      operationId: portalContract
+      summary: Download this standalone API description
+      security: []
+      responses:
+        '200':
+          description: OpenAPI 3.1 YAML with local references
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /health/live:
+    get:
+      operationId: portalLive
+      security: []
+      responses:
+        '200':
+          description: Process is serving requests
+  /health/ready:
+    get:
+      operationId: portalReady
+      security: []
+      responses:
+        '200':
+          description: Service is ready to accept requests
+  /api/v1/portal/overview:
+    get:
+      operationId: portalOverview
+      summary: Read billing and service status for the current account
+      description: Both sources are requested in parallel. A temporarily unavailable section is null and named in unavailable.
+        An authorization failure suppresses the entire response.
+      responses:
+        '200':
+          description: Account overview with at least one available section
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - billing
+                - service
+                - unavailable
+                properties:
+                  billing:
+                    anyOf:
+                    - $ref: ../billd/openapi.yaml#/components/schemas/SelfcareBilling
+                    - type: 'null'
+                  service:
+                    anyOf:
+                    - $ref: ../contractd/openapi.yaml#/components/schemas/SelfcareService
+                    - type: 'null'
+                  unavailable:
+                    $ref: '#/components/schemas/Unavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/Failure'
+      parameters:
+      - $ref: '#/components/parameters/language'
+  /api/v1/portal/mailbox:
+    get:
+      operationId: portalMailbox
+      summary: List current documents and receipts, newest first
+      description: Answered objections and confirmed blocks keep their ref and receive a new read_path. Use the link
+        returned with the revision the customer viewed.
+      responses:
+        '200':
+          description: Available documents and the sections to retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - documents
+                - unavailable
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Document'
+                  unavailable:
+                    $ref: '#/components/schemas/Unavailable'
+        default:
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '403':
+          $ref: '#/components/responses/Failure'
+        '503':
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/mailbox/{ref}/read:
+    put:
+      operationId: portalMarkRead
+      summary: Acknowledge the document revision the customer opened
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/DocumentRef'
+      - name: version
+        in: query
+        description: Use the server-issued read_path. Invoice, objection and block links carry a revision.
+        schema:
+          type: string
+          enum:
+          - issued
+          - received
+          - answered
+          - requested
+          - confirmed
+      responses:
+        '204':
+          description: The owner recorded the acknowledgement
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/billing:
+    get:
+      operationId: selfcareBilling
+      summary: Bills, next estimate, objections and selectable plans for the authenticated customer.
+      parameters:
+      - $ref: '#/components/parameters/language'
+      responses:
+        '200':
+          description: Bills, next estimate, objections and selectable plans for the authenticated customer.
+          content:
+            application/json:
+              schema:
+                $ref: ../billd/openapi.yaml#/components/schemas/SelfcareBilling
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/service:
+    get:
+      summary: Customer subscriptions, service status and private receipts
+      responses:
+        default:
+          $ref: '#/components/responses/Failure'
+        '200':
+          description: Customer subscriptions, service status and private receipts
+          content:
+            application/json:
+              schema:
+                $ref: ../contractd/openapi.yaml#/components/schemas/SelfcareService
+      operationId: selfcareService
+  /api/v1/portal/bills/{id}:
+    get:
+      operationId: selfcareBill
+      summary: Read the sealed figures in a chosen language.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/language'
+      responses:
+        '200':
+          description: Read the sealed figures in a chosen language.
+          content:
+            application/json:
+              schema:
+                $ref: ../billd/openapi.yaml#/components/schemas/SelfcareBill
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/bills/{id}/itemisation:
+    get:
+      operationId: portalItemisation
+      summary: Retrieve the account's available fixed-line call itemisation.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [json, pdf]
+          default: json
+      responses:
+        '200':
+          description: Permitted call detail for this invoice.
+          content:
+            application/json:
+              schema:
+                $ref: ../usaged/openapi.yaml#/components/schemas/Itemisation
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/bills/{id}/original:
+    get:
+      operationId: selfcareOriginal
+      summary: Accessible original invoice. The private verification QR opens the account when an origin is configured.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - html
+          - pdf
+          default: html
+        description: Accessible HTML reading or the exact first-rendered PDF from the document archive.
+      responses:
+        '200':
+          description: Accessible original invoice. The private verification QR opens the account when an origin is configured.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+          headers:
+            ETag:
+              description: SHA-256 of the archived PDF for a PDF response.
+              schema:
+                type: string
+            Content-Disposition:
+              description: Filename supplied for the PDF.
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/bills/{id}/objections/{case_id}:
+    put:
+      operationId: selfcareObject
+      summary: Record or replay a line objection and return its durable receipt.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/case_id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - line
+              - reason
+              properties:
+                line:
+                  type: integer
+                  minimum: 0
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Record or replay a line objection and return its durable receipt.
+          content:
+            application/json:
+              schema:
+                $ref: ../billd/openapi.yaml#/components/schemas/SelfcareObjection
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/bills/{id}/verification:
+    post:
+      operationId: selfcareVerifyShare
+      summary: Issue a seven-day masked verification link. Replaces any previous link for this invoice.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: ../billd/openapi.yaml#/components/parameters/idempotency
+      responses:
+        '200':
+          description: Issue a seven-day masked verification link. Replaces any previous link for this invoice.
+          content:
+            application/json:
+              schema:
+                $ref: ../billd/openapi.yaml#/components/schemas/SelfcareVerification
+        default:
+          $ref: '#/components/responses/Failure'
+    delete:
+      operationId: selfcareVerifyRevoke
+      summary: Revoke the shared verification link.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '204':
+          description: Revoke the shared verification link.
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/preview:
+    get:
+      operationId: selfcarePreview
+      summary: Compare a dated switch with the existing subscription, including its activation date and scheduled tariff
+        slices.
+      parameters:
+      - name: subscription
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: plan
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Compare a dated switch with the existing subscription, including its activation date and scheduled
+            tariff slices.
+          content:
+            application/json:
+              schema:
+                $ref: ../billd/openapi.yaml#/components/schemas/SelfcarePreview
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/subscriptions/{id}/outages/{case}:
+    get:
+      operationId: portalOutageReceipt
+      summary: Read the current account's outage assessment, claim receipt and booking status.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/case'
+      responses:
+        '200':
+          description: >-
+            Current decision and the first 50 intakes ordered by received_at and then UUID.
+            The claim field contains the first listed receipt or null when the case has no claims.
+          content:
+            application/json:
+              schema:
+                $ref: ../contractd/openapi.yaml#/components/schemas/OutageReceipt
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/subscriptions/{id}/outages/{case}/claims/{request}:
+    get:
+      operationId: portalOutageClaimReceipt
+      summary: Retrieve an individual intake receipt for the authenticated account, subscription and case.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/case'
+      - $ref: '#/components/parameters/request'
+      responses:
+        '200':
+          description: Original intake channel, UUID, business date and timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: ../contractd/openapi.yaml#/components/schemas/OutageClaimReceipt
+        '404':
+          $ref: '#/components/responses/Failure'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      operationId: portalOutageClaim
+      summary: Submit a compensation claim for a reported outage and recover the original receipt on retry.
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/case'
+      - $ref: '#/components/parameters/request'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: >-
+            Outage status with the receipt for this request UUID in the claim field, including on
+            replay and when the receipt falls outside the claims list.
+          content:
+            application/json:
+              schema:
+                $ref: ../contractd/openapi.yaml#/components/schemas/OutageReceipt
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/portal/subscriptions/{id}/blocks/{request}:
+    put:
+      summary: Request a selective network block
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/request'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../contractd/openapi.yaml#/components/schemas/SelfcareBlockRequest
+      responses:
+        default:
+          $ref: '#/components/responses/Failure'
+        '200':
+          description: Request a selective network block
+          content:
+            application/json:
+              schema:
+                $ref: ../contractd/openapi.yaml#/components/schemas/SelfcareBlock
+      operationId: selfcareBlock
+components:
+  securitySchemes:
+    customer:
+      type: http
+      scheme: bearer
+      description: Credential scoped to one billing account
+  responses:
+    Failure:
+      description: RFC 9457 problem. Codes from the owning service are preserved for client errors. Gateway codes include
+        auth.required, auth.forbidden, portal.invalid, portal.account-mismatch, portal.unavailable, not-found, method-not-allowed
+        and request.too-large.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Unavailable:
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        enum:
+        - billing
+        - service
+    DocumentRef:
+      type: string
+      description: Stable kind and UUID of one customer document
+      pattern: ^(bill|objection|notice|block|cancellation):[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+    Document:
+      type: object
+      required:
+      - ref
+      - kind
+      - data
+      - issued
+      - title
+      - sender
+      - read_path
+      properties:
+        ref:
+          $ref: '#/components/schemas/DocumentRef'
+        issued:
+          type: string
+          format: date
+        title:
+          type: string
+        sender:
+          type: string
+        read_path:
+          type: string
+          format: uri-reference
+      oneOf:
+      - properties:
+          kind:
+            const: bill
+          data:
+            $ref: ../billd/openapi.yaml#/components/schemas/SelfcareBillSummary
+      - properties:
+          kind:
+            const: objection
+          data:
+            $ref: ../billd/openapi.yaml#/components/schemas/SelfcareObjection
+      - properties:
+          kind:
+            enum:
+            - notice
+            - block
+            - cancellation
+          data:
+            $ref: ../contractd/openapi.yaml#/components/schemas/SelfcareContractReceipt
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+        rule:
+          type: string
+        fix:
+          type: string
+        pointer:
+          type: string
+      description: An RFC 9457 problem. code identifies the gateway or domain refusal.
+  parameters:
+    case:
+      name: case
+      required: true
+      in: path
+      schema:
+        type: string
+        format: uuid
+    id:
+      name: id
+      required: true
+      in: path
+      schema:
+        type: string
+        format: uuid
+    case_id:
+      name: case_id
+      required: true
+      in: path
+      schema:
+        type: string
+        format: uuid
+    request:
+      name: request
+      required: true
+      in: path
+      schema:
+        type: string
+        format: uuid
+    language:
+      name: lang
+      in: query
+      schema:
+        type: string
+        enum:
+        - de
+        - de-easy
+        - en
+        default: de

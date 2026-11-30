@@ -40,3 +40,15 @@ specs/
 
 .DS_Store
 site/static/playground/telco.wasm
+
+# Default output of standalone Zola commands.
+/site/public/
+/site/static/examples/
+/site/static/docs/
+/site/static/llms.txt
+/site/static/schemas/
+
+/deploy/selfcare/telco.wasm
+
+# Bytecode from the Python operator and verification tools.
+__pycache__/

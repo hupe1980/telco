@@ -34,6 +34,30 @@ pub enum ClockConfig {
     Test(Date),
 }
 
+impl ClockConfig {
+    /// Interpret the service and deployment tool clock settings under the same production policy.
+    pub fn from_setting(
+        value: Option<&str>,
+        environment: Environment,
+    ) -> Result<Self, &'static str> {
+        match value {
+            None | Some("system") => Ok(Self::System),
+            Some(setting) => {
+                let date = setting
+                    .strip_prefix("test:")
+                    .and_then(|date| telco_core::period::parse_date(date).ok())
+                    .ok_or("TELCO_CLOCK is `system` or `test:YYYY-MM-DD`")?;
+                if environment == Environment::Production {
+                    return Err(
+                        "a test clock is refused in production (set TELCO_ENVIRONMENT=test or development)",
+                    );
+                }
+                Ok(Self::Test(date))
+            }
+        }
+    }
+}
+
 /// What every service reads.
 #[derive(Clone)]
 pub struct Common {
@@ -54,7 +78,7 @@ pub struct Common {
     /// How often the passes run.
     pub pass_interval: Duration,
     /// The operator every document names, read from `TELCO_OPERATOR` and validated.
-    pub operator: telco::document::Issuer,
+    pub operator: telco_core::document::Issuer,
     /// Whether `/mcp` is served (`TELCO_MCP=on`).
     pub mcp: bool,
     /// The master key webhook secrets are derived from (`TELCO_WEBHOOK_KEY`).
@@ -184,24 +208,11 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                     }
                 },
             );
-        let clock = match self.get("TELCO_CLOCK").as_deref() {
-            None | Some("system") => ClockConfig::System,
-            Some(s) => {
-                if let Some(Ok(d)) = s.strip_prefix("test:").map(telco::period::parse_date) {
-                    ClockConfig::Test(d)
-                } else {
-                    self.findings
-                        .push("TELCO_CLOCK is `system` or `test:YYYY-MM-DD`".to_owned());
-                    ClockConfig::System
-                }
-            }
-        };
-        if matches!(clock, ClockConfig::Test(_)) && environment == Environment::Production {
-            self.findings.push(
-                "a test clock is refused in production (set TELCO_ENVIRONMENT=test or development)"
-                    .to_owned(),
-            );
-        }
+        let clock = ClockConfig::from_setting(self.get("TELCO_CLOCK").as_deref(), environment)
+            .unwrap_or_else(|error| {
+                self.findings.push(error.to_owned());
+                ClockConfig::System
+            });
         let pass_interval = Duration::from_secs(self.number(
             "TELCO_PASS_INTERVAL_SECS",
             3_600,
@@ -269,35 +280,41 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
             }
             let Some(role) = Role::parse(role) else {
                 self.findings.push(format!(
-                    "{at} ({name}): the role must be operator, integration or read"
+                    "{at}: the role must be a known role (for example operator, read, finance or customer:<account-uuid>)"
                 ));
                 continue;
             };
             if secret.len() < 16 {
-                self.findings.push(format!(
-                    "{at} ({name}): the secret must have at least 16 characters"
-                ));
-            }
-            let patterns: Vec<String> = fields
-                .get(3)
-                .map(|p| {
-                    p.split(',')
-                        .filter(|x| !x.is_empty())
-                        .map(telco_events::expand)
-                        .collect()
-                })
-                .unwrap_or_default();
-            if let Some(bad) = patterns.iter().find(|p| !telco_events::is_pattern(p)) {
                 self.findings
-                    .push(format!("{at} ({name}): `{bad}` is not a type pattern"));
+                    .push(format!("{at}: the secret must have at least 16 characters"));
+            }
+            let mut patterns = Vec::new();
+            if let Some(raw) = fields.get(3) {
+                for pattern in raw.split(',') {
+                    let expanded = telco_events::expand(pattern);
+                    if pattern.is_empty() || !telco_events::is_pattern(&expanded) {
+                        self.findings.push(format!("{at}: not a type pattern"));
+                        break;
+                    }
+                    patterns.push(expanded);
+                }
+                patterns.sort_unstable();
+                patterns.dedup();
             }
             if fields.len() > 4 {
-                self.findings
-                    .push(format!("{at} ({name}): more than four fields"));
+                self.findings.push(format!("{at}: more than four fields"));
             }
-            if keys.iter().any(|k| k.name == *name) {
+            if keys.iter().any(|key| key.secret == *secret) {
                 self.findings
-                    .push(format!("{at}: the name {name} is used twice"));
+                    .push(format!("{at}: bearer secret already used in another entry"));
+            }
+            if keys
+                .iter()
+                .any(|key| key.name == *name && (key.role != role || key.patterns != patterns))
+            {
+                self.findings.push(format!(
+                    "{at}: overlapping credentials must have the same role and event patterns"
+                ));
             }
             keys.push(Key {
                 name: (*name).to_owned(),
@@ -325,16 +342,28 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
 
     /// Whether `url` is acceptable for `environment`, recording a finding otherwise.
     pub fn check_url(&mut self, k: &str, url: &str, environment: Environment) -> bool {
-        let https = url.starts_with("https://");
-        let http = url.starts_with("http://");
-        if !https && !http {
+        let Ok(parsed) = reqwest::Url::parse(url) else {
             self.findings.push(format!("{k} must be an http(s) URL"));
             return false;
+        };
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.fragment().is_some()
+        {
+            self.findings.push(format!(
+                "{k} requires an HTTP(S) host without credentials or fragment"
+            ));
+            return false;
         }
-        let loopback = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-            .iter()
-            .any(|p| url.starts_with(p));
-        if http && !loopback && environment == Environment::Production {
+        let host = parsed.host_str().unwrap_or_default();
+        let loopback = host == "localhost"
+            || host
+                .trim_matches(&['[', ']'][..])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        if parsed.scheme() == "http" && !loopback && environment == Environment::Production {
             self.findings.push(format!(
                 "{k} must use https outside development (only loopback may be plain http)"
             ));
@@ -384,7 +413,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
 
     /// Reads and validates the operator file: a document without § 62 TKG fields must
     /// not be produced, so a missing field stops the start, naming the field.
-    fn operator(&mut self) -> Option<telco::document::Issuer> {
+    fn operator(&mut self) -> Option<telco_core::document::Issuer> {
         let Some(path) = self.get("TELCO_OPERATOR") else {
             self.findings.push(
                 "TELCO_OPERATOR is required: the file with the operator's name, address, \
@@ -402,7 +431,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 return None;
             }
         };
-        let issuer: telco::document::Issuer = match toml::from_str(&text) {
+        let issuer: telco_core::document::Issuer = match toml::from_str(&text) {
             Ok(i) => i,
             Err(e) => {
                 self.findings
@@ -542,7 +571,7 @@ mod tests {
         .unwrap_err();
         for want in [
             "16 characters",
-            "operator, integration or read",
+            "a known role (for example operator, read, finance or customer:<account-uuid>)",
             "[a-z][a-z0-9-]",
             "not a type pattern",
         ] {
@@ -556,17 +585,85 @@ mod tests {
             &[
                 ("TELCO_OPERATOR", "op.toml"),
                 ("TELCO_DATABASE_URL", "postgres://x"),
-                ("TELCO_API_KEYS", "desk operator 0123456789abcdef-a\ncrm integration 0123456789abcdef-b contract,customer.moved"),
+                ("TELCO_API_KEYS", "desk operator 0123456789abcdef-a\ncrm integration 0123456789abcdef-b contract,customer.moved\nedge prepaid-oss 0123456789abcdef-c"),
             ],
             "",
         )
         .unwrap();
-        assert_eq!(c.keys.len(), 2);
+        assert_eq!(c.keys.len(), 3);
+        assert_eq!(c.keys[2].role, crate::auth::Role::PrepaidOss);
         assert_eq!(c.keys[1].role, crate::auth::Role::Integration);
         assert_eq!(
             c.keys[1].patterns,
             ["de.telco.contract.*", "de.telco.customer.moved"]
         );
+    }
+
+    #[test]
+    fn rotating_credentials_preserves_the_caller_and_retires_the_old_secret() {
+        use crate::auth::Keys;
+        let old = "old-credential-012345";
+        let new = "new-credential-012345";
+        let line = format!("crm integration {new} de.telco.customer.*,contract,contract");
+        let env = with(&[("TELCO_API_KEYS_FILE", "keys")]);
+        let mut combined = env.clone();
+        let old_line = format!("crm integration {old} contract,customer");
+        combined.push(("TELCO_API_KEYS", &old_line));
+        let overlap = Keys(read(&combined, &line).unwrap().keys.into());
+        let caller = overlap.named("crm").unwrap();
+        assert_eq!(overlap.caller(old), Some(caller.clone()));
+        assert_eq!(overlap.caller(new), Some(caller.clone()));
+        let retired = Keys(read(&env, &line).unwrap().keys.into());
+        assert_eq!(retired.caller(old), None);
+        assert_eq!(retired.caller(new), Some(caller));
+    }
+
+    #[test]
+    fn ambiguous_credentials_and_malformed_scopes_fail_without_printing_secrets() {
+        let env = with(&[("TELCO_API_KEYS_FILE", "keys")]);
+        for (entry, reason) in [
+            ("other read 0123456789abcdef-token", "already used"),
+            (KEY, "already used"),
+            ("desk read replacement-token-01234", "same role"),
+            (
+                "desk operator replacement-token-01234 contract",
+                "event patterns",
+            ),
+            ("other read replacement-token-01234 ,", "not a type pattern"),
+            (
+                "other read replacement-token-01234 customer,",
+                "not a type pattern",
+            ),
+            (
+                "other read replacement-token-01234 bad@scope",
+                "not a type pattern",
+            ),
+        ] {
+            let findings = read(&env, entry).unwrap_err().join("\n");
+            assert!(findings.contains(reason), "{findings}");
+            assert!(!findings.contains(TOKEN));
+            assert!(!findings.contains("replacement-token-01234"));
+        }
+    }
+
+    #[test]
+    fn a_partner_rotation_keeps_the_same_billing_account() {
+        let env = with(&[("TELCO_API_KEYS_FILE", "keys")]);
+        let account = "00000000-0000-0000-0000-000000000001";
+        let first = format!("north bill-reader:{account} north-reader-token-01");
+        let both = format!("{first}\nnorth bill-reader:{account} north-reader-token-02");
+        assert!(read(&env, &both).is_ok());
+        let different = format!(
+            "{first}\nnorth bill-reader:{} north-reader-token-02",
+            uuid::Uuid::nil()
+        );
+        assert!(
+            read(&env, &different)
+                .unwrap_err()
+                .join("\n")
+                .contains("same role")
+        );
+        assert!(read(&env, "north bill-reader:invalid north-reader-token-01").is_err());
     }
 
     #[test]
@@ -615,9 +712,10 @@ mod tests {
         assert!(r.url("B", Environment::Production).is_some());
         assert!(r.url("C", Environment::Production).is_some());
         assert!(r.url("A", Environment::Development).is_some());
+        assert!(!r.check_url("peer", "http://localhost.example", Environment::Production));
         assert!(r.url("D", Environment::Development).is_none());
         assert!(r.url("E", Environment::Development).is_none());
-        assert_eq!(r.findings.len(), 3, "{:?}", r.findings);
+        assert_eq!(r.findings.len(), 4, "{:?}", r.findings);
         assert!(r.findings.iter().all(|f| !f.contains("contractd:9401")));
     }
 

@@ -77,6 +77,97 @@ async fn inbox_rows(c: &common::Ctx) -> i64 {
         .unwrap()
 }
 
+#[tokio::test]
+async fn outage_approvals_require_the_source_bound_subscription_and_an_id_only_payload() {
+    let c = ctx!(date!(2026 - 11 - 08));
+    let case = uuid::Uuid::new_v4();
+    let mut valid = envelope(
+        uuid::Uuid::new_v4(),
+        telco_events::subscription::OUTAGE_CREDIT_APPROVED,
+        &format!("subscription/{SUBSCRIPTION}"),
+    );
+    valid["source"] = telco_events::sources::CONTRACTD.into();
+    valid["data"] = json!({"id":SUBSCRIPTION,"case_id":case});
+    for (field, value) in [
+        ("source", json!("urn:telco:crm")),
+        ("subject", json!(format!("subscription/{ACCOUNT}"))),
+        (
+            "data",
+            json!({"id":SUBSCRIPTION,"case_id":case,"amount":"20.00"}),
+        ),
+    ] {
+        let mut invalid = valid.clone();
+        invalid[field] = value;
+        let (status, problem) = send(
+            &c.app,
+            delivery(&invalid, common::SECRET, webhook::now_unix()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(problem["code"], "request.invalid");
+    }
+    let (status, _) = send(
+        &c.app,
+        delivery(&valid, common::SECRET, webhook::now_unix()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(inbox_rows(&c).await, 0);
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn a_queued_award_is_retried_until_the_accounting_peer_confirms_posting() {
+    let c = ctx!(date!(2026 - 11 - 08));
+    let case = uuid::Uuid::new_v4();
+    let award = json!({"id":case,"subscription":SUBSCRIPTION,"account":ACCOUNT,"approved_on":"2026-11-08",
+        "amount":"20.00","rule":telco_core::rules::TKG_58_3_OUTAGE.id});
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let counter = attempts.clone();
+    let peers = Router::new()
+        .route(
+            &format!("/outage-cases/{case}/award"),
+            get(move || async move { Json(award) }),
+        )
+        .route(
+            "/outage-credits",
+            axum::routing::post(move || async move {
+                if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                    StatusCode::ACCEPTED
+                } else {
+                    StatusCode::NO_CONTENT
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, peers).await.unwrap() });
+    let mut state = c.billd_state.clone();
+    state.source = Arc::new(billd::source::Source::new(&url, None));
+    state.ledger = Some(Arc::new(billd::ledger::Handle::new(
+        &url,
+        "test-only".into(),
+    )));
+    let billing = billd::router(state, Keys::operator(common::TOKEN), None);
+    let mut event = envelope(
+        uuid::Uuid::new_v4(),
+        telco_events::subscription::OUTAGE_CREDIT_APPROVED,
+        &format!("subscription/{SUBSCRIPTION}"),
+    );
+    event["source"] = telco_events::sources::CONTRACTD.into();
+    event["data"] = json!({"id":SUBSCRIPTION,"case_id":case});
+    let retry = || delivery(&event, common::SECRET, webhook::now_unix());
+    let (status, problem) = send(&billing, retry()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(problem["code"], "ledger.unavailable");
+    assert_eq!(inbox_rows(&c).await, 0);
+    assert_eq!(send(&billing, retry()).await.1["outcome"], "applied");
+    assert_eq!(send(&billing, retry()).await.1["outcome"], "duplicate");
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    server.abort();
+    c.finish().await;
+}
+
 // ---------------------------------------------------------------- a stand-in source
 
 /// A source that is not contractd: the four reads from a map, counting requests.
@@ -511,7 +602,7 @@ async fn the_clock_moves_contractd_first_and_billd_bills_a_current_world() {
                 .header(header::AUTHORIZATION, format!("Bearer {}", common::TOKEN))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({ "today": telco::period::iso(after) }).to_string(),
+                    json!({ "today": telco_core::period::iso(after) }).to_string(),
                 ))
                 .unwrap(),
         )

@@ -1,7 +1,10 @@
 +++
-title = "Explanations and traces"
-description = "Every charge carries a trace — rule, price-book version and hash, units raw and rounded, allowance, tier, usage ids — and a German sentence."
+title = "Charge explanations"
+description = "Read the tariff version, measured units, rounding and usage IDs behind a customer’s bill line."
 weight = 50
+
+[extra]
+topic = "Understand the billing core"
 +++
 
 A bill that cannot say why it is what it is gets disputed. Every `Charge` carries:
@@ -25,5 +28,5 @@ it.
 **No destination numbers.** A usage record has an id, a kind, a date and a quantity —
 and deliberately no field for a phone number. A record that carries one is refused
 when deserialized. Traces and explanations therefore cannot leak traffic data into
-logs or terminals; the itemised bill, which does need numbers, is built later from
-the operator's records by id.
+logs or terminals. The itemised bill, which does need numbers, is built by usaged from
+its own call records ([Fixed-line itemisation](@/docs/voice-itemisation.md)).

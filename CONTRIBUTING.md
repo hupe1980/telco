@@ -1,33 +1,39 @@
 # Contributing
 
-Thank you. telco is a toolkit — published crates and replaceable services — so a change
-is welcome when it keeps both usable on their own.
-
 ## Start
 
 ```sh
 just doctor   # what you need, and how to fix what is missing
-just dev      # Postgres in Docker; contractd, billd and the Desk here, one log
+just dev      # Postgres in Docker; the services and the Desk here, one log
 just seed     # a year of bills to look at
 just listen   # the events, as they happen
 ```
 
-`just` with no arguments lists every recipe.
+If another project occupies port 55432, first `export TELCO_DEV_PG_PORT=55433`. `just` with no arguments lists every recipe.
 
 ## Before you push
 
 ```sh
-just ci        # format, clippy, purity, tests, docs, guards, sample books, site, licences
-just test-db   # both services against PostgreSQL
+just ci          # format, clippy, purity, tests, docs, guards, sample books, site, licences
+just test-db     # service integration and cutover against PostgreSQL
 just desk-check  # when you touched web/desk
+just selfcare-check  # when you touched portald, web/selfcare or a customer journey
 ```
 
-CI runs the same, plus the demo in Docker.
+CI also runs the packaged services in Docker.
+
+| When you change | Also run |
+|---|---|
+| Billing assurance (needs Python 3.11+ and GnuPG) | `just assurance-check` |
+| Recovery | `just recovery 180 300 --verify` — [Recovery runbook](site/content/docs/recovery.md) |
+| A private customer projection or portal operation | `cd web/desk && npm run gen:api` (source: `services/portald/contract.yaml`), then `just selfcare-check`; `just selfcare` shows the site with a seeded demo account |
+| Switch call intake | `python3 scripts/check-usage-estate.py` (its own Compose project: invoice, itemisation, purge, replay) |
+| An event payload | `just schemas`, then commit `schemas/` |
 
 ## The rules the guards hold
 
 - **The rating core is pure**: no clock, file, environment, network, hash order, `unsafe`
-  or float in `crates/telco` (`just purity`).
+  or float in `crates/telco-core` (`just purity`).
 - **Events are payload types.** Emit through `telco_events::Payload::of(&…)`; a new
   field is optional, a type is never renamed. Run `just schemas` and commit
   `schemas/` — a test fails when they are stale. No name, address, contact or
@@ -35,15 +41,16 @@ CI runs the same, plus the demo in Docker.
 - **"Today" is the injected clock**, never the database's or the wall's
   (`check-sql-clock`); only `telco-service`'s `clock.rs` reads the wall clock.
 - **Workflows pin actions to a commit SHA** (`check-actions`).
-- **No planning ids in code** (`SR-…`, `FR-…`) and no pointers into local planning
-  trees (`check-pointers`).
 - **Every legal rule id is in the catalogue** with a primary source (`check-citations`).
 
-## Features
+## Documentation
 
-A feature starts as a spec — user stories, requirements, a plan, tasks and a threat
-model — built with Spec Kit and ThreatSpec. Small fixes need none of that — a test and a clear
-commit message do.
+Edit the Zola sources in `site/content/`. Site recipes need Zola, rsync and Python 3.11+.
+
+- `just site-serve` previews HTML live from a temporary directory; set `TELCO_SITE_PORT` for a second preview. `just site-assets` refreshes Markdown and schema downloads meanwhile.
+- `just site-check` is the release check: it builds `target/site/` and verifies source links, canonical URLs, search, Markdown downloads, event schemas and the playground module. `python3 scripts/check-site.py` rechecks a built directory.
+- The tariff playground: with a preview running and the Desk's npm dependencies installed, `cargo build -p telco`, then `node scripts/test-playground.mjs [URL]` checks every browser download against the native CLI, including a one-cent failure, keyboard and accessibility. Set `CHROME_PATH` for a system browser.
+- To deploy, `TELCO_SITE_BASE_URL=https://docs.example.org/telco just site` and serve `target/site/` there (default origin `http://localhost:1111`).
 
 ## Licence
 

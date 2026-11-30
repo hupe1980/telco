@@ -1,52 +1,65 @@
 # 🖥️ The Desk
 
-The operator's screens over contractd and billd. **It shows; the services decide**:
-every figure is a service's answer, every change a service's operation.
+The operator console (React) over contractd, billd, usaged, accountingd, chargingd and the optional agentd. Each service calculates its own figures and authorizes writes.
+
+The sidebar groups work into **Arbeitsplatz**, **Abrechnung** and **Betrieb**; on phones, open **Bereiche**. Ctrl+K (⌘K on macOS) searches for a customer.
 
 | View | Route |
 |---|---|
-| Eingang — held bills with their fix, deliveries behind | `/` |
-| Konten — search by name or `KD-…` (⌘K anywhere) | `/konten?q=` |
-| Konto — customer, payment, contracts as a line, bills, one timeline; move, invoice email | `/konten/$account` |
-| Rechnung — the bill page as served, its facts, PDF, e-invoice, „Stornieren" | `/rechnungen/$bill` |
-| Zeitreise — both test clocks, contractd first | `/zeitreise` |
+| Eingang — held bills, evidence, corrections and contract event delivery status | `/` |
+| Konten — search by name or `KD-…` | `/konten?q=` |
+| Neukunde — select a tariff, review its quote and record summary approval | `/neukunde` |
+| Gesprächsimporte — switch receipts and outcomes by source row | `/nutzung` |
+| Vorschläge — pending decisions, history and a direct link to each proposal and receipt | `/vorschlaege`, `/vorschlaege?ansicht=alle`, `/vorschlaege/$id` |
+| Online-Abrechnung — quota sessions and settlement | `/online-abrechnung` |
+| Mobilfunk — [held rating groups, tariff mappings and documented exclusions](../../site/content/docs/mobile-usage.md) | `/mobilfunk` |
+| Störungsfälle — record the original receipt in Berlin time, recover a claim by its **Eingangsbeleg**, and review or approve the credit | `/stoerungen`, `/stoerungen/$id` |
+| Terminfälle — appointment evidence, responsibility, approval and journal reference | `/terminfaelle`, `/terminfaelle/neu`, `/terminfaelle/$id` |
+| Umstieg — review a shadow run and compare its legacy invoices with an independent register | `/umstieg` |
+| Zahlungen — bank statement import and unapplied receipts | `/zahlungen` |
+| Netz — carrier reference, confirmed appointment and billing start | `/netz` |
+| Webhooks — subscriptions, delivery attempts and replay | `/webhooks` |
+| Konto — customer, contracts, invoices, timeline and [prepaid wallet](../../site/content/docs/prepaid.md) | `/konten/$account` |
+| Anschlussnutzung — measured units by source record and month, with invoice links | `/anschluesse/$subscription/nutzung?monat=YYYY-MM` |
+| Rechnung — the bill, its account and PDF; **Tarifprüffall (JSON)** and **TMF-Rechnungsdaten (JSON)** downloads, reversal under **Weitere Aktionen**, and the [billing investigator](../../services/agentd) | `/rechnungen/$bill` |
+| Zeitreise — service test clocks in delivery and billing order | `/zeitreise` |
 | Preisbuch — books, plans, golden tests, two versions compared | `/preisbuch`, `/preisbuch/$ref?gegen=` |
 
 ## Run
 
 ```sh
-just dev    # repository root: contractd 9401, billd 9402 and the Desk on http://127.0.0.1:5179
+just dev    # local services and the Desk on http://127.0.0.1:5179
 just demo   # or all of it in Docker, the built Desk behind Caddy on http://localhost:9400
 ```
 
-The page calls `/api/contractd/*` and `/api/billd/*` on its own origin. The edge — the
-Vite server here, [Caddyfile](Caddyfile) in a deployment — forwards them and adds the
-token from `TELCO_TOKEN`. `/inbox` and `/mcp` are never routed.
+The page calls `/api/<service>/*` on its own origin. The edge — the Vite server here, the [Caddyfile](Caddyfile) in a deployment — forwards those calls and adds the token from `TELCO_TOKEN`. `/inbox` and `/mcp` are never routed.
 
 ## Deploy
 
 ```sh
 npm ci && npm run build
-TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 caddy run
+TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 USAGED_URL=http://usaged:9403 \
+  ACCOUNTINGD_URL=http://accountingd:9404 CHARGINGD_URL=http://chargingd:9405 caddy run
 ```
 
-Put your sign-in in front of Caddy.
+Put your sign-in in front of Caddy. For the investigator, also set `AGENTD_URL` and `AGENTD_TOKEN`.
 
 ## Check
 
 ```sh
-npm run check   # fresh API types, tsc, Biome, Vitest, build, guards
+npm run check         # fresh API types, tsc, Biome, Vitest, build, guards
+npm run check:layout  # run against just dev with Chrome or Chromium
 ```
 
-`npm run guards` builds with a token in the environment and fails if it reaches the
-bundle; checks that both edges state the same content security policy and the same
-routes, that the dev edge listens on 127.0.0.1, and that the bundle stays under 300 KB
-gzipped. `npm run gen:api` regenerates `src/api/*.gen.ts` from
-`services/*/openapi.yaml`.
+`check:layout` opens every workspace at phone and desktop widths, runs axe in light and dark mode and exercises keyboard navigation; add `-- --seeded` after `just seed` to follow the mobile journey. Set `TELCO_DESK` for another Desk URL or `CHROME_PATH` for a browser. `npm run guards` fails if a token reaches the bundle, if the two edges disagree on content security policy or routes, if the dev edge leaves 127.0.0.1, or if the bundle exceeds 300 KB gzipped. `npm run gen:api` regenerates `src/api/*.gen.ts` from `services/*/openapi.yaml`.
 
 | Path | What |
 |---|---|
 | `src/api/` | The typed clients, the problem type, what the Desk reads |
 | `src/ui/` | Shell (navigation, business date, search), bits, dialogs |
-| `src/views/` | One file per view |
+| `src/views/` | Views and their forms |
 | `src/test/` | Vitest with Testing Library, against a stubbed edge |
+
+## Named reviewers and operators
+
+Proposal decisions need a reviewer identity adapter in `DESK_REVIEW_AUTH`; outage receipt lookup, intake, review and approval need a named operator through `DESK_OPERATOR_AUTH`, whose `/operator-session` endpoint authenticates the Desk session and returns the operator key in `X-Telco-Operator-Authorization: Bearer <key>`. For single-user loopback development, set `TELCO_DESK_REVIEWER_TOKEN` and `TELCO_DESK_OPERATOR_TOKEN` instead. [Review workflow](../../site/content/docs/agent-assistance.md) · [Desk guide](../../site/content/docs/desk.md)

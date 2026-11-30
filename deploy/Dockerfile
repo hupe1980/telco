@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# telco in one image: `contractd`, `billd` and the `telco` command, one build of one
-# workspace. A deployment runs the entry point it needs; Compose runs all three.
+# The reference services and CLI share one image. Compose selects each entry point.
 #
 #     docker build -f deploy/Dockerfile -t ghcr.io/hupe1980/telco:dev .
 #
@@ -20,17 +19,18 @@ ENV RUSTUP_TOOLCHAIN=${RUST_VERSION}
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p contractd -p billd -p telco-cli --bins \
- && for bin in contractd billd telco; do install -D "target/release/$bin" "/out/$bin"; done
+    cargo build --release --locked -p portald -p usaged -p chargingd -p accountingd -p contractd -p billd -p telco --bins \
+ && for bin in contractd billd accountingd chargingd usaged portald telco; do install -D "target/release/$bin" "/out/$bin"; done
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 LABEL org.opencontainers.image.source="https://github.com/hupe1980/telco" \
-      org.opencontainers.image.description="telco: contractd, billd and the telco command" \
+      org.opencontainers.image.description="telco reference services and operator CLI" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0"
 WORKDIR /app
 COPY --from=build /out/ /usr/local/bin/
 # What the configuration names by relative path: the sample price books and operator.
 COPY pricebooks/ pricebooks/
+COPY samples/voice/numbering.toml samples/voice/numbering.toml
 COPY deploy/operator.example.toml deploy/operator.example.toml
 USER nonroot
-EXPOSE 9401 9402
+EXPOSE 9401 9402 9403 9404 9405 9406

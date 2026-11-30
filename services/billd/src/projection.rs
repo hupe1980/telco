@@ -8,9 +8,9 @@
 
 use serde::Deserialize;
 use sqlx::{FromRow, PgConnection};
-use telco::contract::{Salutation, Terms};
-use telco::document::{Address, PaymentMethod, Recipient, mask_iban};
-use telco::period::{date_str, opt_date_str};
+use telco_core::contract::{Salutation, Terms};
+use telco_core::document::{Address, PaymentMethod, Recipient, mask_iban};
+use telco_core::period::{date_str, opt_date_str};
 use time::Date;
 use uuid::Uuid;
 
@@ -180,6 +180,77 @@ struct SubscriptionRead {
     ends_on: Option<Date>,
     #[serde(default)]
     plans: Vec<PlanRead>,
+}
+
+/// The dated assignment used by bill composition and by an online grant.
+#[derive(Debug, PartialEq, Eq, sqlx::FromRow)]
+pub(crate) struct OnlineWindow {
+    pub book: String,
+    pub plan: String,
+    pub start: Date,
+    pub from_on: Date,
+    pub through: Date,
+}
+
+/// A grant checks the current source as well as the local projection. Signed event
+/// delivery can lag a restriction, termination or tariff change.
+pub(crate) async fn current_online_window(
+    source: &Source,
+    account: Uuid,
+    subscription: Uuid,
+    day: Date,
+) -> Result<Option<OnlineWindow>, Unavailable> {
+    let Some(s) = source
+        .read::<SubscriptionRead>(&Subject::new(Kind::Subscription, subscription))
+        .await?
+    else {
+        return Ok(None);
+    };
+    let Some(start) = s.active_from.filter(|d| *d <= day) else {
+        return Ok(None);
+    };
+    if s.id != subscription || s.state != "active" || s.ends_on.is_some_and(|d| d < day) {
+        return Ok(None);
+    }
+    let Some(c) = source
+        .read::<ContractRead>(&Subject::new(Kind::Contract, s.contract_id))
+        .await?
+    else {
+        return Ok(None);
+    };
+    if c.id != s.contract_id
+        || c.billing_account_id != account
+        || c.state != "effective"
+        || c.termination_effective_on.is_some_and(|d| d <= day)
+    {
+        return Ok(None);
+    }
+    let mut plans = s
+        .plans
+        .into_iter()
+        .filter(|p| p.from_on <= day && p.to_on.is_none_or(|to| day < to));
+    let Some(p) = plans.next() else {
+        return Ok(None);
+    };
+    if plans.next().is_some() {
+        return Ok(None);
+    }
+    let month = telco_core::Period::containing(day);
+    let through = [
+        s.ends_on,
+        p.to_on.and_then(Date::previous_day),
+        c.termination_effective_on.and_then(Date::previous_day),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(month.last_day(), Date::min);
+    Ok(Some(OnlineWindow {
+        book: p.book_version,
+        plan: p.plan,
+        start,
+        from_on: start.max(month.first_day()).max(p.from_on),
+        through,
+    }))
 }
 
 /// Why an apply could not finish.

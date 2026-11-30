@@ -34,6 +34,8 @@ fn order(reference: &str) -> Value {
 async fn count(c: &common::Ctx, table: &str) -> i64 {
     let sql = match table {
         "customers" => "SELECT count(*) FROM customers",
+        "billing_accounts" => "SELECT count(*) FROM billing_accounts",
+        "subscriptions" => "SELECT count(*) FROM subscriptions",
         "contracts" => "SELECT count(*) FROM contracts",
         "events" => "SELECT count(*) FROM events",
         "signups" => "SELECT count(*) FROM signups",
@@ -165,7 +167,14 @@ async fn a_probe_answers_in_full_and_starts_nothing() {
         (taken["probe"].clone(), taken["contract"]["state"].clone()),
         (json!(true), json!("effective"))
     );
-    for table in ["customers", "contracts", "events", "signups"] {
+    for table in [
+        "customers",
+        "billing_accounts",
+        "contracts",
+        "subscriptions",
+        "events",
+        "signups",
+    ] {
         assert_eq!(count(&c, table).await, 0, "{table}");
     }
     // Probing again is not a replay: nothing was kept.
@@ -177,6 +186,12 @@ async fn a_probe_answers_in_full_and_starts_nothing() {
 #[tokio::test]
 async fn a_refusal_names_the_field_and_takes_nothing() {
     let c = ctx!(date!(2026 - 11 - 20));
+    let mut malformed = order("SHOP-shape");
+    malformed["subscriptions"][0]["term_months"] = json!("personal value");
+    let (status, problem) = c.call("POST", "/signups", Some(malformed)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(problem["pointer"], "/subscriptions/0/term_months");
+    assert!(!problem.to_string().contains("personal value"));
     let mut bad = order("SHOP-1");
     bad["account"] = json!({ "payment_method": "direct-debit", "mandate_reference": "M-1",
                               "mandate_signed_on": "2026-11-20", "iban": "DE00 0000 0000 0000 0000 00" });
@@ -191,13 +206,14 @@ async fn a_refusal_names_the_field_and_takes_nothing() {
         "{p}"
     );
     let mut bad = order("SHOP-2");
-    bad["subscriptions"][0]["plan"] = json!("glasfaser-1000");
+    bad["subscriptions"][0]["plan"] = json!("erika@example.org");
     let (_, p) = c.call("POST", "/signups", Some(bad)).await;
     assert_eq!(
         (p["code"].clone(), p["pointer"].clone()),
         (json!("input.invalid"), json!("/subscriptions/0/plan")),
         "{p}"
     );
+    assert!(!p.to_string().contains("erika@example.org"));
     let mut bad = order("SHOP-3");
     bad["contract"]["initial_months"] = json!(36);
     let (_, p) = c.call("POST", "/signups", Some(bad)).await;
@@ -218,12 +234,40 @@ async fn a_refusal_names_the_field_and_takes_nothing() {
             "the reference is not echoed: {p}"
         );
     }
-    for table in ["customers", "contracts", "events"] {
+    for table in [
+        "customers",
+        "billing_accounts",
+        "contracts",
+        "subscriptions",
+        "events",
+        "signups",
+    ] {
         assert_eq!(
             count(&c, table).await,
             0,
             "{table}: a refused signup leaves nothing"
         );
+    }
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn concurrent_sales_of_the_same_order_create_one_contract() {
+    let c = ctx!(date!(2026 - 11 - 20));
+    let sale = || c.call("POST", "/signups", Some(order("SHOP-concurrent")));
+    let ((first, a), (second, b)) = tokio::join!(sale(), sale());
+    let mut statuses = [first, second];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::OK, StatusCode::CREATED]);
+    assert_eq!(a, b);
+    for table in [
+        "customers",
+        "billing_accounts",
+        "contracts",
+        "subscriptions",
+        "signups",
+    ] {
+        assert_eq!(count(&c, table).await, 1, "{table}");
     }
     c.finish().await;
 }

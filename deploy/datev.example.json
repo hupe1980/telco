@@ -1,0 +1,19 @@
+{
+  "revision": "training-1",
+  "adviser": "12345",
+  "client": "1234",
+  "fiscal_year_start_month": 1,
+  "account_length": 4,
+  "confirms_manual_tax": true,
+  "approves_gross_prepaid": false,
+  "accounts": {
+    "Assets:Receivables:A00000000000000000000000000000001": "10001",
+    "Assets:Bank": "1200",
+    "Income:Telecommunication": "8000",
+    "Liabilities:VAT:R19": "1776",
+    "Liabilities:Unapplied": "1590",
+    "Equity:OpeningBalances": "9000",
+    "Expenses:AppointmentCompensation": "4900",
+    "Expenses:OutageCompensation": "4901"
+  }
+}

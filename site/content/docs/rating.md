@@ -1,7 +1,10 @@
 +++
-title = "Rating a month"
-description = "What rate() does: recurring charges in advance, one-offs, discounts, usage in arrears, allowances and tiers, period state across batches, and why it is deterministic."
+title = "Rate a month"
+description = "Apply a price book to a subscription and carry allowance and tier usage across batches."
 weight = 30
+
+[extra]
+topic = "Build and test tariffs"
 +++
 
 `rate` prices **one subscription for one calendar month**. It is a pure function of
@@ -33,7 +36,7 @@ once — as long as batches are chronological. A batch earlier than the last one
 refused with `rate.out-of-order`.
 
 ```rust
-use telco::{PeriodState, Subscription, UsageRecord, compile, rate};
+use telco_core::{PeriodState, Subscription, UsageRecord, compile, rate};
 use time::macros::date;
 
 let book = compile(&[("book.toml".to_owned(), r#"
@@ -65,7 +68,7 @@ let second = rate(&book, &sub, &first.state, &[rec("b", date!(2026 - 11 - 20), 7
 assert_eq!(first.state.allowance_used["data"], 20_000_000_000);
 let overage = second.charges.iter().find(|c| c.label == "Datenvolumen über 25 GB").unwrap();
 assert_eq!(overage.amount.to_string(), "4.00"); // 2 GB beyond the allowance
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 ## Deterministic

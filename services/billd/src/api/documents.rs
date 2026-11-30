@@ -46,7 +46,7 @@ pub async fn bill_html(State(s): State<AppState>, Id(id): Id) -> Result<Response
 
 /// The bill as PDF/UA-1 and PDF/A-3b; business bills with the e-invoice embedded.
 pub async fn bill_pdf(State(s): State<AppState>, Id(id): Id) -> Result<Response, Problem> {
-    let f = documents::pdf(&s.pool, id, s.today()).await?;
+    let f = documents::pdf(&s.pool, id, s.today(), s.books.invoice_url(id)).await?;
     Ok(file(f, &format!("{}.pdf", number(&s, id).await?)))
 }
 
@@ -59,7 +59,7 @@ pub async fn bill_xml(State(s): State<AppState>, Id(id): Id) -> Result<Response,
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewQuery {
-    period: Option<telco::Period>,
+    period: Option<telco_core::Period>,
 }
 
 /// The open month as the bill page, marked „Vorschau" (default: next month).
@@ -70,7 +70,7 @@ pub async fn open_bill_html(
 ) -> Result<Response, Problem> {
     let period = q
         .period
-        .unwrap_or_else(|| telco::Period::containing(s.today()).next());
+        .unwrap_or_else(|| telco_core::Period::containing(s.today()).next());
     Ok(html(
         documents::preview_html(&s.pool, &s.books, &s.issuer, id, period, s.today()).await?,
     ))

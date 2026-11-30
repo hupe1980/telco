@@ -33,3 +33,216 @@ body {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+.desk-shell {
+  --rail-bg: light-dark(#143731, #102822);
+  --rail-text: #e9f5ef;
+  --rail-muted: #adccc0;
+  min-height: 100dvh;
+}
+.desk-skip {
+  position: fixed;
+  inset: 0.5rem auto auto 0.5rem;
+  z-index: 60;
+  padding: 0.55rem 1rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  transform: translateY(-180%);
+}
+.desk-skip:focus {
+  transform: none;
+}
+.desk-shell :focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.desk-rail {
+  background: var(--rail-bg);
+  color: var(--rail-text);
+  padding: 0.65rem 1rem;
+}
+.desk-rail :focus-visible {
+  outline-color: #90edcc;
+}
+.desk-brand-row,
+.desk-tools-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.desk-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 750;
+  font-size: 1.15rem;
+  letter-spacing: -0.03em;
+}
+.desk-brand-product {
+  color: var(--rail-muted);
+  font-weight: 450;
+}
+.desk-mark {
+  font-size: 1.65rem;
+  line-height: 1;
+  color: #9deac9;
+  margin-right: 0.2rem;
+}
+.desk-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #67877a;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+.desk-caret {
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.desk-toggle[aria-expanded="true"] .desk-caret {
+  transform: rotate(225deg);
+}
+.desk-nav {
+  display: none;
+  padding-block: 0.5rem;
+}
+.desk-nav[data-open="true"] {
+  display: grid;
+  gap: 0.65rem;
+}
+.desk-nav-title {
+  margin: 0.6rem 0.65rem 0.25rem;
+  color: var(--rail-muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+}
+.desk-nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.4rem;
+  font-size: 0.91rem;
+}
+.desk-nav-link:hover {
+  background: #254b41;
+}
+.desk-nav-link[data-status="active"] {
+  background: #c7eddb;
+  color: #153c31;
+  font-weight: 650;
+}
+.desk-tools {
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-paper);
+}
+.desk-tools-inner {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 0.75rem 1rem;
+}
+.desk-search {
+  width: 100%;
+  height: 2.5rem;
+  padding-inline: 0.8rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.6rem;
+  background: var(--color-soft);
+  font-size: 0.9rem;
+}
+.desk-search.desk-search-submit {
+  padding-right: 4.3rem;
+}
+.desk-search-action {
+  position: absolute;
+  inset: 0.25rem 0.25rem 0.25rem auto;
+  padding-inline: 0.55rem;
+  background: var(--color-accent);
+  color: var(--color-paper);
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.desk-shortcut {
+  display: none;
+}
+.desk-clock {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 0.76rem;
+}
+.desk-test-clock {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+.desk-page {
+  overflow-wrap: anywhere;
+}
+.desk-page:focus {
+  outline: none;
+}
+
+@media (min-width: 48rem) {
+  .desk-shell {
+    display: grid;
+    grid-template-columns: 12.75rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .desk-rail {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 1.15rem 0.8rem;
+  }
+  .desk-brand-row {
+    padding: 0 0.55rem 1.05rem;
+    border-bottom: 1px solid #365b4f;
+  }
+  .desk-toggle {
+    display: none;
+  }
+  .desk-nav,
+  .desk-nav[data-open="true"] {
+    display: grid;
+    gap: 0.55rem;
+  }
+  .desk-nav-link {
+    min-height: 2rem;
+  }
+  .desk-tools-inner {
+    padding-inline: 1.75rem;
+  }
+  .desk-search {
+    padding-right: 4rem;
+  }
+  .desk-shortcut {
+    display: block;
+    position: absolute;
+    right: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    border: 1px solid var(--color-line);
+    border-radius: 0.25rem;
+    padding: 0 0.28rem;
+    color: var(--color-muted);
+    font-size: 0.69rem;
+  }
+}
+@media (min-width: 64rem) {
+  .desk-shell {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+  .desk-tools-inner {
+    padding-inline: 2.25rem;
+  }
+}

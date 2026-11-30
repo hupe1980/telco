@@ -2,8 +2,8 @@
 //! contract, the customer and the operator file, so it stays with the contract.
 
 use sqlx::PgPool;
-use telco::contract::Salutation;
-use telco::document::{Address, Issuer, Letter, Recipient};
+use telco_core::contract::Salutation;
+use telco_core::document::{Address, Issuer, Letter, Recipient};
 use telco_service::problem::Problem;
 use time::Date;
 use uuid::Uuid;
@@ -51,7 +51,7 @@ pub async fn renewal_notice(
         .fetch_one(&mut *conn)
         .await?;
     let terminated = c.termination_received_on.is_some() || c.state != "effective";
-    Ok(telco::document::renewal_notice(
+    Ok(telco_core::document::renewal_notice(
         issuer,
         &recipient(&customer, &a),
         &c.terms(),

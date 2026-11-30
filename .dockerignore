@@ -5,3 +5,10 @@ site/public/
 .git/
 .env
 *.log
+concepts
+specs
+.specify
+.agents
+.claude
+FEEDBACK_*.md
+*_FEEDBACK.md

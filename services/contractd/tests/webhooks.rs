@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use serde_json::{Value, json};
-use telco_service::testing::{BI_TOKEN, CRM_TOKEN};
+use telco_service::testing::{BI_TOKEN, CRM_REPLACEMENT_TOKEN, CRM_TOKEN};
 use telco_service::webhook::{self, Secret};
 use time::macros::date;
 
@@ -172,7 +172,9 @@ async fn a_webhook_is_scoped_tested_logged_and_replayed() {
     }));
 
     // An integration key sees and manages its own webhooks only; no list shows a secret.
-    let (_, mine) = c.raw("GET", "/webhooks", None, Some(CRM_TOKEN)).await;
+    let (_, mine) = c
+        .raw("GET", "/webhooks", None, Some(CRM_REPLACEMENT_TOKEN))
+        .await;
     assert_eq!(
         mine.as_array()
             .unwrap()

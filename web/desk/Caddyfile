@@ -1,8 +1,7 @@
-# The Desk's edge in a deployment: the static app, and the two services behind one
+# The Desk's edge in a deployment: the static app, and the services behind one
 # origin. The edge holds the token; the browser never does. Put the operator's sign-in
 # (forward_auth, an identity-aware proxy) in front of this.
-#
-#   TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 caddy run
+# Service origins and deployment example: web/desk/README.md.
 {
 	admin off
 }
@@ -17,9 +16,123 @@
 
 	# In this order, first match wins.
 	route {
+		request_header -X-Telco-Operator-Authorization
 		# Never through the edge: the inbox takes signed deliveries, /mcp is for agents.
+		@investigationDisabled {
+			path /api/agentd/*
+			expression `{env.AGENTD_TOKEN} == ""`
+		}
+		respond @investigationDisabled 404
+		@investigation {
+			method GET PUT DELETE
+			path_regexp investigation ^/api/agentd/investigations/[0-9a-fA-F-]{36}$
+		}
+		handle @investigation {
+			uri strip_prefix /api/agentd
+			reverse_proxy {$AGENTD_URL:http://127.0.0.1:9408} {
+				header_up -Cookie
+				header_up -X-Telco-Reviewer-Authorization
+				header_up Authorization "Bearer {env.AGENTD_TOKEN}"
+			}
+		}
+		@privateInvestigation path /api/agentd/* /api/billd/bills/*/investigation-evidence*
+		respond @privateInvestigation 404
+		@customer path /api/billd/selfcare/* /api/billd/nachrechnen/* /api/contractd/kuendigen* /api/contractd/selfcare/service /api/contractd/selfcare/mailbox/* /api/contractd/selfcare/subscriptions/*/blocks/* /api/contractd/selfcare/subscriptions/*/outages/*
+		respond @customer "not routed" 404
 		@never path_regexp never ^/api/(contractd|billd)/(inbox|mcp)(/|$)
+		@privateBooking path /api/accountingd/bookings /api/accountingd/bookings/* /api/accountingd/appointment-credits /api/accountingd/appointment-credits/ /api/accountingd/prepaid/wallets /api/accountingd/prepaid/wallets/ /api/accountingd/prepaid/charges /api/accountingd/prepaid/charges/ /api/accountingd/prepaid/proposals /api/accountingd/prepaid/proposals/*
+		@agentPrivate path /api/accountingd/outage-credits* /api/contractd/outage-cases/*/award* /api/accountingd/finance/* /api/billd/finance-close/* /api/billd/classified-voice-batches* /api/billd/voice-invoice-facts* /api/billd/invoice-dispatches* /api/accountingd/prepaid/online-budget* /api/accountingd/prepaid/online-postings* /api/billd/online-charging/entitlements* /api/billd/online-charging/reports* /api/billd/agent/mcp* /api/billd/agent/dispatches* /api/accountingd/agent-* /api/contractd/agent-* /api/accountingd/prepaid/wallets/*/agent-evidence*
+		respond @agentPrivate "not routed" 404
+		@claimLookupPath path /api/contractd/outage-claims /api/contractd/outage-claims/*
+		header @claimLookupPath >Cache-Control "private, no-store"
+		@outageOperator <<CEL
+			(method('GET') && path_regexp('^/api/contractd/outage-claims/[^/]+$'))
+			|| (method('PUT', 'POST') && path_regexp('^/api/contractd/outage-cases/[^/]+/(claims/[^/]+|reviews/[^/]+|approval)/?$'))
+			CEL
+		handle @outageOperator {
+			route {
+				request_header -Authorization
+				request_header -X-Telco-Reviewer-Authorization
+				forward_auth {$DESK_OPERATOR_AUTH:http://127.0.0.1:9411} {
+					uri /operator-session
+					copy_headers X-Telco-Operator-Authorization
+				}
+				@missingOperator not header X-Telco-Operator-Authorization "Bearer *"
+				respond @missingOperator "Operator-Anmeldung erforderlich." 403
+				uri strip_prefix /api/contractd
+				reverse_proxy {$CONTRACTD_URL:http://127.0.0.1:9401} {
+					header_up Authorization {http.request.header.X-Telco-Operator-Authorization}
+					header_up -X-Telco-Operator-Authorization
+					header_up -Cookie
+				}
+			}
+		}
+		respond @claimLookupPath "not routed" 404
+		@decision path_regexp decision ^/api/billd/agent/proposals/[0-9a-fA-F-]+/decision/?$
+		handle @decision {
+			route {
+				request_header -Authorization
+				request_header -X-Telco-Reviewer-Authorization
+				forward_auth {$DESK_REVIEW_AUTH:http://127.0.0.1:9411} {
+					uri /review-session
+					copy_headers X-Telco-Reviewer-Authorization
+				}
+				uri strip_prefix /api/billd
+				reverse_proxy {$BILLD_URL:http://127.0.0.1:9402} {
+					header_up Authorization {http.request.header.X-Telco-Reviewer-Authorization}
+					header_up -X-Telco-Reviewer-Authorization
+					header_up -Cookie
+				}
+			}
+		}
+		respond @privateBooking "not routed" 404
 		respond @never "not routed" 404
+
+		@usageRead {
+			method GET
+			path_regexp usageRead ^/api/usaged/(voice-batches(/[0-9a-fA-F-]+)?|usage/events|clock)$
+		}
+		@usageClock {
+			method PUT
+			path /api/usaged/clock
+		}
+		handle @usageRead {
+			uri strip_prefix /api/usaged
+			reverse_proxy {$USAGED_URL:http://127.0.0.1:9403} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
+		handle @usageClock {
+			uri strip_prefix /api/usaged
+			reverse_proxy {$USAGED_URL:http://127.0.0.1:9403} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
+
+		@chargingRead {
+			method GET
+			path_regexp chargingRead ^/api/chargingd/(charging-metrics|charging-sessions(/[0-9a-fA-F-]+)?|clock)$
+		}
+		@chargingClock {
+			method PUT
+			path /api/chargingd/clock
+		}
+		handle @chargingRead {
+			uri strip_prefix /api/chargingd
+			reverse_proxy {$CHARGINGD_URL:http://127.0.0.1:9405} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
+		handle @chargingClock {
+			uri strip_prefix /api/chargingd
+			reverse_proxy {$CHARGINGD_URL:http://127.0.0.1:9405} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
 
 		handle_path /api/contractd/* {
 			reverse_proxy {$CONTRACTD_URL:http://127.0.0.1:9401} {
@@ -29,6 +142,12 @@
 		}
 		handle_path /api/billd/* {
 			reverse_proxy {$BILLD_URL:http://127.0.0.1:9402} {
+				header_up -Cookie
+				header_up Authorization "Bearer {env.TELCO_TOKEN}"
+			}
+		}
+		handle_path /api/accountingd/* {
+			reverse_proxy {$ACCOUNTINGD_URL:http://127.0.0.1:9404} {
 				header_up -Cookie
 				header_up Authorization "Bearer {env.TELCO_TOKEN}"
 			}

@@ -5,7 +5,7 @@
 //! - [`einvoice`]: the EN 16931 invoice of a business bill — XRechnung (UBL) for public
 //!   buyers, ZUGFeRD (CII embedded in the PDF) for everyone else.
 //!
-//! Every renderer is a pure function of a [`telco::document::BillDocument`] that was
+//! Every renderer is a pure function of a [`telco_core::document::BillDocument`] that was
 //! frozen at the seal, and HTML and PDF place the strings of one
 //! [`view::PrintView`], so no two formats can disagree.
 

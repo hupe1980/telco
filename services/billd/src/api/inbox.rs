@@ -1,22 +1,23 @@
 //! `POST /inbox`: contract facts arrive as signed `CloudEvents`.
 //!
-//! The body limit applies first (the router), then the Standard Webhooks signature, then
-//! one transaction: take the event id once, read the subject's current state from the
-//! source and replace the projection. A redelivery answers `duplicate` and changes
-//! nothing; a source that cannot answer makes the delivery fail with 503, so the sender
-//! retries; a subject the source no longer knows is recorded as `gone`.
+//! The body limit and Standard Webhooks signature check apply before dispatch.
+//! Ordinary contract facts refresh the local projection in the inbox transaction.
+//! A compensation approval reads the frozen award and posts to accounting before
+//! committing its receipt. A retry uses the same case ID at accounting.
+//! An unavailable source returns 503 so the sender can retry.
 
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde_json::{Value, json};
+use telco_events::subscription;
 use telco_service::inbox::{self, Outcome};
 use telco_service::problem::Problem;
 
 use super::AppState;
 use crate::projection::{self, Applied, ApplyError};
-use crate::source::Subject;
+use crate::source::{Kind, Subject};
 
 pub async fn receive(
     State(s): State<AppState>,
@@ -37,9 +38,28 @@ pub async fn receive(
         .iter()
         .any(|p| telco_events::matches(p, &event.kind));
     let outcome = match (wanted, Subject::parse(&event.subject)) {
+        (true, subject)
+            if matches!(
+                event.kind.as_str(),
+                subscription::APPOINTMENT_CREDIT_APPROVED | subscription::OUTAGE_CREDIT_APPROVED
+            ) =>
+        {
+            issue_compensation(&s, &event, subject).await?;
+            Outcome::Applied
+        }
         (true, Some(subject)) => {
+            if subject.kind == Kind::Subscription {
+                crate::billing::lock_usage_accounts(&mut tx, std::iter::once(subject.id)).await?;
+            }
             match projection::apply(&mut tx, &s.source, &subject, event.id).await {
-                Ok(Applied::Applied) => Outcome::Applied,
+                Ok(Applied::Applied) => {
+                    if subject.kind == Kind::Subscription
+                        && event.kind == telco_events::subscription::PLAN_CHANGED
+                    {
+                        crate::prepaid::reprice(&mut tx, &s.books, subject.id, s.today()).await?;
+                    }
+                    Outcome::Applied
+                }
                 Ok(Applied::Gone) => Outcome::Gone,
                 Err(ApplyError::Unavailable(why)) => {
                     tracing::warn!(reason = why.0, "inbox: source unavailable");
@@ -60,4 +80,84 @@ pub async fn receive(
     }
     tx.commit().await?;
     Ok(Json(json!({ "outcome": outcome })))
+}
+
+/// An approval is a pointer. All financial facts come from the immutable source
+/// record. If billing loses the acknowledgement, the same case posts once.
+async fn issue_compensation(
+    s: &AppState,
+    event: &telco_events::CloudEvent,
+    subject: Option<Subject>,
+) -> Result<(), Problem> {
+    let invalid = || {
+        Problem::invalid(
+            "request.invalid",
+            "Freigabe und Entschädigungsfall stimmen nicht überein.",
+        )
+    };
+    let (subscription, case, collection, credits, refused) = if event.kind
+        == subscription::OUTAGE_CREDIT_APPROVED
+    {
+        if event.source != telco_events::sources::CONTRACTD {
+            return Err(invalid());
+        }
+        let approval: subscription::OutageCreditApproved = event.data().map_err(|_| invalid())?;
+        (
+            approval.id,
+            approval.case_id,
+            "outage-cases",
+            "outage-credits",
+            "outage.credit-refused",
+        )
+    } else {
+        let approval: subscription::AppointmentCreditApproved =
+            event.data().map_err(|_| invalid())?;
+        (
+            approval.id,
+            approval.case_id,
+            "appointment-cases",
+            "appointment-credits",
+            "appointment.credit-refused",
+        )
+    };
+    if subject != Some(Subject::new(Kind::Subscription, subscription)) {
+        return Err(invalid());
+    }
+    let unavailable = || {
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "inbox.source-unavailable",
+            "Freigabe derzeit nicht abrufbar.",
+        )
+    };
+    let award = s
+        .source
+        .compensation_award(collection, case)
+        .await
+        .map_err(|_| unavailable())?
+        .ok_or_else(unavailable)?;
+    if award.id != case || award.subscription != subscription {
+        return Err(invalid());
+    }
+    let ledger_unavailable = || {
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ledger.unavailable",
+            "Die Entschädigung konnte noch nicht gebucht werden.",
+        )
+    };
+    let ledger = s.ledger.as_ref().ok_or_else(ledger_unavailable)?;
+    let confirmation = crate::ledger::send(ledger, credits, &award)
+        .await
+        .map_err(|err| {
+            if err.transient {
+                ledger_unavailable()
+            } else {
+                Problem::conflict(refused, "Die Buchhaltung hat die Freigabe abgelehnt. Bitte den ursprünglichen Buchungsbeleg prüfen.")
+            }
+        })?;
+    if confirmation.status() != StatusCode::NO_CONTENT {
+        return Err(ledger_unavailable());
+    }
+    Ok(())
 }

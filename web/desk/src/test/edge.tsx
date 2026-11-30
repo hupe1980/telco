@@ -15,13 +15,14 @@ export function serve(answers: Record<string, Answer>) {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(input instanceof Request ? input.url : String(input), "http://desk.test");
       seen.push(url.pathname + url.search);
-      const hit = Object.entries(answers).find(([p]) => decodeURIComponent(url.pathname) === p);
-      if (!hit)
+      const path = decodeURIComponent(url.pathname);
+      const hit = Object.hasOwn(answers, path + url.search) ? path + url.search : path;
+      if (!Object.hasOwn(answers, hit))
         return new Response(JSON.stringify({ code: "not-found", detail: "route not found" }), {
           status: 404,
           headers: { "content-type": "application/problem+json" },
         });
-      const body = hit[1];
+      const body = answers[hit];
       if (body && typeof body === "object" && "text" in body && typeof body.text === "string") {
         return new Response(body.text, { status: 200, headers: { "content-type": "text/html" } });
       }

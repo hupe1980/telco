@@ -1,18 +1,18 @@
 +++
-title = "Events"
-description = "The event contract for subscribers: CloudEvents under de.telco.*, a published JSON Schema for every type's data, typed payloads in Rust, signed webhooks, and telco listen to watch them."
+title = "Billing, contract and usage events"
+description = "Subscribe to signed CloudEvents and decode each payload with the event schemas or Rust types."
 weight = 96
+
+[extra]
+topic = "Connect systems"
 +++
 
-Everything telco does is a fact, and every fact is an event an integration can build
-on: a CRM that learns a contract was terminated, a dunning system that learns a bill was
-sealed, a data platform that keeps the history. The events are a **contract**, so they
-are typed, published and checked.
+Use contract events to update a CRM, bill events to start reconciliation, and usage events to retrieve completed switch receipts.
 
 ## What an event looks like
 
 A [CloudEvents 1.0](https://github.com/cloudevents/spec) envelope, the same on the pull
-feed (`GET /events`) and on a webhook:
+feed and on a contractd or billd webhook:
 
 ```json
 {
@@ -38,16 +38,18 @@ present, is the seller's order reference: every event of a contract that came th
 
 ## Every type's data has a schema
 
-Each type's `data` is a struct in [`telco-events`](https://docs.rs/telco-events) — the
-only way a service can emit it — and its JSON Schema (draft 2020-12) is generated from
-that struct:
+Each event's payload is a Rust struct in the `telco-events` crate, with a generated JSON
+Schema (draft 2020-12). Find it
 
 - at the event's `dataschema` URL,
-- in `GET /event-types` on each service, with the meaning and the source,
-- in the repository under [`schemas/events/`](https://github.com/hupe1980/telco/tree/main/schemas/events),
+- in `GET /event-types` on contractd and billd, with the meaning and the source (a
+  shared profile a service consumes under any type, such as contractd's
+  [`appointment@1`](@/docs/appointments.md#connect-a-field-system), is listed there by
+  `profile`, `dataschema` and `route`),
+- as a downloadable schema, such as [bill held](../../schemas/events/de.telco.bill.held.json),
 - in the terminal: `telco events schema bill.held`,
 - all at once as an [AsyncAPI 3.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0)
-  document at [`/schemas/asyncapi.json`](https://hupe1980.github.io/telco/schemas/asyncapi.json)
+  document at [`/schemas/asyncapi.json`](../../schemas/asyncapi.json)
   (`telco events asyncapi`): one message per type, the envelope, the signature headers —
   for code generators and event catalogues.
 
@@ -65,6 +67,7 @@ retires it.
 
 | Type | Emitted by | Data |
 |---|---|---|
+| `de.telco.usage.batch-reconciled` | usaged | `id`, the completed voice batch. Operators and read-only integrations poll `GET /usage/events` and fetch the redacted receipt by UUID. |
 | `de.telco.customer.created` | contractd | `id` |
 | `de.telco.customer.moved` | contractd | `id`, `from` — read the new address from contractd |
 | `de.telco.billing-account.created` | contractd | `id`, `customer` |
@@ -77,6 +80,8 @@ retires it.
 | `de.telco.contract.renewed` | contractd | `id`, `renewed_on`, `rule` |
 | `de.telco.contract.term-extended` | contractd | `id`, `initial_months`, `rule` — § 66 Abs. 3 TKG |
 | `de.telco.contract.ended` | contractd | `id`, `ended_on` |
+| `de.telco.subscription.outage-credit-approved` | contractd | `id` (subscription), `case_id` identify the frozen outage award for billing |
+| `de.telco.subscription.appointment-credit-approved` | contractd | `id` (subscription), `case_id` — billd reads the immutable award |
 | `de.telco.subscription.created` | contractd | `id`, `contract`, `state` |
 | `de.telco.subscription.activated` | contractd | `id`, `state` — billing starts |
 | `de.telco.subscription.restricted` | contractd | `id`, `state` |
@@ -93,9 +98,11 @@ retires it.
 
 ## In Rust
 
-```toml
-[dependencies]
-telco-events = { version = "0.1", features = ["webhook"] }
+Add the events crate and a JSON decoder to your Rust project:
+
+```sh
+cargo add telco-events --features webhook
+cargo add serde_json
 ```
 
 ```rust,ignore
@@ -124,9 +131,9 @@ feature, `telco_events::schema(kind)` returns any type's schema.
 
 ## Receiving them
 
-**Pull** — no setup: `GET /events?after=<next>&types=de.telco.bill.*` on each service.
+**Pull.** Read `GET /events` on contractd and billd or `GET /usage/events` on usaged. Store the returned `next` cursor per service and send it as `after` on the next request. To filter the billing feed, add `types=de.telco.bill.*`.
 
-**Push** — an integration registers its own webhook over the API
+**Push.** Register a webhook on contractd or billd
 (`POST /webhooks`, [the webhooks guide](@/docs/webhooks.md)): it gets its signing secret
 once, a test ping, a delivery log and replay, and sees only the types its key may see. An
 operator can also configure subscribers on the emitting service
@@ -136,12 +143,12 @@ subscriber, retried with back-off, and a `410 Gone` pauses the subscriber
 
 ## Watching them
 
-`telco listen` follows both feeds as things happen — one line per event, each aggregate in
+`telco listen` follows the contract, billing and usage feeds as things happen — one line per event, each aggregate in
 its colour:
 
 ```text
 $ just listen bill contract
-● following contractd and billd (de.telco.bill.*, de.telco.contract.*) — Ctrl-C ends it
+● following contractd, billd and usaged (de.telco.bill.*, de.telco.contract.*) — Ctrl-C ends it
 17:04:10 02.11.2027  contract.renewed                   contract/…3fe46a0c            renewed_on=2027-11-01 rule=DE-TKG-56-3-renewed
 17:04:10 02.11.2027  bill.sealed                        bill/…e5fefc50                billing_account=…1bb2981b kind=invoice number=RE-2027-000021
 17:04:10 02.11.2027  bill.held                          billing-account/…4670fc2a     code=bill.einvoice-invalid fix=invoice_email period=2027-11 rules=PEPPOL-EN16931-R010

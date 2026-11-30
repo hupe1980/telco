@@ -1,0 +1,37 @@
+{
+  "format": "telco.complaints-return.v1",
+  "scope": {
+    "provider": "Beispielnetz GmbH",
+    "from": "2026-10-01",
+    "until": "2026-11-01",
+    "timezone": "Europe/Berlin",
+    "unit": "elapsed_seconds",
+    "ownership_policy": "final-owner-v1"
+  },
+  "partition": "portal",
+  "owner": "fachteam",
+  "channels": [
+    "formular"
+  ],
+  "disjoint_final_cases": true,
+  "open_at_cutoff": 0,
+  "measures": {
+    "overall": {
+      "closed_count": 1,
+      "elapsed_seconds_sum": 43200
+    },
+    "quality": {
+      "closed_count": 1,
+      "elapsed_seconds_sum": 43200
+    },
+    "contract": {
+      "closed_count": 0,
+      "elapsed_seconds_sum": 0
+    },
+    "billing": {
+      "closed_count": 1,
+      "elapsed_seconds_sum": 43200
+    }
+  },
+  "population": "specialist-cases"
+}

@@ -5,6 +5,8 @@ import { billd, ok, text } from "../api/client";
 import type { Bill } from "../api/types";
 import { date, eur, month } from "../lib/format";
 import { Badge, Button, Card, Field, Loading, Page, Problem, Sheet } from "../ui/bits";
+import { BillInvestigation } from "./BillInvestigation";
+import { PaymentSettlement } from "./Zahlungen";
 
 /**
  * The bill as billd serves it, in a frame that runs nothing: no scripts, no same origin,
@@ -74,7 +76,7 @@ export function Rechnung() {
   const html = useQuery({ queryKey: ["bill-html", id], queryFn: () => text("billd", `/bills/${id}/html`) });
   const notes = useQuery({
     queryKey: ["bills", bill.data?.billing_account_id],
-    enabled: Boolean(bill.data),
+    enabled: Boolean(bill.data) && bill.data?.kind !== "credit-note",
     queryFn: () =>
       ok<Bill[]>(
         "billd",
@@ -97,28 +99,86 @@ export function Rechnung() {
     );
   const b = bill.data;
   const cancelledBy = notes.data?.find((n) => n.cites === b.id);
+  const usageMonths = new Map(
+    b.content.charges
+      ?.filter((line) => line.kind === "usage")
+      .map((line) => [`${line.subscription}/${line.month}`, line]),
+  );
   const xml = b.content.document?.recipient?.buyer_reference ? "XRechnung" : "ZUGFeRD-XML";
   return (
     <Page
       title={b.number}
-      lead={`${b.kind === "credit-note" ? "Stornorechnung" : b.kind === "final" ? "Schlussrechnung" : "Rechnung"} für ${month(b.period)}`}
+      lead={
+        <>
+          <Link
+            to="/konten/$account"
+            params={{ account: b.billing_account_id }}
+            className="font-medium text-accent underline underline-offset-4"
+          >
+            Zum Konto
+          </Link>
+          {" · "}
+          {b.kind === "credit-note" ? "Stornorechnung" : b.kind === "final" ? "Schlussrechnung" : "Rechnung"}{" "}
+          für {month(b.period)}
+        </>
+      }
       actions={
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <a
-            className="rounded-full border border-line bg-raise px-4 py-1.5 text-sm font-medium hover:bg-soft"
+            className="rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-paper hover:opacity-90"
             href={`/api/billd/bills/${b.id}/pdf`}
             download
           >
-            PDF
+            PDF herunterladen
           </a>
-          <a
-            className="rounded-full border border-line bg-raise px-4 py-1.5 text-sm font-medium hover:bg-soft"
-            href={`/api/billd/bills/${b.id}/xml`}
-            download
-          >
-            {xml}
-          </a>
-          {b.kind !== "credit-note" && !cancelledBy && <Storno bill={b} />}
+          <details className="min-w-0 rounded-2xl border border-line bg-raise text-sm">
+            <summary className="cursor-pointer rounded-2xl px-4 py-1.5 font-medium hover:bg-soft">
+              Weitere Aktionen
+            </summary>
+            <div className="grid gap-3 border-t border-line p-3">
+              <a className="text-accent underline" href={`/api/billd/bills/${b.id}/xml`} download>
+                {xml}
+              </a>
+              <a
+                className="text-accent underline"
+                href={`/api/billd/tmf-api/customerBillManagement/v5/customerBill/${b.id}`}
+                download={`${b.number}.tmf.json`}
+              >
+                TMF-Rechnungsdaten (JSON)
+              </a>
+              {b.kind !== "credit-note" && (
+                <a
+                  className="text-accent underline"
+                  href={`/api/billd/bill-replays/${b.id}`}
+                  download={`${b.number}.replay.json`}
+                >
+                  Tarifprüffall (JSON)
+                </a>
+              )}
+              {b.kind !== "credit-note" && (
+                <div className="border-t border-line pt-2">
+                  {notes.isPending ? (
+                    <Loading what="Der Stornostatus" />
+                  ) : notes.isError ? (
+                    <>
+                      <Problem error={notes.error} />
+                      <Button onPress={() => void notes.refetch()}>Stornostatus erneut prüfen</Button>
+                    </>
+                  ) : cancelledBy ? (
+                    <Link
+                      to="/rechnungen/$bill"
+                      params={{ bill: cancelledBy.id }}
+                      className="text-accent underline"
+                    >
+                      Stornorechnung {cancelledBy.number}
+                    </Link>
+                  ) : (
+                    <Storno bill={b} />
+                  )}
+                </div>
+              )}
+            </div>
+          </details>
         </div>
       }
     >
@@ -133,6 +193,8 @@ export function Rechnung() {
           )}
         </div>
         <div className="order-1 grid content-start gap-4 lg:order-2">
+          {b.kind !== "credit-note" && <PaymentSettlement id={b.id} />}
+          {b.kind !== "credit-note" && !cancelledBy && <BillInvestigation key={id} id={id} />}
           <Card title="Fakten">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted">Erstellt</dt>
@@ -151,6 +213,24 @@ export function Rechnung() {
               {b.sha256}
             </p>
           </Card>
+          {usageMonths.size > 0 && (
+            <Card title="Verbrauchsnachweise">
+              <ul className="space-y-2">
+                {Array.from(usageMonths, ([key, line]) => (
+                  <li key={key}>
+                    <Link
+                      className="block break-all text-sm text-accent underline"
+                      to="/anschluesse/$subscription/nutzung"
+                      params={{ subscription: line.subscription }}
+                      search={{ monat: line.month }}
+                    >
+                      {month(line.month)} · Anschluss {line.subscription}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           {b.reason && (
             <Card tone="warn" title="Storniert, weil">
               <p className="text-sm">{b.reason}</p>
@@ -181,15 +261,6 @@ export function Rechnung() {
               </p>
             </Card>
           )}
-          <Card>
-            <Link
-              to="/konten/$account"
-              params={{ account: b.billing_account_id }}
-              className="text-sm text-accent hover:underline"
-            >
-              ← zum Konto
-            </Link>
-          </Card>
         </div>
       </div>
     </Page>

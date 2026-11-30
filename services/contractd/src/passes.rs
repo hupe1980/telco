@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 use sqlx::PgPool;
-use telco::contract;
+use telco_core::contract;
 use time::Date;
 use uuid::Uuid;
 
@@ -54,7 +54,7 @@ fn pass_change(
     event: Payload,
     actor: &'static str,
     dedup: String,
-) -> Change {
+) -> Change<'static> {
     Change {
         subject,
         kind,
@@ -105,7 +105,7 @@ pub async fn renewals(pool: &PgPool, today: Date, lead_days: u16) -> Result<Repo
                 last_day_to_cancel: last,
                 initial_term_end: end,
             });
-            let dedup = format!("renewal-notice:{}:{}", c.id, telco::period::iso(end));
+            let dedup = format!("renewal-notice:{}:{}", c.id, telco_core::period::iso(end));
             if record(
                 &mut tx,
                 pass_change(
@@ -128,9 +128,9 @@ pub async fn renewals(pool: &PgPool, today: Date, lead_days: u16) -> Result<Repo
             let data = Payload::of(&telco_events::contract::Renewed {
                 id: c.id,
                 renewed_on,
-                rule: telco::rules::TKG_56_3_RENEWED.id.to_owned(),
+                rule: telco_core::rules::TKG_56_3_RENEWED.id.to_owned(),
             });
-            let dedup = format!("renewed:{}:{}", c.id, telco::period::iso(end));
+            let dedup = format!("renewed:{}:{}", c.id, telco_core::period::iso(end));
             if record(
                 &mut tx,
                 pass_change(

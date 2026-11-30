@@ -1,0 +1,13 @@
+#:schema ../schema.json
+[book]
+id = "example-api"
+version = "2026-11"
+prices = "gross"
+currency = "EUR"
+
+[tax.standard]
+rates = [{ from = "2021-01-01", percent = "19" }]
+
+[kind.api-call]
+label = "API-Aufrufe"
+measure = "count"

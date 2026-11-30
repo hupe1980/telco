@@ -1,0 +1,190 @@
+{
+  "format": "telco.shadow-report.v1",
+  "snapshot_digest": "sha256:035d2e3bdfbc3ed62686037a5108c2b249ff78b29ccf7873022ff4c63db0e959",
+  "tariffs": {
+    "example-fibre@2026-11": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f"
+  },
+  "invoices": [
+    {
+      "account": "K-017",
+      "period": "2026-11",
+      "invoice": "LEG-2026-11",
+      "legacy": {
+        "net": "25.50",
+        "vat": "4.85",
+        "gross": "30.35"
+      },
+      "calculated": {
+        "net": "25.50",
+        "vat": "4.85",
+        "gross": "30.35"
+      },
+      "delta": "0.00",
+      "residual": "0.00",
+      "lines": [
+        {
+          "key": "legacy/11-base",
+          "status": "matched",
+          "item": "base",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:base:2026-11-01",
+          "legacy": "46.99",
+          "calculated": "49.99",
+          "delta": "3.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.base"
+          ]
+        },
+        {
+          "key": "legacy/11-router",
+          "status": "matched",
+          "item": "router",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:router:2026-11-01",
+          "legacy": "7.99",
+          "calculated": "4.99",
+          "delta": "-3.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.router"
+          ]
+        },
+        {
+          "key": "legacy/11-calls-mobile",
+          "status": "matched",
+          "item": "calls-mobile",
+          "rate": "19",
+          "charge_id": "usage/demo-line/00/usage:calls-mobile:00:2026-10-01",
+          "legacy": "0.38",
+          "calculated": "0.38",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.usage.calls-mobile"
+          ]
+        },
+        {
+          "key": "legacy/11-phone",
+          "status": "matched",
+          "item": "phone",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:phone:2026-11-01",
+          "legacy": "4.99",
+          "calculated": "4.99",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.phone"
+          ]
+        },
+        {
+          "key": "legacy/11-welcome",
+          "status": "matched",
+          "item": "welcome",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/discount:welcome:2026-11-01",
+          "legacy": "-30.00",
+          "calculated": "-30.00",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.discount.welcome"
+          ]
+        }
+      ]
+    },
+    {
+      "account": "K-017",
+      "period": "2026-12",
+      "invoice": "LEG-2026-12",
+      "legacy": {
+        "net": "25.18",
+        "vat": "4.79",
+        "gross": "29.97"
+      },
+      "calculated": {
+        "net": "25.18",
+        "vat": "4.79",
+        "gross": "29.97"
+      },
+      "delta": "0.00",
+      "residual": "0.00",
+      "lines": [
+        {
+          "key": "telco/correction/demo-line/recurring/base/19",
+          "status": "added",
+          "item": "base",
+          "rate": "19",
+          "charge_id": "correction/demo-line/recurring/base/19",
+          "legacy": null,
+          "calculated": "3.00",
+          "delta": "3.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.base"
+          ]
+        },
+        {
+          "key": "telco/correction/demo-line/recurring/router/19",
+          "status": "added",
+          "item": "router",
+          "rate": "19",
+          "charge_id": "correction/demo-line/recurring/router/19",
+          "legacy": null,
+          "calculated": "-3.00",
+          "delta": "-3.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.router"
+          ]
+        },
+        {
+          "key": "legacy/12-base",
+          "status": "matched",
+          "item": "base",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:base:2026-12-01",
+          "legacy": "49.99",
+          "calculated": "49.99",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.base"
+          ]
+        },
+        {
+          "key": "legacy/12-phone",
+          "status": "matched",
+          "item": "phone",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:phone:2026-12-01",
+          "legacy": "4.99",
+          "calculated": "4.99",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.phone"
+          ]
+        },
+        {
+          "key": "legacy/12-router",
+          "status": "matched",
+          "item": "router",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/recurring:router:2026-12-01",
+          "legacy": "4.99",
+          "calculated": "4.99",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.recurring.router"
+          ]
+        },
+        {
+          "key": "legacy/12-welcome",
+          "status": "matched",
+          "item": "welcome",
+          "rate": "19",
+          "charge_id": "advance/demo-line/glasfaser-1000@example-fibre@2026-11/discount:welcome:2026-12-01",
+          "legacy": "-30.00",
+          "calculated": "-30.00",
+          "delta": "0.00",
+          "evidence": [
+            "plan.glasfaser-1000.discount.welcome"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
-use telco::Refusal;
+use telco_core::Refusal;
 
 /// An RFC 9457 problem. Its `type` URL is derived from the code when it is written.
 #[derive(Debug, Clone)]
@@ -86,6 +86,11 @@ impl Problem {
         self
     }
 
+    /// HTTP status carried by this problem.
+    pub const fn status(&self) -> StatusCode {
+        self.status
+    }
+
     /// The stable code.
     pub fn code(&self) -> &'static str {
         self.code
@@ -145,25 +150,59 @@ impl From<JsonRejection> for Problem {
             return Self::new(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "request.too-large",
-                "the body exceeds 64 KiB",
-            );
+                "Der Inhalt überschreitet 64 KiB.",
+            )
+            .pointer("");
         }
-        // serde messages for wrong types quote the offending value, which may be personal
-        // data; only unknown and missing field names are passed through.
-        let text = r.body_text();
-        let detail = ["unknown field", "missing field"]
-            .iter()
-            .find_map(|k| {
-                text.find(k).map(|i| {
-                    text[i..]
-                        .split(" at line")
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-            })
-            .unwrap_or_else(|| "the body is not valid JSON of the expected shape".to_owned());
-        Self::invalid("request.invalid", detail)
+        // Field names in unknown-field errors and offending values can be personal data.
+        // Only expose a typed location for data errors, never the deserializer's message.
+        let mut source = match &r {
+            JsonRejection::JsonDataError(_) => std::error::Error::source(&r),
+            _ => None,
+        };
+        while let Some(error) = source {
+            if let Some(error) =
+                error.downcast_ref::<serde_path_to_error::Error<serde_json::Error>>()
+            {
+                return Self::data_error(error, "request.invalid");
+            }
+            source = error.source();
+        }
+        Self::invalid(
+            "request.invalid",
+            "Der JSON-Inhalt hat ein ungültiges Format.",
+        )
+        .pointer("")
+    }
+}
+
+impl Problem {
+    /// A typed data error as a problem under `code`, located by a JSON pointer. Field names
+    /// in unknown-field errors and offending values can be personal data: the message is
+    /// never echoed.
+    pub(crate) fn data_error(
+        error: &serde_path_to_error::Error<serde_json::Error>,
+        code: &'static str,
+    ) -> Self {
+        if error.inner().to_string().starts_with("unknown field") {
+            return Self::invalid(code, "Die Anfrage enthält ein unbekanntes Feld.").pointer("");
+        }
+        let mut pointer = String::new();
+        for segment in error.path() {
+            use serde_path_to_error::Segment;
+            match segment {
+                Segment::Map { key } => {
+                    pointer.push('/');
+                    pointer.push_str(&key.replace('~', "~0").replace('/', "~1"));
+                }
+                Segment::Seq { index } => {
+                    pointer.push('/');
+                    pointer.push_str(&index.to_string());
+                }
+                _ => break,
+            }
+        }
+        Self::invalid(code, "Das Feld fehlt oder hat ein ungültiges Format.").pointer(&pointer)
     }
 }
 

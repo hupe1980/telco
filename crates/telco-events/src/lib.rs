@@ -456,6 +456,43 @@ pub mod customer {
 
 /// `de.telco.subscription.*` — emitted by contractd.
 pub mod subscription {
+    /// An operator approved the statutory compensation for a missed appointment.
+    pub const APPOINTMENT_CREDIT_APPROVED: &str =
+        "de.telco.subscription.appointment-credit-approved";
+
+    /// Identifiers for retrieving the immutable award from the source.
+    #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+    #[serde(deny_unknown_fields)]
+    pub struct AppointmentCreditApproved {
+        /// The subscription on which the visit was agreed.
+        pub id: uuid::Uuid,
+        /// The appointment case that owns the award.
+        pub case_id: uuid::Uuid,
+    }
+
+    impl crate::Event for AppointmentCreditApproved {
+        const TYPE: &'static str = APPOINTMENT_CREDIT_APPROVED;
+    }
+
+    /// A reviewer approved compensation for a complete service outage.
+    pub const OUTAGE_CREDIT_APPROVED: &str = "de.telco.subscription.outage-credit-approved";
+
+    /// Identifies the frozen outage award at the contract service.
+    #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+    #[serde(deny_unknown_fields)]
+    pub struct OutageCreditApproved {
+        /// Subscription affected by the outage.
+        pub id: uuid::Uuid,
+        /// Outage case that owns the award.
+        pub case_id: uuid::Uuid,
+    }
+
+    impl crate::Event for OutageCreditApproved {
+        const TYPE: &'static str = OUTAGE_CREDIT_APPROVED;
+    }
+
     /// `de.telco.subscription.activated`: The service works from this day; billing starts.
     pub const ACTIVATED: &str = "de.telco.subscription.activated";
 
@@ -642,6 +679,24 @@ pub mod test {
     }
 }
 
+/// Usage batch completion from usaged.
+pub mod usage {
+    /// A redacted receipt is ready for a completed batch.
+    pub const BATCH_RECONCILED: &str = "de.telco.usage.batch-reconciled";
+
+    /// The reference of the receipt, readable under the caller's own role.
+    #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+    #[serde(deny_unknown_fields)]
+    pub struct BatchReconciled {
+        /// The batch UUID.
+        pub id: uuid::Uuid,
+    }
+    impl crate::Event for BatchReconciled {
+        const TYPE: &'static str = BATCH_RECONCILED;
+    }
+}
+
 /// The registry: every type in one list, so the catalogue, the strict reader and the
 /// schemas cannot disagree.
 macro_rules! registry {
@@ -678,6 +733,11 @@ macro_rules! registry {
                     s.insert("$id".to_owned(), dataschema(kind).into());
                     s.insert("title".to_owned(), kind.into());
                     s.insert("description".to_owned(), $meaning.into());
+                    let object = s.ensure_object();
+                    object.sort_keys();
+                    for value in object.values_mut() {
+                        value.sort_all_objects();
+                    }
                     return Some(s);
                 }
             )*
@@ -769,6 +829,11 @@ registry![
         "The service works from this day; billing starts."
     ),
     (
+        subscription::AppointmentCreditApproved,
+        sources::CONTRACTD,
+        "An operator approved compensation for a missed appointment: subscription and case id."
+    ),
+    (
         subscription::Created,
         sources::CONTRACTD,
         "A subscription was ordered."
@@ -782,6 +847,11 @@ registry![
         subscription::IdentifierAssigned,
         sources::CONTRACTD,
         "A line id, number or key was assigned from a date."
+    ),
+    (
+        subscription::OutageCreditApproved,
+        sources::CONTRACTD,
+        "Compensation approved for a complete outage: subscription and case id."
     ),
     (
         subscription::PlanChanged,
@@ -807,6 +877,11 @@ registry![
         subscription::Voided,
         sources::CONTRACTD,
         "The subscription was voided with its contract."
+    ),
+    (
+        usage::BatchReconciled,
+        sources::USAGED,
+        "A voice batch has its final redacted receipt."
     ),
 ];
 
@@ -847,9 +922,11 @@ impl std::error::Error for DataError {}
 pub mod sources {
     /// Customers, billing accounts, contracts and subscriptions.
     pub const CONTRACTD: &str = "urn:telco:contractd";
+    /// Reconciled voice batches.
+    pub const USAGED: &str = "urn:telco:usaged";
     /// Bills.
     pub const BILLD: &str = "urn:telco:billd";
-    /// Any telco service: a type every service emits (the webhook test ping).
+    /// Any webhook emitter, for the on-demand test ping.
     pub const ANY: &str = "urn:telco:*";
 }
 
@@ -879,9 +956,10 @@ pub fn describe(name: &str) -> Option<&'static Type> {
 
 /// The types a service emits, by its `source`.
 pub fn emitted_by(source: &str) -> impl Iterator<Item = &'static Type> + '_ {
-    CATALOGUE
-        .iter()
-        .filter(move |t| t.source == source || t.source == sources::ANY)
+    CATALOGUE.iter().filter(move |t| {
+        t.source == source
+            || (t.source == sources::ANY && matches!(source, sources::CONTRACTD | sources::BILLD))
+    })
 }
 
 /// One event as a `CloudEvents` 1.0 structured-mode JSON envelope.
@@ -1115,6 +1193,8 @@ mod tests {
             );
             let owner = if t.name.starts_with("de.telco.bill.") {
                 sources::BILLD
+            } else if t.name.starts_with("de.telco.usage.") {
+                sources::USAGED
             } else if t.name.starts_with("de.telco.test.") {
                 sources::ANY
             } else {
@@ -1124,6 +1204,7 @@ mod tests {
         }
         // Its three bill types and the test ping every service sends.
         assert_eq!(emitted_by(sources::BILLD).count(), 4);
+        assert_eq!(emitted_by(sources::USAGED).count(), 1);
         assert!(describe("de.telco.nothing.here").is_none());
     }
 

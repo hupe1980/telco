@@ -16,6 +16,35 @@ macro_rules! ctx {
 }
 
 #[tokio::test]
+async fn customer_pages_reach_equal_names_across_the_boundary() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    for i in 0..22 {
+        c.call("POST", "/customers", Some(json!({ "name": format!("Muster {}", i / 8), "street": "S", "postcode": "1", "city": "C", "consumer": true, "salutation": "sie" }))).await;
+    }
+    let (_, many) = c.call("GET", "/customers?q=Muster", None).await;
+    assert_eq!(many["items"].as_array().unwrap().len(), 20, "at most 20");
+    let cursor = many["next"].as_str().unwrap();
+    let (s, rest) = c
+        .call("GET", &format!("/customers?q=Muster&after={cursor}"), None)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{rest}");
+    assert!(rest["next"].is_null());
+    let ids: std::collections::BTreeSet<_> = [many, rest]
+        .into_iter()
+        .flat_map(|p| {
+            p["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["id"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(ids.len(), 22, "equal names cross the page boundary once");
+    c.finish().await;
+}
+
+#[tokio::test]
 async fn search_contracts_timeline_holds_and_books() {
     let c = ctx!(date!(2026 - 10 - 01));
     let (customer, account, contract) = c.signup().await;
@@ -27,21 +56,20 @@ async fn search_contracts_timeline_holds_and_books() {
     );
     let (s, hits) = c.call("GET", "/customers?q=muster", None).await;
     assert_eq!(s, StatusCode::OK, "{hits}");
-    assert_eq!(hits[0]["id"], customer.as_str());
-    let number = hits[0]["accounts"][0]["number"]
+    assert_eq!(hits["items"][0]["id"], customer.as_str());
+    let number = hits["items"][0]["accounts"][0]["number"]
         .as_str()
         .unwrap()
         .to_owned();
     assert!(number.starts_with("KD-"), "{hits}");
     let (_, by_number) = c.call("GET", &format!("/customers?q={number}"), None).await;
-    assert_eq!(by_number[0]["id"], customer.as_str());
+    assert_eq!(by_number["items"][0]["id"], customer.as_str());
     let (_, none) = c.call("GET", "/customers?q=%25%25", None).await;
-    assert_eq!(none, json!([]), "a % is a character, not a wildcard");
-    for i in 0..22 {
-        c.call("POST", "/customers", Some(json!({ "name": format!("Muster {i:02}"), "street": "S", "postcode": "1", "city": "C", "consumer": true, "salutation": "sie" }))).await;
-    }
-    let (_, many) = c.call("GET", "/customers?q=Muster", None).await;
-    assert_eq!(many.as_array().unwrap().len(), 20, "at most 20");
+    assert_eq!(
+        none,
+        json!({"items": [], "next":null}),
+        "a % is a character, not a wildcard"
+    );
     // The account's contracts with their dates.
     let (s, contracts) = c
         .call(
@@ -106,7 +134,10 @@ async fn search_contracts_timeline_holds_and_books() {
     assert_eq!(s, StatusCode::NOT_FOUND);
     // Holds across accounts: none yet.
     let (s, holds) = c.call("GET", "/holds", None).await;
-    assert_eq!((s, holds), (StatusCode::OK, json!([])));
+    assert_eq!(
+        (s, holds),
+        (StatusCode::OK, json!({"items":[],"next":null}))
+    );
     c.finish().await;
 }
 
@@ -134,9 +165,33 @@ async fn every_open_hold_is_listed_with_its_customer_and_fix() {
     .await;
     c.set_today(date!(2026 - 10 - 05)).await;
     let (_, holds) = c.call("GET", "/holds", None).await;
-    let h = &holds[0];
+    let h = &holds["items"][0];
     assert_eq!(h["name"], "Amt Musterstadt", "{holds}");
     assert!(h["customer_number"].as_str().unwrap().starts_with("KD-"));
     assert_eq!(h["fix"]["field"], "invoice_email");
+    // Same-day holds cross the historical 500-row ceiling. Each account-month stays reachable.
+    sqlx::query("INSERT INTO facts(subject, kind, business_date, data, actor)
+        SELECT $1, 'bill-held', DATE '2026-10-05',
+          jsonb_build_object('period', to_char(DATE '2000-01-01' + n * interval '1 month', 'YYYY-MM'), 'code', 'test'), 'test'
+        FROM generate_series(0, 549) AS n")
+        .bind(format!("billing-account/{}", acc["id"].as_str().unwrap()))
+        .execute(&c.pool).await.unwrap();
+    let mut url = "/holds".to_owned();
+    let mut seen = std::collections::BTreeSet::new();
+    loop {
+        let (s, page) = c.call("GET", &url, None).await;
+        assert_eq!(s, StatusCode::OK, "{page}");
+        let rows = page["items"].as_array().unwrap();
+        assert!(rows.len() <= 50);
+        for row in rows {
+            assert!(seen.insert(row["period"].as_str().unwrap().to_owned()));
+        }
+        let Some(next) = page["next"].as_str() else {
+            break;
+        };
+        assert_eq!(rows.len(), 50);
+        url = format!("/holds?after={next}");
+    }
+    assert_eq!(seen.len(), 550);
     c.finish().await;
 }

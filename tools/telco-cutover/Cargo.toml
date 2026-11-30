@@ -1,0 +1,35 @@
+[package]
+name = "telco-cutover"
+description = "Operator tool for the approved cutover of a fresh billing estate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+accountingd = { path = "../../services/accountingd" }
+billd = { path = "../../services/billd" }
+contractd = { path = "../../services/contractd" }
+telco = { path = "../../crates/telco" }
+telco-core = { workspace = true }
+telco-service = { workspace = true }
+clap = { workspace = true, features = ["env"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+http-body-util = { workspace = true }
+reqwest = { workspace = true }
+time = { workspace = true }
+telco-service = { workspace = true, features = ["testing"] }
+tokio-util = { version = "0.7", default-features = false }
+tower = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

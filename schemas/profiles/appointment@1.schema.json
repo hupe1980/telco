@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-utility-stack:appointment:1",
+  "title": "appointment@1",
+  "description": "A field visit was agreed, done, failed or called off. A profile of TMF646 Appointment (v4): its status values, with the fields a receiver that owes or refuses compensation for a missed visit decides by (§ 58 TKG, telco). Any field-service system emits it; any role that ordered the visit consumes it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile",
+    "client_reference",
+    "status",
+    "on"
+  ],
+  "properties": {
+    "profile": {
+      "const": "appointment@1"
+    },
+    "client_reference": {
+      "description": "The reference the ordering party gave the visit, unchanged; `subject` carries the same value (REF-2).",
+      "$ref": "urn:open-utility-stack:common:reference:1#/$defs/ClientReference"
+    },
+    "appointment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "description": "The field-service system's own id for the appointment.",
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 128
+        }
+      }
+    },
+    "status": {
+      "description": "TMF646 AppointmentStatusType.",
+      "enum": [
+        "confirmed",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "on": {
+      "description": "The day of the visit.",
+      "$ref": "urn:open-utility-stack:common:time:1#/$defs/ZonedDate"
+    },
+    "from": {
+      "description": "Start of the agreed slot, local time.",
+      "$ref": "urn:open-utility-stack:common:time:1#/$defs/LocalTime"
+    },
+    "until": {
+      "description": "End of the agreed slot, local time.",
+      "$ref": "urn:open-utility-stack:common:time:1#/$defs/LocalTime"
+    },
+    "performer": {
+      "description": "The firm that comes or came.",
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 120
+    },
+    "reason": {
+      "description": "Why it failed or was called off, in a sentence staff read.",
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 200
+    },
+    "responsible": {
+      "description": "Whose side a failed visit fell on, where the sender says.",
+      "enum": [
+        "firm",
+        "client",
+        "customer",
+        "nobody"
+      ]
+    },
+    "disputed": {
+      "description": "The two sides tell it differently; nothing is settled by it yet.",
+      "type": "boolean"
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$"
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "confirmed"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "reason"
+              ]
+            },
+            {
+              "required": [
+                "responsible"
+              ]
+            },
+            {
+              "required": [
+                "disputed"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "from"
+              ]
+            },
+            {
+              "required": [
+                "until"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

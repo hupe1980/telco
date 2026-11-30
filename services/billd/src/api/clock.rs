@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::State;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use telco::period::date_str;
+use telco_core::period::date_str;
 use telco_service::problem::Problem;
 use time::Date;
 
@@ -13,7 +13,7 @@ use super::{AppState, Body};
 use crate::passes;
 
 pub async fn get(State(s): State<AppState>) -> Json<Value> {
-    Json(json!({ "today": telco::period::iso(s.today()), "kind": "test" }))
+    Json(json!({ "today": telco_core::period::iso(s.today()), "kind": "test" }))
 }
 
 #[derive(Deserialize)]
@@ -30,7 +30,8 @@ pub async fn set(
 ) -> Result<Json<Value>, Problem> {
     s.clock.set(b.today);
     let report = passes::run_all(&s, b.today).await?;
+    crate::purge_voice_evidence(&s).await?;
     Ok(Json(
-        json!({ "today": telco::period::iso(b.today), "kind": "test", "passes": report }),
+        json!({ "today": telco_core::period::iso(b.today), "kind": "test", "passes": report }),
     ))
 }

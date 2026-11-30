@@ -3,7 +3,7 @@
 # Desk's views, each as a full image and a 640 px thumbnail in site/static/screenshots/.
 #
 # Needs the estate with a played year and the Desk's dev edge:
-#   just db-reset && just dev        # contractd, billd and the Desk on a test clock
+#   just db-reset && just dev        # the services and the Desk on a test clock
 #   just seed                        # a year of bills
 #   just screenshots
 set -euo pipefail
@@ -47,10 +47,10 @@ thumb() {
 }
 
 # The account and bill to show: the first demo customer and their first bill.
-account=$(api "contractd/customers?q=Anna" | jq -r '.[0].accounts[0].id')
+account=$(api "contractd/customers?q=Anna" | jq -r '.items[0].accounts[0].id')
 [ "$account" != null ] || { echo "no demo customer: run just seed first" >&2; exit 1; }
 bill=$(api "billd/billing-accounts/$account/bills" | jq -r '[.[] | select(.kind=="invoice")][0].id')
-held=$(api "billd/holds" | jq -r '.[0].billing_account // empty')
+held=$(api "billd/holds" | jq -r '.items[0].billing_account // empty')
 book=$(api "billd/price-books" | jq -r '[.[] | select(.id=="example-fibre")] | sort_by(.version) | last.reference')
 older=$(api "billd/price-books" | jq -r '[.[] | select(.id=="example-fibre")] | sort_by(.version) | if length > 1 then .[-2].reference else empty end')
 

@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useId, useState } from "react";
-import { billd, contractd, ok } from "../api/client";
-import type { BookView, Clock, Listed, Quote, SignupAnswer } from "../api/types";
+import { useId, useState } from "react";
+import { ApiError, billd, contractd, ok } from "../api/client";
+import type { BookView, Health, Listed, Quote, Signup, SignupAnswer } from "../api/types";
 import { date, eur, month } from "../lib/format";
 import { Badge, Button, Card, Field, Loading, Page, Problem } from "../ui/bits";
 
@@ -19,6 +19,7 @@ function usePlans() {
         ),
       );
       const views = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      if (views.length === 0 && settled[0]?.status === "rejected") throw settled[0].reason;
       return views.flatMap((v) =>
         v.plans.map((p) => ({
           ref: `${v.reference}/${p.id}`,
@@ -36,15 +37,17 @@ function Choice({
   value,
   onChange,
   options,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  placeholder?: string;
 }) {
   const id = useId();
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 gap-1">
       <label htmlFor={id} className="text-sm text-muted">
         {label}
       </label>
@@ -52,8 +55,13 @@ function Choice({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-line bg-raise px-3 py-2 outline-none focus:border-accent"
+        className="w-full min-w-0 rounded-lg border border-line bg-raise px-3 py-2 outline-none focus:border-accent"
       >
+        {placeholder && (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        )}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -87,57 +95,47 @@ function Check({
 }
 
 /** The quote as the customer will read it: the sentence, then the first bill's lines. */
-function QuoteCard({ plan, start }: { plan: string; start: string }) {
-  const q = useQuery({
-    queryKey: ["quote", plan, start],
-    enabled: Boolean(plan && start),
-    queryFn: () => ok<Quote>("billd", billd.GET("/quote", { params: { query: { plan, start } } })),
-    placeholderData: (previous) => previous,
-  });
+function QuoteCard({ quote }: { quote: Quote }) {
   return (
-    <Card title="Was es kostet" tone="accent" aside={q.isFetching ? "rechnet …" : "wie es abgerechnet wird"}>
-      {q.isError && <Problem error={q.error} />}
-      {!q.data && !q.isError && <Loading what="Das Angebot" />}
-      {q.data && (
-        <div className="grid gap-3">
-          <p className="text-lg font-semibold" aria-live="polite">
-            {q.data.sentence}
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="pb-1 text-left text-xs text-muted">
-                Erste Rechnung · {month(q.data.first.period)}
-              </caption>
-              <tbody>
-                {q.data.first.lines.map((l) => (
-                  <tr key={`${l.label}-${l.from}`} className="border-t border-line align-top">
-                    <td className="py-1.5">
-                      {l.label}
-                      <span className="block text-xs text-muted">{l.why.join(" ")}</span>
-                    </td>
-                    <td className="py-1.5 pl-3 text-right tabular-nums">{eur(l.amount)}</td>
-                  </tr>
-                ))}
-                <tr className="border-t border-line font-semibold">
-                  <td className="py-1.5">Summe</td>
-                  <td className="py-1.5 pl-3 text-right tabular-nums">{eur(q.data.first.gross)}</td>
+    <Card title="Was es kostet" tone="accent">
+      <div className="grid gap-3">
+        <p className="text-lg font-semibold" aria-live="polite">
+          {quote.sentence}
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <caption className="pb-1 text-left text-xs text-muted">
+              Erste Rechnung · {month(quote.first.period)}
+            </caption>
+            <tbody>
+              {quote.first.lines.map((l) => (
+                <tr key={`${l.label}-${l.from}`} className="border-t border-line align-top">
+                  <td className="py-1.5">
+                    {l.label}
+                    <span className="block text-xs text-muted">{l.why.join(" ")}</span>
+                  </td>
+                  <td className="py-1.5 pl-3 text-right tabular-nums">{eur(l.amount)}</td>
                 </tr>
-              </tbody>
-            </table>
-          </div>
-          {q.data.steps.length > 1 && (
-            <ul className="flex flex-wrap gap-2 text-xs">
-              {q.data.steps.map((s) => (
-                <li key={s.from}>
-                  <Badge>
-                    ab {month(s.from)}: {eur(s.gross)}
-                  </Badge>
-                </li>
               ))}
-            </ul>
-          )}
+              <tr className="border-t border-line font-semibold">
+                <td className="py-1.5">Summe</td>
+                <td className="py-1.5 pl-3 text-right tabular-nums">{eur(quote.first.gross)}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      )}
+        {quote.steps.length > 1 && (
+          <ul className="flex flex-wrap gap-2 text-xs">
+            {quote.steps.map((s) => (
+              <li key={s.from}>
+                <Badge>
+                  ab {month(s.from)}: {eur(s.gross)}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }
@@ -145,11 +143,11 @@ function QuoteCard({ plan, start }: { plan: string; start: string }) {
 export function Neukunde() {
   const plans = usePlans();
   const clock = useQuery({
-    queryKey: ["clock", "contractd"],
-    queryFn: () => ok<Clock>("contractd", contractd.GET("/clock")),
+    queryKey: ["health", "contractd"],
+    queryFn: () => ok<Health>("contractd", contractd.GET("/health")),
     retry: false,
   });
-  const today = clock.data?.today ?? new Date().toISOString().slice(0, 10);
+  const today = clock.isSuccess ? clock.data.today : "";
   const [name, setName] = useState("");
   const [street, setStreet] = useState("");
   const [postcode, setPostcode] = useState("");
@@ -160,41 +158,28 @@ export function Neukunde() {
   const [chosen, setPlan] = useState("");
   const [start, setStart] = useState("");
   const [months, setMonths] = useState("24");
-  const [approved, setApproved] = useState(true);
+  const [approved, setApproved] = useState(false);
   // One order per form: a press repeated after a lost answer replays, never signs twice.
   const [order] = useState(() => `DESK-${crypto.randomUUID()}`);
   // A consumer is offered the gross-priced books first, a business the net ones.
   const offered = [...(plans.data ?? [])].sort(
     (a, b) => Number(b.gross === consumer) - Number(a.gross === consumer),
   );
-  const plan = (chosen && offered.some((p) => p.ref === chosen) ? chosen : "") || offered[0]?.ref || "";
+  const selected = chosen || (offered.length === 1 ? offered[0]?.ref : "");
+  const plan = offered.find((p) => p.ref === selected)?.ref ?? "";
   const from = start || today;
-  // The quote follows the typing without asking on every key.
-  const quoteStart = useDeferredValue(/^\d{4}-\d{2}-\d{2}$/.test(from) ? from : today);
-  const sign = useMutation({
-    mutationFn: () =>
-      ok<SignupAnswer>(
-        "contractd",
-        contractd.POST("/signups", {
-          body: {
-            order_reference: order,
-            probe: false,
-            concluded_on: today,
-            customer: { name, street, postcode, city, consumer, salutation: salutation as "sie" | "du" },
-            account: { payment_method: "transfer", ...(email ? { invoice_email: email } : {}) },
-            contract: {
-              start: from,
-              initial_months: Number(months),
-              notice_months: 1,
-              renews: true,
-              summary_before_conclusion: false,
-              ...(approved ? { approved_on: today } : {}),
-            },
-            subscriptions: [{ product: plans.data?.find((p) => p.ref === plan)?.name ?? plan, plan }],
-          },
-        }),
-      ),
+  const quote = useQuery({
+    queryKey: ["quote", plan, from],
+    enabled: Boolean(plan && from),
+    queryFn: () => ok<Quote>("billd", billd.GET("/quote", { params: { query: { plan, start: from } } })),
   });
+  const sign = useMutation({
+    mutationFn: (body: Signup) => ok<SignupAnswer>("contractd", contractd.POST("/signups", { body })),
+  });
+  const retryOrder =
+    sign.error instanceof ApiError && (sign.error.status === 0 || sign.error.status >= 500)
+      ? sign.variables
+      : undefined;
   if (sign.data) {
     const a = sign.data;
     return (
@@ -220,87 +205,166 @@ export function Neukunde() {
       </Page>
     );
   }
-  const ready = name && street && postcode && city && plan && /^\d{4}-\d{2}-\d{2}$/.test(from);
+  const ready =
+    name.trim() &&
+    street.trim() &&
+    postcode.trim() &&
+    city.trim() &&
+    today &&
+    quote.isSuccess &&
+    !sign.isPending;
   return (
-    <Page
-      title="Neukunde"
-      lead="Ein Vertrag in einem Schritt: Kunde, Konto, Vertrag und Anschluss. Der Preis rechts ist der, der abgerechnet wird."
-    >
+    <Page title="Neukunde" lead="Kundendaten erfassen, Tarif wählen und das Angebot prüfen.">
+      {clock.isError && <Problem error={clock.error} />}
       {plans.isError && <Problem error={plans.error} />}
-      <div className="grid gap-4 lg:grid-cols-[1fr_minmax(0,26rem)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <form
-          className="grid content-start gap-4"
+          id="signup-form"
+          className="grid grid-cols-1 content-start gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready) sign.mutate();
+            if (retryOrder) sign.mutate(retryOrder);
+            else if (ready)
+              sign.mutate({
+                order_reference: order,
+                probe: false,
+                concluded_on: today,
+                customer: { name, street, postcode, city, consumer, salutation: salutation as "sie" | "du" },
+                account: { payment_method: "transfer", ...(email ? { invoice_email: email } : {}) },
+                contract: {
+                  start: from,
+                  initial_months: Number(months),
+                  notice_months: 1,
+                  renews: true,
+                  summary_before_conclusion: false,
+                  ...(approved ? { approved_on: today } : {}),
+                },
+                subscriptions: [{ product: plans.data?.find((p) => p.ref === plan)?.name ?? plan, plan }],
+              });
           }}
         >
-          <Card title="Kunde">
-            <div className="grid gap-3">
-              <Field label="Name" value={name} onChange={setName} autoFocus />
-              <Field label="Straße und Hausnummer" value={street} onChange={setStreet} />
-              <div className="grid grid-cols-[8rem_1fr] gap-3">
-                <Field label="PLZ" value={postcode} onChange={setPostcode} />
-                <Field label="Ort" value={city} onChange={setCity} />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Choice
-                  label="Anrede in Briefen"
-                  value={salutation}
-                  onChange={setSalutation}
-                  options={[
-                    { value: "sie", label: "Sie" },
-                    { value: "du", label: "du" },
-                  ]}
-                />
-                <Field label="Rechnungs-E-Mail (optional)" type="email" value={email} onChange={setEmail} />
-              </div>
-              <Check label="Verbraucher (§ 13 BGB)" checked={consumer} onChange={setConsumer} />
-            </div>
-          </Card>
-          <Card title="Vertrag">
-            <div className="grid gap-3">
-              {plans.isPending && <Loading what="Die Tarife" />}
-              {plans.data && (
-                <Choice
-                  label="Tarif"
-                  value={plan}
-                  onChange={setPlan}
-                  options={offered.map((p) => ({
-                    value: p.ref,
-                    label: `${p.name}${p.regular ? ` · ${eur(p.regular)} im Monat` : ""} · ${p.ref.split("/")[0]}`,
-                  }))}
-                />
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Beginn" type="date" value={from} onChange={setStart} />
-                <Choice
-                  label="Mindestlaufzeit"
-                  value={months}
-                  onChange={setMonths}
-                  options={[
-                    { value: "24", label: "24 Monate" },
-                    { value: "12", label: "12 Monate" },
-                    { value: "1", label: "1 Monat" },
-                  ]}
+          <fieldset
+            disabled={sign.isPending || Boolean(retryOrder)}
+            className="grid min-w-0 grid-cols-1 gap-4"
+          >
+            <Card title="Kunde">
+              <div className="grid gap-3">
+                <Field label="Name" value={name} onChange={setName} autoFocus />
+                <Field label="Straße und Hausnummer" value={street} onChange={setStreet} />
+                <div className="grid grid-cols-[8rem_1fr] gap-3">
+                  <Field label="PLZ" value={postcode} onChange={setPostcode} />
+                  <Field label="Ort" value={city} onChange={setCity} />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Choice
+                    label="Anrede in Briefen"
+                    value={salutation}
+                    onChange={setSalutation}
+                    options={[
+                      { value: "sie", label: "Sie" },
+                      { value: "du", label: "du" },
+                    ]}
+                  />
+                  <Field label="Rechnungs-E-Mail (optional)" type="email" value={email} onChange={setEmail} />
+                </div>
+                <Check
+                  label="Verbraucher (§ 13 BGB)"
+                  checked={consumer}
+                  onChange={(v) => {
+                    setConsumer(v);
+                    setApproved(false);
+                  }}
                 />
               </div>
-              <Check
-                label="Vertragszusammenfassung heute bestätigt (§ 54 Abs. 3 TKG)"
-                checked={approved}
-                onChange={setApproved}
-              />
-            </div>
-          </Card>
+            </Card>
+            <Card title="Vertrag">
+              <div className="grid gap-3">
+                {plans.isPending && <Loading what="Die Tarife" />}
+                {offered.length > 0 && (
+                  <Choice
+                    label="Tarif"
+                    value={plan}
+                    placeholder="Tarif wählen"
+                    onChange={(v) => {
+                      setPlan(v);
+                      setApproved(false);
+                    }}
+                    options={offered.map((p) => ({
+                      value: p.ref,
+                      label: `${p.name}${p.regular ? ` · ${eur(p.regular)} im Monat` : ""} · ${p.ref.split("/")[0]}`,
+                    }))}
+                  />
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label="Beginn"
+                    type="date"
+                    value={from}
+                    onChange={(v) => {
+                      setStart(v);
+                      setApproved(false);
+                    }}
+                  />
+                  <Choice
+                    label="Mindestlaufzeit"
+                    value={months}
+                    onChange={(v) => {
+                      setMonths(v);
+                      setApproved(false);
+                    }}
+                    options={[
+                      { value: "24", label: "24 Monate" },
+                      { value: "12", label: "12 Monate" },
+                      { value: "1", label: "1 Monat" },
+                    ]}
+                  />
+                </div>
+                <Check
+                  label="Vertragszusammenfassung heute bestätigt (§ 54 Abs. 3 TKG)"
+                  checked={approved}
+                  onChange={setApproved}
+                />
+              </div>
+            </Card>
+          </fieldset>
           {sign.isError && <Problem error={sign.error} />}
-          <div className="flex justify-end">
-            <Button type="submit" variant="primary" isDisabled={!ready || sign.isPending}>
-              Vertrag anlegen
-            </Button>
-          </div>
+          {retryOrder && (
+            <p>
+              Der Auftragsstatus ist unklar. Senden Sie denselben Auftrag erneut, um die Bestätigung
+              abzurufen.
+            </p>
+          )}
         </form>
         <div className="lg:sticky lg:top-4 lg:self-start">
-          {plan && <QuoteCard plan={plan} start={quoteStart} />}
+          {quote.isError && (
+            <div className="grid justify-items-start gap-2">
+              <Problem error={quote.error} />
+              <Button onPress={() => void quote.refetch()} isDisabled={quote.isFetching}>
+                Angebot erneut laden
+              </Button>
+            </div>
+          )}
+          {quote.isFetching && !quote.data && <Loading what="Das Angebot" />}
+          {quote.isSuccess && <QuoteCard quote={quote.data} />}
+          {plans.isSuccess && offered.length === 0 && (
+            <p>Kein Tarif verfügbar. Prüfen Sie die geladenen Preisbücher.</p>
+          )}
+          {offered.length > 0 && !plan && (
+            <Card title="Angebot">
+              <p className="text-sm text-muted">
+                Wählen Sie einen Tarif, um die erste Rechnung und spätere Preisstufen zu sehen.
+              </p>
+            </Card>
+          )}
+        </div>
+        <div className="flex justify-end lg:col-start-1">
+          <Button form="signup-form" type="submit" variant="primary" isDisabled={!ready && !retryOrder}>
+            {sign.isPending
+              ? "Vertrag wird angelegt …"
+              : retryOrder
+                ? "Denselben Auftrag erneut senden"
+                : "Vertrag anlegen"}
+          </Button>
         </div>
       </div>
     </Page>

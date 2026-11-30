@@ -2,11 +2,21 @@
 
 const money = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 
+const signedMoney = new Intl.NumberFormat("de-DE", {
+  style: "currency",
+  currency: "EUR",
+  signDisplay: "exceptZero",
+});
+
 /** „96,10 €" from "96.10". */
-export function eur(amount: string | number | null | undefined): string {
+export function eur(amount: string | number | null | undefined, signed = false): string {
   if (amount === null || amount === undefined || amount === "") return "—";
+  const format = signed ? signedMoney : money;
+  if (typeof amount === "string" && /^[+-]?\d+(?:\.\d+)?$/.test(amount)) {
+    return format.format(amount as Intl.StringNumericLiteral);
+  }
   const n = typeof amount === "number" ? amount : Number(amount);
-  return Number.isFinite(n) ? money.format(n) : String(amount);
+  return Number.isFinite(n) ? format.format(n) : String(amount);
 }
 
 /** „05.10.2026" from "2026-10-05". */
@@ -67,6 +77,8 @@ const EVENTS: Record<string, string> = {
   "de.telco.contract.term-extended": "Laufzeit verlängert",
   "de.telco.contract.ended": "Vertrag beendet",
   "de.telco.subscription.created": "Anschluss bestellt",
+  "de.telco.subscription.outage-credit-approved": "Ausfallentschädigung freigegeben",
+  "de.telco.subscription.appointment-credit-approved": "Terminentschädigung freigegeben",
   "de.telco.subscription.activated": "Anschluss aktiv",
   "de.telco.subscription.restricted": "Gesperrt",
   "de.telco.subscription.restriction-lifted": "Entsperrt",

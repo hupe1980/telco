@@ -102,6 +102,13 @@
     table.hline(stroke: 0.8pt + ink),
     [*#d.gross_label*], [*#d.gross*],
   )
+  if d.data_volumes.len() > 0 {
+    heading(level: 2)[Datenverbrauch im abgerechneten Zeitraum]
+    for (label, details) in d.data_volumes {
+      heading(level: 3, label)
+      par(details)
+    }
+  }
   if d.payment != none {
     let p = d.payment
     heading(level: 2, p.title)
@@ -116,6 +123,13 @@
       #p.text
       #if p.facts.len() > 0 { v(6pt); pairs(p.facts) }
     ]
+  }
+  if "verification" in d {
+    heading(level: 2)[Rechnung nachrechnen]
+    grid(columns: (1fr, 2.8cm), gutter: 14pt,
+      [#link(d.verification.url)[Rechnung im Kundenkonto prüfen]],
+      image(bytes(d.verification.svg), format: "svg", width: 2.6cm, alt: "QR-Code zur Rechnung im Kundenkonto"),
+    )
   }
   let objection = [#heading(level: 2)[Einwendungen] #d.objection]
   if d.contracts.len() > 0 {

@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
-use telco::bill::BillCharge;
-use telco::contract::Terms;
-use telco::document::{BillDocument, BillInput, Cited, DocumentKind, Issuer, Recipient};
-use telco::{Period, Refusal, Totals};
+use telco_core::bill::BillCharge;
+use telco_core::contract::Terms;
+use telco_core::document::{BillDocument, BillInput, Cited, DocumentKind, Issuer, Recipient};
+use telco_core::{Period, Refusal, Totals};
 use time::Date;
 use uuid::Uuid;
 
@@ -26,7 +26,7 @@ pub struct Context {
     /// The customer as of the seal.
     pub recipient: Recipient,
     /// How the account pays.
-    pub payment: telco::document::PaymentMethod,
+    pub payment: telco_core::document::PaymentMethod,
     /// Days until due.
     pub payment_terms_days: u16,
     /// Terms of the account's effective consumer contracts.
@@ -94,12 +94,12 @@ pub struct Sealing<'a> {
     /// The totals.
     pub totals: &'a Totals,
     /// The following month, an estimate.
-    pub next: Option<telco::document::NextBill>,
+    pub next: Option<telco_core::document::NextBill>,
 }
 
 /// Builds the document of a bill being sealed.
 pub fn build(issuer: &Issuer, ctx: &Context, s: &Sealing<'_>) -> Result<BillDocument, Refusal> {
-    telco::document::bill(&BillInput {
+    telco_core::document::bill(&BillInput {
         kind: s.kind,
         number: s.number,
         issued: s.issued,
@@ -228,9 +228,14 @@ async fn render_once(
 }
 
 /// The bill's PDF: stored at the first request, the stored bytes afterwards.
-pub async fn pdf(pool: &PgPool, id: Uuid, today: Date) -> Result<File, Problem> {
-    render_once(pool, id, "pdf", "application/pdf", today, |doc| {
-        telco_render::einvoice::pdf(&doc)
+pub async fn pdf(
+    pool: &PgPool,
+    id: Uuid,
+    today: Date,
+    portal: Option<String>,
+) -> Result<File, Problem> {
+    render_once(pool, id, "pdf", "application/pdf", today, move |doc| {
+        telco_render::einvoice::pdf_with_portal(&doc, portal.as_deref())
     })
     .await
 }

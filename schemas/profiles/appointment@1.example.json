@@ -1,0 +1,11 @@
+{
+  "profile": "appointment@1",
+  "client_reference": "7d1c2b9e-0a4f-4c55-8e3b-6f2a9d1e4b77",
+  "appointment": { "id": "visit-3301" },
+  "status": "failed",
+  "on": { "date": "2026-11-04", "zone": "Europe/Berlin" },
+  "performer": "Elektro Muster GmbH",
+  "reason": "Niemand angetroffen.",
+  "responsible": "customer",
+  "disputed": false
+}

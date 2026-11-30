@@ -1,0 +1,11 @@
+#:schema ../../schema.json
+[test.shared-allowance]
+plan = "prepaid-api"
+start = "2026-10-01"
+period = "2026-11"
+usage = [
+    { id = "session-a", kind = "api-call", date = "2026-11-01", quantity = 80 },
+    { id = "session-b", kind = "api-call", date = "2026-11-01", quantity = 70 },
+]
+totals = { gross = "5.00", net = "4.20", vat = "0.80" }
+lines = [["Weitere API-Aufrufe (50 Stück)", "5.00"]]

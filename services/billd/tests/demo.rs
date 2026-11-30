@@ -1,5 +1,7 @@
 //! `telco demo` against the reference services: a year, and the proof it adds up.
 
+#[path = "common/charging.rs"]
+mod charging;
 mod common;
 
 use std::sync::Arc;
@@ -8,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use axum::Router;
 use axum::routing::any;
 use serde_json::json;
-use telco_cli::demo::{Target, run};
+use telco::demo::{Target, run};
 use time::macros::date;
 
 #[tokio::test]
@@ -17,11 +19,15 @@ async fn a_year_adds_up_to_the_cent() {
         return;
     };
     // A year in under a minute.
+    let (charging_url, _, server) = charging::start(&c).await;
     let out = tokio::time::timeout(
         std::time::Duration::from_secs(60),
         run(Target {
             contractd: c.contractd_url.clone(),
             billd: c.billd_url.clone(),
+            accountingd: c.accounting_url.clone(),
+            usaged: None,
+            chargingd: charging_url,
             token: common::TOKEN.into(),
         }),
     )
@@ -41,6 +47,7 @@ async fn a_year_adds_up_to_the_cent() {
         "{}",
         out.sentence()
     );
+    server.abort();
     c.finish().await;
 }
 
@@ -66,6 +73,9 @@ async fn it_refuses_a_system_clock_before_writing_anything() {
     });
     let err = run(Target {
         contractd: url.clone(),
+        accountingd: url.clone(),
+        usaged: None,
+        chargingd: url.clone(),
         billd: url,
         token: "a-token-0123456789".into(),
     })
@@ -81,9 +91,13 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
     let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
         return;
     };
+    let (charging_url, _, server) = charging::start(&c).await;
     let out = run(Target {
         contractd: c.contractd_url.clone(),
         billd: c.billd_url.clone(),
+        accountingd: c.accounting_url.clone(),
+        usaged: None,
+        chargingd: charging_url,
         token: common::TOKEN.into(),
     })
     .await
@@ -93,7 +107,7 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
         .fetch_one(&c.pool)
         .await
         .unwrap();
-    let (number, lines) = telco_cli::why::lines(&c.billd_url, common::TOKEN, &bill, None)
+    let (number, lines) = telco::why::lines(&c.billd_url, common::TOKEN, &bill, None)
         .await
         .unwrap();
     assert!(number.starts_with("RE-"));
@@ -103,17 +117,102 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
                 .iter()
                 .all(|l| !l.why.is_empty() && l.amount.ends_with('€'))
     );
-    let (_, one) = telco_cli::why::lines(&c.billd_url, common::TOKEN, &bill, Some(1))
+    let (_, one) = telco::why::lines(&c.billd_url, common::TOKEN, &bill, Some(1))
         .await
         .unwrap();
     assert_eq!(one, lines[..1]);
-    let err = telco_cli::why::lines("http://127.0.0.1:1", common::TOKEN, &bill, None)
+    let err = telco::why::lines("http://127.0.0.1:1", common::TOKEN, &bill, None)
         .await
         .unwrap_err();
     assert!(!err.contains(common::TOKEN), "{err}");
-    let err = telco_cli::why::lines(&c.billd_url, common::TOKEN, &bill, Some(99))
+    let err = telco::why::lines(&c.billd_url, common::TOKEN, &bill, Some(99))
         .await
         .unwrap_err();
     assert!(err.contains("keine Zeile 99"), "{err}");
+    server.abort();
+    c.finish().await;
+}
+
+#[tokio::test]
+async fn sealed_rating_cases_replay_after_a_year_of_estate_changes() {
+    use telco_core::replay::BillReplay;
+    let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
+        return;
+    };
+    let (charging_url, _, server) = charging::start(&c).await;
+    let demo = run(Target {
+        contractd: c.contractd_url.clone(),
+        billd: c.billd_url.clone(),
+        accountingd: c.accounting_url.clone(),
+        usaged: None,
+        chargingd: charging_url,
+        token: common::TOKEN.into(),
+    })
+    .await
+    .unwrap();
+    assert!(demo.findings.is_empty());
+    let bills: Vec<(uuid::Uuid, String, String)> =
+        sqlx::query_as("SELECT id, number, kind FROM bills ORDER BY number")
+            .fetch_all(&c.pool)
+            .await
+            .unwrap();
+    let mut saw_usage = false;
+    let mut saw_credit = false;
+    for (id, number, kind) in bills {
+        let path = format!("/bill-replays/{number}");
+        let (status, case) = c.call("GET", &path, None).await;
+        if kind == "credit-note" {
+            assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
+            saw_credit = true;
+            continue;
+        }
+        assert_eq!(status, axum::http::StatusCode::OK, "{case}");
+        assert!(case.get("document").is_none());
+        assert!(case["expected"].get("document").is_none());
+        assert!(case["facts"].get("recipient").is_none());
+        let bytes = telco::replay::export(&c.billd_url, &id.to_string(), Some(common::TOKEN))
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            case
+        );
+        let fixture: BillReplay = serde_json::from_value(case).unwrap();
+        fixture.verify(&|r| c.billd_state.books.get(r)).unwrap();
+        assert_eq!(fixture.number, number);
+        saw_usage |= !fixture.facts.usage.is_empty();
+    }
+    assert!(saw_usage && saw_credit);
+    for (token, expected) in [
+        (None, axum::http::StatusCode::UNAUTHORIZED),
+        (
+            Some(telco_service::testing::BI_TOKEN),
+            axum::http::StatusCode::FORBIDDEN,
+        ),
+        (
+            Some(telco_service::testing::CRM_TOKEN),
+            axum::http::StatusCode::FORBIDDEN,
+        ),
+    ] {
+        assert_eq!(
+            c.raw("GET", "/bill-replays/RE-2026-000001", None, token)
+                .await
+                .0,
+            expected
+        );
+    }
+    assert!(
+        sqlx::query("UPDATE bill_replays SET facts = '{}'")
+            .execute(&c.pool)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM bill_replays")
+            .execute(&c.owner)
+            .await
+            .is_err()
+    );
+    server.abort();
     c.finish().await;
 }

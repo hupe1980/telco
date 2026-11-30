@@ -1,8 +1,6 @@
 name: Site
 
-# The docs on GitHub Pages: built on every push to main, with the Markdown twins,
-# llms.txt, the event schemas at /schemas/events/<type>.json (each event's
-# `dataschema` points there) and the AsyncAPI document at /schemas/asyncapi.json.
+# Publish the Zola build and its generated API schemas.
 on:
   push:
     branches: [main]
@@ -30,9 +28,11 @@ jobs:
       - id: pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       - run: just site
+        env:
+          TELCO_SITE_BASE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: site/public
+          path: target/site
 
   deploy:
     needs: build

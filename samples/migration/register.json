@@ -1,0 +1,10 @@
+{
+  "format": "telco.invoice-register.v1",
+  "source": "regional-demo",
+  "snapshot": "pilot-01",
+  "periods": ["2026-11", "2026-12"],
+  "invoices": [
+    {"account": "K-017", "period": "2026-11", "invoice": "LEG-2026-11", "net": "25.50", "vat": "4.85", "gross": "30.35"},
+    {"account": "K-017", "period": "2026-12", "invoice": "LEG-2026-12", "net": "25.18", "vat": "4.79", "gross": "29.97"}
+  ]
+}

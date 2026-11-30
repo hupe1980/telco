@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool};
-use telco::contract::{self, SubscriptionState, Terms, Transition};
-use telco::period::{date_str, opt_date_str};
-use telco::rules;
+use telco_core::contract::{self, SubscriptionState, Terms, Transition};
+use telco_core::period::{date_str, opt_date_str};
+use telco_core::rules;
 use time::Date;
 use uuid::Uuid;
 
@@ -15,14 +15,24 @@ use crate::problem::Problem;
 use telco_events::{billing_account, contract as event_contract, customer, subscription};
 pub use telco_service::facts::{Change, Payload, record};
 
-fn api_change(subject: String, kind: &'static str, today: Date, event: Payload) -> Change {
+fn api_change(subject: String, kind: &'static str, today: Date, event: Payload) -> Change<'static> {
+    change("api", subject, kind, today, event)
+}
+
+fn change(
+    actor: &'static str,
+    subject: String,
+    kind: &'static str,
+    today: Date,
+    event: Payload,
+) -> Change<'static> {
     Change {
         subject,
         kind,
         event,
         business_date: today,
         effective_on: None,
-        actor: "api",
+        actor,
         dedup: None,
     }
 }
@@ -63,7 +73,7 @@ pub async fn create_customer(
     n: NewCustomer,
 ) -> Result<Customer, Problem> {
     let mut tx = pool.begin().await?;
-    let out = create_customer_in(&mut tx, today, n).await?;
+    let out = create_customer_in(&mut tx, today, "api", n).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -72,6 +82,7 @@ pub async fn create_customer(
 pub async fn create_customer_in(
     tx: &mut PgConnection,
     today: Date,
+    actor: &'static str,
     n: NewCustomer,
 ) -> Result<Customer, Problem> {
     let c: Customer = sqlx::query_as(
@@ -91,7 +102,8 @@ pub async fn create_customer_in(
     .await?;
     record(
         &mut *tx,
-        api_change(
+        change(
+            actor,
             format!("customer/{}", c.id),
             "customer-created",
             today,
@@ -127,7 +139,7 @@ pub struct BillingAccount {
     pub invoice_email: Option<String>,
     pub payment_method: String,
     pub mandate_reference: Option<String>,
-    #[serde(with = "telco::period::opt_date_str")]
+    #[serde(with = "telco_core::period::opt_date_str")]
     pub mandate_signed_on: Option<Date>,
     #[serde(serialize_with = "masked")]
     pub iban: Option<String>,
@@ -154,14 +166,14 @@ fn customer_number<S: serde::Serializer>(n: &i64, s: S) -> Result<S::Ok, S::Erro
 )]
 fn masked<S: serde::Serializer>(iban: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
     match iban {
-        Some(i) => s.serialize_str(&telco::document::mask_iban(i)),
+        Some(i) => s.serialize_str(&telco_core::document::mask_iban(i)),
         None => s.serialize_none(),
     }
 }
 
 impl BillingAccount {
     /// How the account pays, as the document builder takes it.
-    pub fn payment(&self) -> telco::document::PaymentMethod {
+    pub fn payment(&self) -> telco_core::document::PaymentMethod {
         match (
             self.payment_method.as_str(),
             &self.mandate_reference,
@@ -169,13 +181,13 @@ impl BillingAccount {
             &self.iban,
         ) {
             ("direct-debit", Some(mandate), Some(signed_on), Some(iban)) => {
-                telco::document::PaymentMethod::DirectDebit {
+                telco_core::document::PaymentMethod::DirectDebit {
                     mandate: mandate.clone(),
                     signed_on,
                     iban: iban.clone(),
                 }
             }
-            _ => telco::document::PaymentMethod::Transfer,
+            _ => telco_core::document::PaymentMethod::Transfer,
         }
     }
 }
@@ -205,14 +217,17 @@ pub struct NewAccount {
     #[serde(default)]
     pub payment_method: NewPaymentMethod,
     pub mandate_reference: Option<String>,
-    #[serde(default, with = "telco::period::opt_date_str")]
+    #[serde(default, with = "telco_core::period::opt_date_str")]
     pub mandate_signed_on: Option<Date>,
     pub iban: Option<String>,
 }
 
 impl NewAccount {
     /// Checks the payment fields and returns the IBAN in its compact form.
-    fn check_payment(&self, issuer: &telco::document::Issuer) -> Result<Option<String>, Problem> {
+    pub(crate) fn check_payment(
+        &self,
+        issuer: &telco_core::document::Issuer,
+    ) -> Result<Option<String>, Problem> {
         let iban = self.iban.as_deref().map(|i| {
             i.chars()
                 .filter(|c| !c.is_whitespace())
@@ -220,7 +235,7 @@ impl NewAccount {
                 .to_uppercase()
         });
         if let Some(i) = &iban
-            && telco::document::check_iban(i).is_err()
+            && telco_core::document::check_iban(i).is_err()
         {
             return Err(Problem::invalid(
                 "account.invalid-iban",
@@ -236,7 +251,7 @@ impl NewAccount {
                     "a direct debit needs mandate_reference, mandate_signed_on and iban",
                 ));
             };
-            telco::document::PaymentMethod::DirectDebit {
+            telco_core::document::PaymentMethod::DirectDebit {
                 mandate: mandate.clone(),
                 signed_on,
                 iban: iban.clone(),
@@ -265,11 +280,11 @@ impl NewAccount {
 pub async fn create_account(
     pool: &PgPool,
     today: Date,
-    issuer: &telco::document::Issuer,
+    issuer: &telco_core::document::Issuer,
     n: NewAccount,
 ) -> Result<BillingAccount, Problem> {
     let mut tx = pool.begin().await?;
-    let out = create_account_in(&mut tx, today, issuer, n).await?;
+    let out = create_account_in(&mut tx, today, "api", issuer, n).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -278,7 +293,8 @@ pub async fn create_account(
 pub async fn create_account_in(
     tx: &mut PgConnection,
     today: Date,
-    issuer: &telco::document::Issuer,
+    actor: &'static str,
+    issuer: &telco_core::document::Issuer,
     n: NewAccount,
 ) -> Result<BillingAccount, Problem> {
     let iban = n.check_payment(issuer)?;
@@ -321,7 +337,8 @@ pub async fn create_account_in(
     .await?;
     record(
         &mut *tx,
-        api_change(
+        change(
+            actor,
             format!("billing-account/{}", a.id),
             "billing-account-created",
             today,
@@ -419,10 +436,11 @@ pub struct ContractView {
     pub subscriptions: Vec<SubscriptionRef>,
 }
 
-/// A subscription's id and state.
+/// A subscription as listed under its contract.
 #[derive(Debug, Serialize, FromRow)]
 pub struct SubscriptionRef {
     pub id: Uuid,
+    pub product: String,
     pub state: String,
 }
 
@@ -447,7 +465,7 @@ pub async fn create_contract(
     n: NewContract,
 ) -> Result<Contract, Problem> {
     let mut tx = pool.begin().await?;
-    let out = create_contract_in(&mut tx, today, n).await?;
+    let out = create_contract_in(&mut tx, today, "api", n).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -456,6 +474,7 @@ pub async fn create_contract(
 pub async fn create_contract_in(
     tx: &mut PgConnection,
     today: Date,
+    actor: &'static str,
     n: NewContract,
 ) -> Result<Contract, Problem> {
     let consumer = customer_exists(&mut *tx, n.customer).await?;
@@ -504,7 +523,8 @@ pub async fn create_contract_in(
     .await?;
     record(
         &mut *tx,
-        api_change(
+        change(
+            actor,
             format!("contract/{}", c.id),
             "contract-created",
             today,
@@ -539,11 +559,12 @@ pub async fn contract_view(
 ) -> Result<ContractView, Problem> {
     let mut conn = pool.acquire().await?;
     let c = contract_row(&mut conn, id, false).await?;
-    let subscriptions =
-        sqlx::query_as("SELECT id, state FROM subscriptions WHERE contract_id = $1 ORDER BY id")
-            .bind(id)
-            .fetch_all(&mut *conn)
-            .await?;
+    let subscriptions = sqlx::query_as(
+        "SELECT id, product, state FROM subscriptions WHERE contract_id = $1 ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
     let t = c.terms();
     Ok(ContractView {
         initial_term_end: contract::initial_term_end(&t),
@@ -570,7 +591,7 @@ pub async fn approve(
     a: Approval,
 ) -> Result<Contract, Problem> {
     let mut tx = pool.begin().await?;
-    let out = approve_in(&mut tx, today, id, a).await?;
+    let out = approve_in(&mut tx, today, "api", id, a).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -579,6 +600,7 @@ pub async fn approve(
 pub async fn approve_in(
     tx: &mut PgConnection,
     today: Date,
+    actor: &'static str,
     id: Uuid,
     a: Approval,
 ) -> Result<Contract, Problem> {
@@ -596,7 +618,8 @@ pub async fn approve_in(
     .bind(a.approved_on)
     .fetch_one(&mut *tx)
     .await?;
-    let mut change = api_change(
+    let mut change = change(
+        actor,
         format!("contract/{id}"),
         "contract-approved",
         today,
@@ -692,7 +715,20 @@ pub async fn terminate(
     n: NewTermination,
 ) -> Result<contract::Termination, Problem> {
     let mut tx = pool.begin().await?;
-    let c = contract_row(&mut tx, id, true).await?;
+    let termination = terminate_in(&mut tx, today, id, n, None).await?;
+    tx.commit().await?;
+    Ok(termination)
+}
+
+/// Apply a termination and its lifecycle events inside the declaration review transaction.
+pub(crate) async fn terminate_in(
+    conn: &mut PgConnection,
+    today: Date,
+    id: Uuid,
+    n: NewTermination,
+    extraordinary: Option<Date>,
+) -> Result<contract::Termination, Problem> {
+    let c = contract_row(conn, id, true).await?;
     if c.termination_received_on.is_some() {
         return Err(Problem::conflict(
             "contract.already-terminated",
@@ -705,7 +741,15 @@ pub async fn terminate(
             format!("a contract in state {} cannot be terminated", c.state),
         ));
     }
-    let t = contract::termination(&c.terms(), n.received_on, n.requested_on);
+    let t = extraordinary.map_or_else(
+        || contract::termination(&c.terms(), n.received_on, n.requested_on),
+        |effective| contract::Termination {
+            effective,
+            basis: contract::Basis::ExtraordinaryReviewed,
+            rule: None,
+            requested_later: false,
+        },
+    );
     let basis = serde_json::to_value(t.basis).unwrap_or(Value::Null);
     sqlx::query(
         "UPDATE contracts SET termination_received_on = $2, termination_effective_on = $3, termination_basis = $4 WHERE id = $1",
@@ -714,7 +758,7 @@ pub async fn terminate(
     .bind(n.received_on)
     .bind(t.effective)
     .bind(basis.as_str().unwrap_or_default())
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     let terminating: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE subscriptions SET state = 'terminating', ends_on = $2
@@ -722,11 +766,11 @@ pub async fn terminate(
     )
     .bind(id)
     .bind(t.effective)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut *conn)
     .await?;
     let voided: Vec<Uuid> = sqlx::query_scalar("UPDATE subscriptions SET state = 'voided' WHERE contract_id = $1 AND state = 'ordered' RETURNING id")
         .bind(id)
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut *conn)
         .await?;
     let mut change = api_change(
         format!("contract/{id}"),
@@ -740,7 +784,7 @@ pub async fn terminate(
         }),
     );
     change.effective_on = Some(t.effective);
-    record(&mut tx, change).await?;
+    record(&mut *conn, change).await?;
     for s in terminating {
         let mut ch = api_change(
             format!("subscription/{s}"),
@@ -752,11 +796,11 @@ pub async fn terminate(
             }),
         );
         ch.effective_on = Some(t.effective);
-        record(&mut tx, ch).await?;
+        record(&mut *conn, ch).await?;
     }
     for s in voided {
         record(
-            &mut tx,
+            &mut *conn,
             api_change(
                 format!("subscription/{s}"),
                 "subscription-voided",
@@ -769,7 +813,6 @@ pub async fn terminate(
         )
         .await?;
     }
-    tx.commit().await?;
     Ok(t)
 }
 
@@ -871,7 +914,7 @@ pub async fn create_subscription(
     n: NewSubscription,
 ) -> Result<SubscriptionView, Problem> {
     let mut tx = pool.begin().await?;
-    let out = create_subscription_in(&mut tx, today, contract_id, n).await?;
+    let out = create_subscription_in(&mut tx, today, "api", contract_id, n).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -880,6 +923,7 @@ pub async fn create_subscription(
 pub async fn create_subscription_in(
     tx: &mut PgConnection,
     today: Date,
+    actor: &'static str,
     contract_id: Uuid,
     n: NewSubscription,
 ) -> Result<SubscriptionView, Problem> {
@@ -904,7 +948,8 @@ pub async fn create_subscription_in(
             .await?;
         record(
             &mut *tx,
-            api_change(
+            change(
+                actor,
                 format!("contract/{contract_id}"),
                 "term-extended",
                 today,
@@ -937,7 +982,8 @@ pub async fn create_subscription_in(
         .await?;
     record(
         &mut *tx,
-        api_change(
+        change(
+            actor,
             format!("subscription/{}", s.id),
             "subscription-created",
             today,
@@ -1005,13 +1051,45 @@ pub async fn step(
     on: Date,
 ) -> Result<SubscriptionView, Problem> {
     let mut tx = pool.begin().await?;
+    let view = step_in(&mut tx, today, id, event, on, "api").await?;
+    tx.commit().await?;
+    Ok(view)
+}
+
+pub(crate) async fn step_in(
+    conn: &mut PgConnection,
+    today: Date,
+    id: Uuid,
+    event: Transition,
+    on: Date,
+    actor: &'static str,
+) -> Result<SubscriptionView, Problem> {
     let s: Subscription = sqlx::query_as("SELECT * FROM subscriptions WHERE id = $1 FOR UPDATE")
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await?
         .ok_or_else(|| Problem::not_found("subscription"))?;
     if event == Transition::Activate {
-        let c = contract_row(&mut tx, s.contract_id, true).await?;
+        let c = contract_row(conn, s.contract_id, true).await?;
+        if actor == "api"
+            && sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM carrier_orders WHERE subscription = $1)",
+            )
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?
+        {
+            return Err(Problem::conflict(
+                "carrier.conflict",
+                "Dieser Anschluss wartet auf die Erledigungsmeldung des Netzbetreibers.",
+            ));
+        }
+        if actor == "spri" && on < c.start_on {
+            return Err(Problem::conflict(
+                "carrier.conflict",
+                "Das Erledigungsdatum liegt vor Vertragsbeginn.",
+            ));
+        }
         if c.state == "awaiting_approval" {
             return Err(Problem::conflict(
                 "contract.awaiting-approval",
@@ -1062,14 +1140,13 @@ pub async fn step(
         .bind(next.as_str())
         .bind(event == Transition::Activate)
         .bind(on)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await?;
     let mut change = api_change(format!("subscription/{id}"), kind, today, ev);
+    change.actor = actor;
     change.effective_on = Some(on);
-    record(&mut tx, change).await?;
-    let view = subscription_view_in(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok(view)
+    record(conn, change).await?;
+    subscription_view_in(conn, id).await
 }
 
 /// A plan change from a date.
@@ -1089,10 +1166,21 @@ pub async fn change_plan(
     p: PlanChange,
 ) -> Result<SubscriptionView, Problem> {
     let mut tx = pool.begin().await?;
+    let view = change_plan_in(&mut tx, today, id, p).await?;
+    tx.commit().await?;
+    Ok(view)
+}
+
+pub(crate) async fn change_plan_in(
+    conn: &mut PgConnection,
+    today: Date,
+    id: Uuid,
+    p: PlanChange,
+) -> Result<SubscriptionView, Problem> {
     let state: Option<String> =
         sqlx::query_scalar("SELECT state FROM subscriptions WHERE id = $1 FOR UPDATE")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *conn)
             .await?;
     match state.as_deref() {
         None => return Err(Problem::not_found("subscription")),
@@ -1109,7 +1197,7 @@ pub async fn change_plan(
     )
     .bind(id)
     .bind(p.from)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some((lower, upper)) = current else {
         return Err(Problem::invalid(
@@ -1123,14 +1211,14 @@ pub async fn change_plan(
             .bind(lower)
             .bind(&p.plan)
             .bind(&p.book_version)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
     } else {
         sqlx::query("UPDATE plan_assignments SET valid = daterange(lower(valid), $3, '[)') WHERE subscription_id = $1 AND lower(valid) = $2")
             .bind(id)
             .bind(lower)
             .bind(p.from)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
         sqlx::query("INSERT INTO plan_assignments (subscription_id, plan, book_version, valid) VALUES ($1, $2, $3, daterange($4, $5, '[)'))")
             .bind(id)
@@ -1138,7 +1226,7 @@ pub async fn change_plan(
             .bind(&p.book_version)
             .bind(p.from)
             .bind(upper)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
     }
     let mut change = api_change(
@@ -1152,10 +1240,8 @@ pub async fn change_plan(
         }),
     );
     change.effective_on = Some(p.from);
-    record(&mut tx, change).await?;
-    let view = subscription_view_in(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok(view)
+    record(conn, change).await?;
+    subscription_view_in(conn, id).await
 }
 
 /// An identifier from a date.
@@ -1223,7 +1309,13 @@ fn not_future(from: Date, today: Date) -> Result<(), Problem> {
     Ok(())
 }
 
-fn changed(subject: String, kind: &'static str, today: Date, from: Date, event: Payload) -> Change {
+fn changed(
+    subject: String,
+    kind: &'static str,
+    today: Date,
+    from: Date,
+    event: Payload,
+) -> Change<'static> {
     Change {
         subject,
         kind,
@@ -1308,7 +1400,7 @@ pub struct PaymentChange {
     #[serde(default)]
     pub payment_method: NewPaymentMethod,
     pub mandate_reference: Option<String>,
-    #[serde(default, with = "telco::period::opt_date_str")]
+    #[serde(default, with = "telco_core::period::opt_date_str")]
     pub mandate_signed_on: Option<Date>,
     pub iban: Option<String>,
     #[serde(with = "date_str")]
@@ -1319,7 +1411,7 @@ pub struct PaymentChange {
 pub async fn change_payment(
     pool: &PgPool,
     today: Date,
-    issuer: &telco::document::Issuer,
+    issuer: &telco_core::document::Issuer,
     id: Uuid,
     c: PaymentChange,
 ) -> Result<BillingAccount, Problem> {
@@ -1464,8 +1556,13 @@ struct FoundRow {
 }
 
 /// Customers whose name contains `q`, or whose account number is `q` (`KD-000001`,
-/// `1`): at least two characters, at most 20 answers.
-pub async fn search(pool: &PgPool, q: &str) -> Result<Vec<Found>, Problem> {
+/// `01`): two to 100 characters, up to 20 customers per page.
+pub async fn search(
+    pool: &PgPool,
+    q: &str,
+    after: Option<Uuid>,
+) -> Result<telco_service::page::Page<Found>, Problem> {
+    const LIMIT: u16 = 20;
     let q = q.trim();
     if q.chars().count() < 2 || q.chars().count() > 100 {
         return Err(Problem::invalid(
@@ -1489,17 +1586,21 @@ pub async fn search(pool: &PgPool, q: &str) -> Result<Vec<Found>, Problem> {
         "SELECT c.id, c.name, c.city, c.consumer,
                 COALESCE(json_agg(json_build_object('id', a.id, 'number', a.number) ORDER BY a.number)
                          FILTER (WHERE a.id IS NOT NULL), '[]') AS accounts
-         FROM customers c LEFT JOIN billing_accounts a ON a.customer_id = c.id
-         WHERE c.name ILIKE $1
-            OR ($2::bigint IS NOT NULL AND EXISTS
-                (SELECT 1 FROM billing_accounts x WHERE x.customer_id = c.id AND x.number = $2))
-         GROUP BY c.id ORDER BY c.name, c.id LIMIT 20",
+         FROM (SELECT c.* FROM customers c
+         WHERE (c.name ILIKE $1
+            OR c.id = (SELECT customer_id FROM billing_accounts WHERE number = $2))
+           AND ($3::uuid IS NULL OR (c.name, c.id) > (SELECT name, id FROM customers WHERE id = $3))
+         ORDER BY c.name, c.id LIMIT $4) c
+         LEFT JOIN billing_accounts a ON a.customer_id = c.id
+         GROUP BY c.id, c.name, c.city, c.consumer ORDER BY c.name, c.id",
     )
     .bind(&like)
     .bind(number)
+    .bind(after)
+    .bind(i64::from(LIMIT) + 1)
     .fetch_all(pool)
     .await?;
-    Ok(rows
+    let items = rows
         .into_iter()
         .map(|r| Found {
             id: r.id,
@@ -1519,7 +1620,12 @@ pub async fn search(pool: &PgPool, q: &str) -> Result<Vec<Found>, Problem> {
                 })
                 .collect(),
         })
-        .collect())
+        .collect();
+    Ok(telco_service::page::Page::from_rows(
+        items,
+        usize::from(LIMIT),
+        |c| c.id.to_string(),
+    ))
 }
 
 /// The contracts an account pays, with their law-derived dates.

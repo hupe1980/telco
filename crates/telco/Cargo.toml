@@ -1,34 +1,50 @@
 [package]
 name         = "telco"
-description  = "Telecom billing core: a tested TOML price book and a pure, deterministic rating function whose every charge explains itself — exact money, rounded once, German VAT by gross extraction or net computation."
+description  = "Telecom billing CLI: price-book tests, invoice replay, event listening, DATEV reconciliation, billing assurance and migration checks."
 readme       = "README.md"
-keywords     = ["telecom", "billing", "rating", "tariff", "bss"]
-categories   = ["finance", "parser-implementations"]
+include      = ["/src", "/README.md", "/LICENSE-*"]
+keywords     = ["telecom", "billing", "cli", "tariff", "cloudevents"]
+categories   = ["command-line-utilities", "finance"]
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true
 license.workspace      = true
 repository.workspace   = true
-homepage.workspace     = true
 rust-version.workspace = true
+homepage.workspace     = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "telco"
+path = "src/main.rs"
+# The library `telco` documents the commands; a documented binary of the same name would collide.
+doc = false
 
 [dependencies]
-billing      = { workspace = true }
+telco-core = { workspace = true, features = ["schema"] }
+telco-events = { workspace = true, features = ["schema", "webhook"] }
+clap       = { workspace = true, features = ["env"] }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+serde_ignored = "0.1"
+toml       = { workspace = true }
+time       = { workspace = true }
 rust_decimal = { workspace = true }
-serde        = { workspace = true }
-serde_json   = { workspace = true }
-toml         = { workspace = true }
-sha2         = { workspace = true }
-time         = { workspace = true }
-sepa         = { workspace = true }
-schemars     = { workspace = true, optional = true }
+sha2       = { workspace = true }
+reqwest    = { workspace = true }
+tokio      = { workspace = true }
+axum       = { workspace = true }
+uuid       = { workspace = true }
 
-[features]
-## `telco::schema`: the JSON Schema of the book files, for editors.
-schema = ["dep:schemars"]
+tempfile = "3"
 
-[dev-dependencies]
-proptest = { workspace = true }
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
 
 [lints]
 workspace = true

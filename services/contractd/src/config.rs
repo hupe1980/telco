@@ -11,10 +11,38 @@ use telco_service::delivery::{Subscriber, is_name};
 pub struct Config {
     /// What every service reads.
     pub common: Common,
+    /// Trusted HTTP adapter for transactional cancellation email.
+    pub confirmation: Option<MailAdapter>,
+    /// Private accounting receipt reader.
+    pub accounting: Option<AccountingPeer>,
     /// Days before the last day to cancel that the renewal notice is due.
     pub renewal_lead_days: u16,
     /// Where the events go.
     pub subscribers: Vec<Subscriber>,
+}
+
+#[derive(Clone)]
+pub struct MailAdapter {
+    pub url: String,
+    pub token: String,
+}
+impl std::fmt::Debug for MailAdapter {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.write_str("MailAdapter(configured)")
+    }
+}
+
+/// An authenticated, bounded connection to the journal service.
+#[derive(Clone)]
+pub struct AccountingPeer {
+    pub url: String,
+    pub token: String,
+    pub client: reqwest::Client,
+}
+impl std::fmt::Debug for AccountingPeer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AccountingPeer(configured)")
+    }
 }
 
 /// Reads `TELCO_*` variables. Subscribers: `TELCO_SUBSCRIBERS=billd=http://…/inbox,…`;
@@ -77,12 +105,63 @@ pub fn from_vars(
             types,
         ));
     }
+    let confirmation = match (
+        r.get("TELCO_CONFIRMATION_URL"),
+        r.secret("TELCO_CONFIRMATION_TOKEN"),
+    ) {
+        (None, None) => None,
+        (Some(url), Some(token)) if token.trim().len() >= 16 => {
+            if let Some(env) = environment {
+                r.check_url("TELCO_CONFIRMATION_URL", &url, env);
+            }
+            Some(MailAdapter { url, token })
+        }
+        _ => {
+            r.findings.push("Set both TELCO_CONFIRMATION_URL and a private TELCO_CONFIRMATION_TOKEN (16 or more characters).".into());
+            None
+        }
+    };
+    let accounting = accounting_peer(&mut r, environment);
     let config = common.map(|common| Config {
         common,
+        confirmation,
+        accounting,
         renewal_lead_days,
         subscribers,
     });
     r.finish(config)
+}
+
+fn accounting_peer<F: Fn(&str) -> std::io::Result<String>>(
+    r: &mut Reader<'_, F>,
+    environment: Option<telco_service::config::Environment>,
+) -> Option<AccountingPeer> {
+    match (
+        r.get("TELCO_ACCOUNTINGD_URL"),
+        r.secret("TELCO_ACCOUNTINGD_TOKEN"),
+    ) {
+        (Some(url), Some(token)) if token.trim().len() >= 16 => {
+            if let Some(env) = environment {
+                r.check_url("TELCO_ACCOUNTINGD_URL", &url, env);
+            }
+            if let Ok(client) = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(3))
+                .build()
+            {
+                Some(AccountingPeer { url, token, client })
+            } else {
+                r.findings
+                    .push("Cannot configure the accounting HTTP client".into());
+                None
+            }
+        }
+        (None, None) => None,
+        _ => {
+            r.findings.push("Set both TELCO_ACCOUNTINGD_URL and a private TELCO_ACCOUNTINGD_TOKEN (16 or more characters).".into());
+            None
+        }
+    }
 }
 
 #[cfg(test)]

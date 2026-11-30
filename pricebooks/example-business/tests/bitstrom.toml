@@ -1,0 +1,7 @@
+#:schema ../../schema.json
+[test.bitstrom-completion-month]
+plan = "bitstrom"
+start = "2027-03-22"
+period = "2027-03"
+lines = [["Bitstrom-Zugang", "10.00"]]
+totals = { gross = "11.90", vat = "1.90", net = "10.00" }

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "id": "edc42b6d-65ee-4f22-aa3e-2382e44c6561",
+      "subscription": "15648a08-db00-4c1e-b0cb-291e72669d5e",
+      "service_date": "2026-11-05",
+      "network": {"serving_country": "DE", "access": "terrestrial"},
+      "unit": "bytes",
+      "quantity": 26000000000,
+      "containers": [
+        {"rating_group": 101, "quantity": 19750000000},
+        {"rating_group": 102, "quantity": 6250000000}
+      ]
+    }
+  ]
+}

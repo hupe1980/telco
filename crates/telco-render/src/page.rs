@@ -10,11 +10,11 @@ use std::fmt::Write as _;
 
 use rust_decimal::Decimal;
 use serde::Serialize;
-use telco::contract::Salutation;
-use telco::document::{BillDocument, ContractBlock, DocLine, DocumentKind, Payment};
-use telco::money::eur;
-use telco::period::german;
-use telco::rate::ChargeKind;
+use telco_core::contract::Salutation;
+use telco_core::document::{BillDocument, ContractBlock, DocLine, DocumentKind, Payment};
+use telco_core::money::eur;
+use telco_core::period::german;
+use telco_core::rate::ChargeKind;
 use time::{Date, Month, Weekday};
 
 /// The hero: greeting, amount, action.

@@ -1,6 +1,43 @@
 {
   "asyncapi": "3.0.0",
   "channels": {
+    "usage-feed": {
+      "address": "/usage/events",
+      "description": "GET pages of events with an operator or read credential. Use next as the after cursor.",
+      "messages": {
+        "usage-batch-reconciled": {
+          "contentType": "application/cloudevents+json",
+          "name": "de.telco.usage.batch-reconciled",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.usage.batch-reconciled.json"
+                  },
+                  "dataschema": {
+                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.usage.batch-reconciled.json"
+                  },
+                  "source": {
+                    "const": "urn:telco:usaged"
+                  },
+                  "type": {
+                    "const": "de.telco.usage.batch-reconciled"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "A voice batch has its final redacted receipt.",
+          "title": "de.telco.usage.batch-reconciled"
+        }
+      },
+      "title": "Completed voice batches"
+    },
     "webhook": {
       "address": null,
       "description": "The URL given when the webhook was created (POST /webhooks) or configured (TELCO_SUBSCRIBERS).",
@@ -533,6 +570,39 @@
           "summary": "The service works from this day; billing starts.",
           "title": "de.telco.subscription.activated"
         },
+        "subscription-appointment-credit-approved": {
+          "contentType": "application/cloudevents+json",
+          "headers": {
+            "$ref": "#/components/schemas/webhook-headers"
+          },
+          "name": "de.telco.subscription.appointment-credit-approved",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.appointment-credit-approved.json"
+                  },
+                  "dataschema": {
+                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.appointment-credit-approved.json"
+                  },
+                  "source": {
+                    "const": "urn:telco:contractd"
+                  },
+                  "type": {
+                    "const": "de.telco.subscription.appointment-credit-approved"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "An operator approved compensation for a missed appointment: subscription and case id.",
+          "title": "de.telco.subscription.appointment-credit-approved"
+        },
         "subscription-created": {
           "contentType": "application/cloudevents+json",
           "headers": {
@@ -631,6 +701,39 @@
           },
           "summary": "A line id, number or key was assigned from a date.",
           "title": "de.telco.subscription.identifier-assigned"
+        },
+        "subscription-outage-credit-approved": {
+          "contentType": "application/cloudevents+json",
+          "headers": {
+            "$ref": "#/components/schemas/webhook-headers"
+          },
+          "name": "de.telco.subscription.outage-credit-approved",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.outage-credit-approved.json"
+                  },
+                  "dataschema": {
+                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.outage-credit-approved.json"
+                  },
+                  "source": {
+                    "const": "urn:telco:contractd"
+                  },
+                  "type": {
+                    "const": "de.telco.subscription.outage-credit-approved"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "Compensation approved for a complete outage: subscription and case id.",
+          "title": "de.telco.subscription.outage-credit-approved"
         },
         "subscription-plan-changed": {
           "contentType": "application/cloudevents+json",
@@ -925,7 +1028,7 @@
   },
   "defaultContentType": "application/cloudevents+json",
   "info": {
-    "description": "What contractd and billd send to a webhook: one CloudEvents 1.0 envelope per POST (structured mode), signed per Standard Webhooks, in feed order per subscriber. The same envelopes are readable on GET /events. data holds ids, states, dates and rule ids — never a name, an address or an amount.",
+    "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed.",
     "externalDocs": {
       "url": "https://hupe1980.github.io/telco/docs/webhooks/"
     },
@@ -994,6 +1097,9 @@
           "$ref": "#/channels/webhook/messages/subscription-activated"
         },
         {
+          "$ref": "#/channels/webhook/messages/subscription-appointment-credit-approved"
+        },
+        {
           "$ref": "#/channels/webhook/messages/subscription-created"
         },
         {
@@ -1001,6 +1107,9 @@
         },
         {
           "$ref": "#/channels/webhook/messages/subscription-identifier-assigned"
+        },
+        {
+          "$ref": "#/channels/webhook/messages/subscription-outage-credit-approved"
         },
         {
           "$ref": "#/channels/webhook/messages/subscription-plan-changed"
@@ -1019,6 +1128,18 @@
         }
       ],
       "summary": "Deliver each event, in order, until the subscriber answers 2xx."
+    },
+    "publish-usage-receipt": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/usage-feed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/usage-feed/messages/usage-batch-reconciled"
+        }
+      ],
+      "summary": "Publish a completed voice batch to the cursor feed."
     }
   }
 }

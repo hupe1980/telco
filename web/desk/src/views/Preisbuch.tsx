@@ -19,13 +19,13 @@ export function Preisbuecher() {
       {books.isError && <Problem error={books.error} />}
       {books.isPending && <Loading what="Die Preisbücher" />}
       {books.data?.length === 0 && <Empty>Kein Preisbuch geladen.</Empty>}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         {(books.data ?? []).map((b) => (
           <Link
             key={b.reference}
             to="/preisbuch/$ref"
             params={{ ref: b.reference }}
-            className="rounded-2xl border border-line bg-paper p-4 hover:border-accent"
+            className="min-w-0 rounded-2xl border border-line bg-paper p-4 hover:border-accent"
           >
             <p className="font-semibold">{b.id}</p>
             <p className="text-sm text-muted">

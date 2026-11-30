@@ -1,0 +1,24 @@
+[package]
+name = "agentd"
+description = "Optional invoice investigation colleague for the telco Desk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.94.1"
+publish = false
+
+[dependencies]
+agentplane = { version = "0.61", default-features = false, features = ["providers", "redb"] }
+async-trait = "0.1"
+axum.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+rust_decimal.workspace = true
+reqwest.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+hex = "0.4"
+subtle.workspace = true
+
+[lints]
+workspace = true

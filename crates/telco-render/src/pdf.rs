@@ -20,7 +20,7 @@ use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, PdfStandard, PdfStandards, Timestamp};
 
 use crate::{RenderError, qr, view};
-use telco::document::{BillDocument, Letter};
+use telco_core::document::{BillDocument, Letter};
 
 const TEMPLATE: &str = include_str!("../templates/document.typ");
 const BILL: &str = "#import \"/template.typ\": bill\n#bill(json(\"/view.json\"))\n";
@@ -178,13 +178,26 @@ fn typeset(
 
 /// The bill as a PDF that conforms to PDF/UA-1 and PDF/A-3b.
 pub fn bill(doc: &BillDocument) -> Result<Vec<u8>, RenderError> {
+    bill_with_portal(doc, None)
+}
+
+pub(crate) fn bill_with_portal(
+    doc: &BillDocument,
+    portal: Option<&str>,
+) -> Result<Vec<u8>, RenderError> {
     let v = view::bill(doc);
     let girocode = v
         .payment
         .as_ref()
         .and_then(|p| p.girocode.as_deref())
         .and_then(qr::svg);
-    let json = serde_json::to_string(&v).map_err(|e| RenderError::new(e.to_string()))?;
+    let mut data = serde_json::to_value(&v).map_err(|e| RenderError::new(e.to_string()))?;
+    if let Some(url) = portal {
+        let svg =
+            qr::svg(url).ok_or_else(|| RenderError::new("the portal link exceeds QR capacity"))?;
+        data["verification"] = serde_json::json!({"url":url, "svg":svg});
+    }
+    let json = data.to_string();
     typeset(BILL, json, girocode, &doc.number, doc.issued)
 }
 
@@ -232,4 +245,33 @@ fn collect(frame: &typst::layout::Frame, out: &mut String) {
             _ => {}
         }
     }
+}
+
+/// One outbound call as it may appear on the customer's itemisation.
+#[derive(serde::Serialize)]
+pub struct ItemisedCall {
+    pub answered_at: String,
+    pub destination: String,
+    pub seconds: i64,
+    pub billed_units: u64,
+    pub amount: String,
+    /// Zero-based positions in the sealed invoice.
+    pub lines: Vec<usize>,
+}
+
+/// Render the same permitted calls as the online statement, without an embedded data file.
+pub fn itemisation(
+    number: &str,
+    date: time::Date,
+    prices: &str,
+    calls: &[ItemisedCall],
+) -> Result<Vec<u8>, RenderError> {
+    let view = serde_json::json!({"number":number,"prices":prices,"calls":calls});
+    typeset(
+        include_str!("../templates/itemisation.typ"),
+        view.to_string(),
+        None,
+        number,
+        date,
+    )
 }

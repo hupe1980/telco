@@ -1,0 +1,43 @@
+services:
+  portal:
+    build:
+      context: .
+      dockerfile: deploy/selfcare/Dockerfile
+    ports:
+      - "127.0.0.1:${TELCO_SELFCARE_PORT:-9407}:8090"
+    environment:
+      SELFCARE_ORIGIN: http://127.0.0.1:${TELCO_SELFCARE_PORT:-9407}
+      PORTALD_URL: http://portald:9406
+      SELFCARE_AUTH: http://identity:8080
+      CONTRACTD_URL: http://contractd:9401
+      BILLD_URL: http://billd:9402
+    depends_on:
+      identity: { condition: service_started }
+      portald: { condition: service_healthy }
+  identity:
+    image: node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+    user: node
+    command: ["node", "/app/dev-session.mjs"]
+    volumes:
+      - ./deploy/selfcare/dev-session.mjs:/app/dev-session.mjs:ro
+    environment:
+      TELCO_SELFCARE_ACCOUNT: ${TELCO_SELFCARE_ACCOUNT:?Set the UUID of the development billing account}
+      TELCO_SELFCARE_TOKEN: ${TELCO_SELFCARE_TOKEN:?Set its configured customer credential}
+      TELCO_SELFCARE_PASSWORD: ${TELCO_SELFCARE_PASSWORD:?Set a local sign-in password}
+  contractd:
+    environment:
+      TELCO_CONFIRMATION_URL: http://mailbox:8080/deliver
+      TELCO_CONFIRMATION_TOKEN: local-receipt-mail-0123456789
+    depends_on:
+      mailbox: { condition: service_started }
+  mailbox:
+    image: node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+    user: node
+    command: ["node", "/app/dev-mail.mjs"]
+    volumes:
+      - ./deploy/selfcare/dev-mail.mjs:/app/dev-mail.mjs:ro
+      - preview_mail:/home/node
+    environment:
+      TELCO_CONFIRMATION_TOKEN: local-receipt-mail-0123456789
+volumes:
+  preview_mail:

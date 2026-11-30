@@ -9,6 +9,8 @@ use time::{Date, Month};
 pub trait Clock: Send + Sync {
     /// Today's Europe/Berlin date.
     fn today(&self) -> Date;
+    /// Trusted receipt time for actions captured by this service.
+    fn instant(&self) -> time::OffsetDateTime;
     /// Sets the date; only a test clock accepts this.
     fn set(&self, _today: Date) -> bool {
         false
@@ -24,6 +26,10 @@ pub trait Clock: Send + Sync {
 pub struct SystemClock;
 
 impl Clock for SystemClock {
+    fn instant(&self) -> time::OffsetDateTime {
+        time::OffsetDateTime::now_utc()
+    }
+
     fn today(&self) -> Date {
         let now = jiff::Timestamp::now()
             .in_tz("Europe/Berlin")
@@ -55,6 +61,13 @@ impl TestClock {
 }
 
 impl Clock for TestClock {
+    fn instant(&self) -> time::OffsetDateTime {
+        // Noon UTC falls on the selected Berlin date in both summer and winter.
+        self.today()
+            .with_time(time::macros::time!(12:00))
+            .assume_utc()
+    }
+
     fn today(&self) -> Date {
         *self
             .today

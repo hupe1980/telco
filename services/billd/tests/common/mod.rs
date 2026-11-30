@@ -4,6 +4,7 @@
 //! single daemon: each path goes to the service that serves it, every write to contractd
 //! is followed by a delivery drain, and setting the clock sets contractd's first.
 #![allow(dead_code)]
+pub mod wallet;
 
 use std::sync::Arc;
 
@@ -41,7 +42,8 @@ pub struct Ctx {
     pub clock: Arc<TestClock>,
     /// contractd's clock.
     pub contract_clock: Arc<TestClock>,
-    pub ledger: Arc<billd::ledger::Handle>,
+    pub ledger: Arc<accountingd::ledger::Handle>,
+    pub accounting_url: String,
     pub contractd_state: contractd::AppState,
     pub billd_state: billd::AppState,
     /// `http://127.0.0.1:<port>` of each service.
@@ -51,16 +53,73 @@ pub struct Ctx {
     db: TestDb,
 }
 
-fn issuer() -> telco::document::Issuer {
-    let issuer: telco::document::Issuer =
+fn issuer() -> telco_core::document::Issuer {
+    let issuer: telco_core::document::Issuer =
         toml::from_str(include_str!("../../../../deploy/operator.example.toml")).unwrap();
     issuer.validate().unwrap();
     issuer
 }
 
 /// The example operator from `deploy/operator.example.toml`.
-pub fn operator() -> telco::document::Issuer {
+pub fn operator() -> telco_core::document::Issuer {
     issuer()
+}
+
+pub const PREPARER_TOKEN: &str = "test-accounting-preparer";
+
+fn accounting_keys() -> telco_service::auth::Keys {
+    let mut keys = telco_service::testing::keys(TOKEN);
+    for key in Arc::make_mut(&mut keys.0) {
+        if key.role == telco_service::auth::Role::Finance {
+            key.secret = PREPARER_TOKEN.into();
+        }
+    }
+    keys
+}
+
+async fn finance(
+    db: &TestDb,
+    clock: Arc<TestClock>,
+    billd_url: &str,
+) -> (
+    Arc<accountingd::ledger::Handle>,
+    String,
+    tokio::task::JoinHandle<()>,
+) {
+    let (_finance_owner, finance_pool) = db.service(&accountingd::SCHEMA).await;
+    accountingd::ledger::setup(&db.url("accountingd_owner"), "accountingd_app", LEDGER)
+        .await
+        .unwrap();
+    let ledger = Arc::new(
+        accountingd::ledger::open(&db.url("accountingd_app"), LEDGER)
+            .await
+            .unwrap(),
+    );
+    let accounting = accountingd::router(
+        accountingd::App {
+            datev: Some(Arc::new(
+                serde_json::from_str(include_str!("../../../../deploy/datev.example.json"))
+                    .unwrap(),
+            )),
+            close_peer: Some(Arc::new(accountingd::datev::ClosePeer {
+                origin: billd_url.to_owned(),
+                client: reqwest::Client::new(),
+                token: "test-finance-token".into(),
+            })),
+            clock,
+            pool: finance_pool,
+            journal: ledger.clone(),
+            iban: issuer().iban.replace(' ', ""),
+        },
+        accounting_keys(),
+    );
+    let finance_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let finance_url = format!("http://{}", finance_listener.local_addr().unwrap());
+    let finance_router = accounting;
+    let finance_server = tokio::spawn(async move {
+        let _ = axum::serve(finance_listener, finance_router).await;
+    });
+    (ledger, finance_url, finance_server)
 }
 
 /// A fresh estate, or `None` (and a message) when no test database is configured.
@@ -68,22 +127,21 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
     let db = database().await?;
     let (contracts_owner, contracts) = db.service(&contractd::SCHEMA).await;
     let (owner, pool) = db.service(&billd::SCHEMA).await;
-    billd::ledger::setup(&db.url("billd_owner"), "billd_app", LEDGER)
-        .await
-        .expect("ledger setup");
-    let ledger = Arc::new(
-        billd::ledger::open(&db.url("billd_app"), LEDGER)
-            .await
-            .expect("ledger open"),
-    );
+    let clock = Arc::new(TestClock::new(today));
     let c_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let b_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let contractd_url = format!("http://{}", c_listener.local_addr().unwrap());
     let billd_url = format!("http://{}", b_listener.local_addr().unwrap());
+    let (ledger, finance_url, finance_server) = finance(&db, clock.clone(), &billd_url).await;
     let tokens = || telco_service::testing::keys(TOKEN);
 
     let contract_clock = Arc::new(TestClock::new(today));
     let contractd_state = contractd::AppState {
+        accounting: Some(contractd::config::AccountingPeer {
+            url: finance_url.clone(),
+            token: "test-outage-receipt-token".into(),
+            client: telco_service::delivery::client(),
+        }),
         pool: contracts.clone(),
         clock: contract_clock.clone(),
         lead_days: 30,
@@ -101,17 +159,20 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
     let books = billd::books::Registry::load(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pricebooks"),
     )
-    .expect("sample price books");
-    let clock = Arc::new(TestClock::new(today));
+    .expect("sample price books")
+    .investigate("example-fibre@2026-11");
     let billd_state = billd::AppState {
         pool: pool.clone(),
         clock: clock.clone(),
         books: Arc::new(books),
-        ledger: Some(ledger.clone()),
+        ledger: Some(Arc::new(billd::ledger::Handle::new(
+            &finance_url,
+            "test-booking-token".into(),
+        ))),
         issuer: Arc::new(issuer()),
         source: Arc::new(billd::source::Source::new(
             &contractd_url,
-            Some(TOKEN.to_owned()),
+            Some("test-billing-source-token".into()),
         )),
         inbox_secrets: Arc::new(vec![Secret::parse(SECRET).unwrap()]),
         hub: telco_service::testing::hub(billd::api::SOURCE, Vec::new()),
@@ -124,6 +185,7 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
     let app = billd::router(billd_state.clone(), tokens(), Some(mcp));
     let c_router = contractd::router(contractd_state.clone(), tokens(), None);
     let servers = vec![
+        finance_server,
         tokio::spawn({
             let r = c_router.clone();
             async move {
@@ -147,6 +209,7 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
         clock,
         contract_clock,
         ledger,
+        accounting_url: finance_url,
         contractd_state,
         billd_state,
         contractd_url,
@@ -201,9 +264,26 @@ async fn send(
 }
 
 impl Ctx {
+    pub fn database(&self) -> &TestDb {
+        &self.db
+    }
+
     pub async fn call(&self, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
         self.raw(method, path, body.map(|b| b.to_string()), Some(TOKEN))
             .await
+    }
+
+    pub async fn assert_pending_finance(&self, period: &str, pending: i64) {
+        let (status, body) = self
+            .raw(
+                "GET",
+                &format!("/finance-close/{period}"),
+                None,
+                Some("test-finance-token"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({"period":period,"pending":pending}));
     }
 
     /// Delivers contractd's pending events to billd now.
@@ -266,7 +346,7 @@ impl Ctx {
     /// Sets both clocks in dependency order: contractd (its passes, then delivery), then
     /// billd. Answers billd's answer with both services' pass counts in `passes`.
     pub async fn set_today(&self, d: Date) -> Value {
-        let body = json!({ "today": telco::period::iso(d) }).to_string();
+        let body = json!({ "today": telco_core::period::iso(d) }).to_string();
         let (s, c, _) = send(
             &self.contractd,
             "PUT",
@@ -319,6 +399,45 @@ impl Ctx {
         }))).await;
         assert_eq!(s, StatusCode::CREATED, "{k}");
         (customer, account, k["id"].as_str().unwrap().to_owned())
+    }
+
+    /// An active Smart 25 subscription for a consumer.
+    pub async fn mobile_subscription(&self) -> (String, String) {
+        let (_, account, contract) = self.signup().await;
+        let (s, v) = self
+            .call(
+                "POST",
+                &format!("/contracts/{contract}/approval"),
+                Some(json!({"approved_on":"2026-10-01"})),
+            )
+            .await;
+        assert!(s.is_success(), "{v}");
+        let (s,v) = self.call("POST",&format!("/contracts/{contract}/subscriptions"),Some(json!({"product":"Mobilfunk","plan":"smart-25","book_version":"example-mobile@2026-11"}))).await;
+        assert!(s.is_success(), "{v}");
+        let sub = v["id"].as_str().unwrap().to_owned();
+        let (s, v) = self
+            .call(
+                "POST",
+                &format!("/subscriptions/{sub}/activation"),
+                Some(json!({"on":"2026-11-01"})),
+            )
+            .await;
+        assert!(s.is_success(), "{v}");
+        (account, sub)
+    }
+
+    pub async fn settlement(&self, id: &str) -> Value {
+        reqwest::Client::new()
+            .get(format!("{}/settlements/{id}", self.accounting_url))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
     }
 
     pub async fn finish(self) {

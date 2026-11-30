@@ -1,6 +1,7 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use uuid::Uuid;
 
 use super::{AppState, Body, Id};
 use crate::problem::Problem;
@@ -72,14 +73,15 @@ pub async fn invoice_email(
 #[serde(deny_unknown_fields)]
 pub struct SearchQuery {
     q: String,
+    after: Option<Uuid>,
 }
 
 /// Customers by name or customer number: at least two characters, at most 20.
 pub async fn search(
     State(s): State<AppState>,
     crate::api::Params(q): crate::api::Params<SearchQuery>,
-) -> Result<Json<Vec<store::Found>>, Problem> {
-    Ok(Json(store::search(&s.pool, &q.q).await?))
+) -> Result<Json<telco_service::page::Page<store::Found>>, Problem> {
+    Ok(Json(store::search(&s.pool, &q.q, q.after).await?))
 }
 
 /// The contracts an account pays.

@@ -1,13 +1,15 @@
 +++
-title = "Selling"
-description = "A shop sells in two calls: a quote that is the bill, and one idempotent signup per order. Every event of the contract then names the order."
+title = "Quotes and signup"
+description = "Quote a plan, submit an order once, and follow the contract events using the original order reference."
 weight = 94
+
+[extra]
+topic = "Operate the services"
 +++
 
-A shop needs three things from a billing system: the price to show before the customer
-signs, one safe way to hand the sale over, and a way to recognise what happens to it
-afterwards. telco answers each with one thing: `GET /quote`, `POST /signups` and the
-`orderref` on every event.
+A shop needs the price to show before the customer signs, one safe way to hand the
+sale over, and a way to recognise what happens to it afterwards: `GET /quote`,
+`POST /signups` and the `orderref` on every event.
 
 ## 1. Quote: the price is the bill
 
@@ -31,12 +33,12 @@ curl -sS "https://billd.example/quote?plan=example-fibre@2026-11/glasfaser-1000&
 ```
 
 - **A plan has an address:** `book@version/plan`. The version is pinned, so the quote
-  you show today is the price the contract is billed at, even after a new version ships.
+  you show today is the price the contract is billed at, even after the book gets a later version.
 - **The same function that bills.** The quote composes the first bill — the month service
   begins, from the start day, with one-off charges — and every month after it, each
   corrected against the one before, exactly as the seals will. `steps` follows the
   monthly price until it settles (36 months at most), so a promotion that ends is named,
-  not hidden.
+  not hidden. The start must leave room for a following calendar month.
 - **Show `sentence` verbatim.** It is German and complete. Every line also carries its
   „Warum?" sentences, for a price breakdown.
 - Usage (calls outside the flat rate) is not included. Any key may quote, a `read` key
@@ -96,7 +98,7 @@ curl -sS https://contractd.example/signups -H "Authorization: Bearer $SHOP_KEY" 
   identical requests at once: one is taken, the other answers it.
 - **A refusal names the field.** The problem carries a JSON `pointer` into your request
   (`/account`, `/subscriptions/0/plan`, `/order_reference`) beside its `code`,
-  `detail` and `fix`.
+  `detail` and `fix`. For a wrong JSON type the pointer identifies its location. An empty pointer identifies the request body as a whole.
 - **What the seller knows, carried.** `concluded_on`, `withdrawal_deadline` (§ 356 BGB, as
   you computed it — never recomputed) and `evidence_digest` stay on the contract.
   `approved_on` records the § 54 Abs. 3 TKG approval of the contract summary when you
@@ -119,9 +121,4 @@ account's included — carries the order as the CloudEvents extension `orderref`
 Register a [webhook](@/docs/webhooks.md) for `contract,subscription` and match on
 `orderref` — no lookup, no mapping table.
 
-## Not yet
-
-The signup does not yet compare amounts you send with the book (the plan reference is
-the price of record), and signed events from the shop — a withdrawn order voiding the
-contract — come with the next part of the shop door. esales' energy hand-over
-(`schemas/handoff`) shares this shape; a telecom hand-over maps onto it one to one.
+The signup records the plan reference. billd calculates charges from that version of the price book.

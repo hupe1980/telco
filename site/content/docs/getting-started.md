@@ -2,28 +2,24 @@
 title = "Getting started"
 description = "Install the crate, compile a price book, rate a month and print the bill lines with their explanations."
 weight = 10
+
+[extra]
+topic = "Build and test tariffs"
 +++
 
-**To see it first**, with Docker and nothing else: `just demo` starts both services and
-the Desk, plays a year of bills and opens on <http://localhost:9400> — see
-[the services](@/docs/services.md#run-them). This page is the crate on its own.
+To run the operator Desk with sample data, follow [Run the services](@/docs/services.md#run-them). To use the rating library in an application, supply the book files, subscription dates and measured usage. The caller controls storage and time.
 
-Two things are worth knowing before the first line of code. The crate performs
-**no I/O**: you hand it the bytes of the book files and the usage you already
-have, and it hands back charges — there is no database, no clock and no network.
-And it is **exact**: money is a decimal, quantities are integers, and a line is
-rounded once.
+Add the rating crate and `time` to your Rust project:
 
-```toml
-[dependencies]
-telco = "0.1"
-time  = "0.3"
+```sh
+cargo add telco-core
+cargo add time --features macros
 ```
 
 ## A book, a month, a bill
 
 ```rust
-use telco::{PeriodState, Subscription, UsageRecord, compile, rate, totals};
+use telco_core::{PeriodState, Subscription, UsageRecord, compile, rate, totals};
 use time::macros::date;
 
 let book = compile(&[(
@@ -88,7 +84,7 @@ assert_eq!(bill.vat.to_string(), "3.59");
 
 // Every charge says why.
 assert!(rated.charges[2].explanation.contains("im 60/60-Takt gerundet auf 13 Min."));
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 ## From files
@@ -105,7 +101,7 @@ for entry in std::fs::read_dir(dir.join("plans"))? {
     files.push((format!("plans/{}", path.file_name().unwrap().to_string_lossy()), std::fs::read(&path)?));
 }
 files.push(("book.toml".to_owned(), std::fs::read(dir.join("book.toml"))?));
-let book = telco::compile(&files)?;
+let book = telco_core::compile(&files)?;
 println!("{} {}", book.id(), book.hash());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```

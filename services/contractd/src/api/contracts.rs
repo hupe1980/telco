@@ -2,8 +2,8 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Deserialize;
-use telco::contract::{Termination, TransparencyBlock};
-use telco::period::{date_str, opt_date_str};
+use telco_core::contract::{Termination, TransparencyBlock};
+use telco_core::period::{date_str, opt_date_str};
 use time::Date;
 
 use super::{AppState, Body, Id, Params};

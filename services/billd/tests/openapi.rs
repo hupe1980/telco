@@ -53,12 +53,27 @@ fn every_problem_code_is_described() {
     let mut text = String::new();
     for f in [
         "billing.rs",
+        "prepaid.rs",
         "documents.rs",
         "api/mod.rs",
         "api/inbox.rs",
         "api/billing.rs",
+        "selfcare/mod.rs",
+        "selfcare/objections.rs",
+        "selfcare/proof.rs",
+        "selfcare/preview.rs",
+        "api/tmf.rs",
+        "api/product_usage.rs",
+        "api/mobile.rs",
+        "api/meter.rs",
+        "mobile_policy/spending.rs",
+        "mobile_policy/assessment.rs",
+        "api/voice.rs",
+        "api/voice_facts.rs",
+        "prepaid.rs",
         "passes.rs",
         "mcp.rs",
+        "public_mcp.rs",
     ] {
         text.push_str(&std::fs::read_to_string(src.join(f)).unwrap());
     }
@@ -73,12 +88,18 @@ fn every_problem_code_is_described() {
     text.push_str(include_str!("../../../crates/telco-service/src/inbox.rs"));
     text.push_str(include_str!("../../../crates/telco-service/src/slots.rs"));
     let prefixes = [
+        "quote.",
+        "selfcare.",
         "auth.",
         "webhook.",
         "idempotency.",
+        "prepaid.",
         "request.",
         "usage.",
+        "voice.",
+        "mobile.",
         "bill.",
+        "prepaid.",
         "ledger.",
         "inbox.",
         "render.",
@@ -94,7 +115,7 @@ fn every_problem_code_is_described() {
             codes.insert(piece.to_owned());
         }
     }
-    for c in telco::refusal::codes::ALL {
+    for c in telco_core::refusal::codes::ALL {
         if c.starts_with("bill.") {
             codes.insert((*c).to_owned());
         }
@@ -123,7 +144,11 @@ async fn every_route_in_the_table_is_routed() {
     let state = AppState {
         pool,
         clock: Arc::new(TestClock::new(date!(2026 - 10 - 01))),
-        books: Arc::new(billd::books::Registry::default()),
+        books: Arc::new(
+            billd::books::Registry::default()
+                .selfcare_origin(Some("https://kunden.example"))
+                .unwrap(),
+        ),
         ledger: None,
         issuer: Arc::new(
             toml::from_str(include_str!("../../../deploy/operator.example.toml")).unwrap(),
@@ -134,7 +159,9 @@ async fn every_route_in_the_table_is_routed() {
     };
     let app = router(state, Keys::operator("route-check-token-0123"), None);
     for (m, p) in ROUTES {
-        let path = p.replace("{id}", "00000000-0000-0000-0000-000000000000");
+        let path = p
+            .replace("{token}", "0123456789abcdef0123456789abcdef")
+            .replace("{id}", "00000000-0000-0000-0000-000000000000");
         let res = app
             .clone()
             .oneshot(

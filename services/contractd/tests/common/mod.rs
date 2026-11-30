@@ -39,6 +39,7 @@ pub async fn with_subscribers(today: Date, subscribers: Vec<Subscriber>) -> Opti
     let (owner, pool) = db.service(&SCHEMA).await;
     let clock = Arc::new(TestClock::new(today));
     let state = AppState {
+        accounting: None,
         pool: pool.clone(),
         clock: clock.clone(),
         lead_days: 30,
@@ -101,7 +102,7 @@ impl Ctx {
             .call(
                 "PUT",
                 "/clock",
-                Some(serde_json::json!({ "today": telco::period::iso(d) })),
+                Some(serde_json::json!({ "today": telco_core::period::iso(d) })),
             )
             .await;
         assert_eq!(s, StatusCode::OK, "{v}");
@@ -146,8 +147,8 @@ impl Ctx {
 }
 
 /// The example operator from `deploy/operator.example.toml`.
-pub fn operator() -> telco::document::Issuer {
-    let issuer: telco::document::Issuer =
+pub fn operator() -> telco_core::document::Issuer {
+    let issuer: telco_core::document::Issuer =
         toml::from_str(include_str!("../../../../deploy/operator.example.toml")).unwrap();
     issuer.validate().unwrap();
     issuer

@@ -20,11 +20,16 @@ fn main() -> ExitCode {
     let result = match std::env::args().nth(1).as_deref() {
         Some("check-pointers") => check_pointers(&root, &tracked_files(&root)),
         Some("check-citations") => check_citations(&root.join("crates")),
-        Some("check-purity") => check_purity(&root.join("crates/telco/src")),
+        Some("check-purity") => check_purity(&root.join("crates/telco-core/src")),
         Some("check-sql-clock") => check_sql_clock(&root.join("services")).and_then(|a| {
             check_sql_clock(&root.join("crates/telco-service")).map(|b| format!("{a}\n{b}"))
         }),
-        Some("docs-md") => docs_md(&root.join("site")),
+        Some("docs-md") => {
+            let output = std::env::args_os()
+                .nth(2)
+                .map_or_else(|| root.join("target/site"), PathBuf::from);
+            docs_md(&root.join("site"), &output)
+        }
         Some("check-actions") => check_actions(&root.join(".github/workflows")),
         _ => {
             eprintln!(
@@ -350,7 +355,12 @@ pub fn check_sql_clock(dir: &Path) -> Result<String, Vec<String>> {
             if code.starts_with("//") || code.starts_with("--") {
                 continue;
             }
-            let lower = code.to_ascii_lowercase();
+            // A monotonic Rust timer measures latency and has no business date.
+            let lower = if f.extension().is_some_and(|ext| ext == "rs") {
+                code.replace("Instant::now()", "").to_ascii_lowercase()
+            } else {
+                code.to_ascii_lowercase()
+            };
             for token in SQL_CLOCK {
                 if lower.contains(token) {
                     problems.push(format!(
@@ -372,11 +382,10 @@ pub fn check_sql_clock(dir: &Path) -> Result<String, Vec<String>> {
     }
 }
 
-/// After `zola build`: a Markdown twin of every docs page at `public/docs/<page>.md` and
-/// `public/llms.txt` listing them, so a coding agent reads the docs without HTML.
-pub fn docs_md(site: &Path) -> Result<String, Vec<String>> {
+/// Write a Markdown twin of every docs page at `docs/<page>.md` and
+/// `llms.txt` listing them, so a coding agent reads the docs without HTML.
+pub fn docs_md(site: &Path, public: &Path) -> Result<String, Vec<String>> {
     let content = site.join("content/docs");
-    let public = site.join("public");
     let config =
         std::fs::read_to_string(site.join("config.toml")).map_err(|e| vec![e.to_string()])?;
     let field = |text: &str, key: &str| -> Option<String> {
@@ -384,13 +393,12 @@ pub fn docs_md(site: &Path) -> Result<String, Vec<String>> {
             .find_map(|l| l.strip_prefix(&format!("{key} = ")))
             .map(|v| v.trim().trim_matches('"').to_owned())
     };
-    let base =
-        field(&config, "base_url").ok_or_else(|| vec!["config.toml has no base_url".to_owned()])?;
     let summary = field(&config, "description").unwrap_or_default();
     if !public.is_dir() {
-        return Err(vec![
-            "site/public is missing: run zola build first".to_owned(),
-        ]);
+        return Err(vec![format!(
+            "{} is missing: create the output directory first",
+            public.display()
+        )]);
     }
     let mut pages = Vec::new();
     let mut files: Vec<PathBuf> = std::fs::read_dir(&content)
@@ -418,12 +426,21 @@ pub fn docs_md(site: &Path) -> Result<String, Vec<String>> {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        // Zola shortcuts to other pages and relative screenshots become absolute links.
-        let body = body
-            .replace("(@/docs/", &format!("({base}/docs/"))
-            .replace(".md)", "/)")
-            .replace("(../../screenshots/", &format!("({base}/screenshots/"));
-        let twin = format!("# {title}\n\n> {desc}\n{body}");
+        // Markdown downloads are one directory shallower than rendered guide pages.
+        let mut markdown = body.replace("](../../", "](../");
+        for (start, _) in body.match_indices("](@/") {
+            let Some((target, _)) = body[start + 4..].split_once(')') else {
+                continue;
+            };
+            let (path, fragment) = target.split_at(target.find('#').unwrap_or(target.len()));
+            if let Some(slug) = path.strip_suffix(".md") {
+                markdown = markdown.replace(
+                    &format!("](@/{target})"),
+                    &format!("](../{slug}/{fragment})"),
+                );
+            }
+        }
+        let twin = format!("# {title}\n\n> {desc}\n{markdown}");
         std::fs::create_dir_all(public.join("docs")).map_err(|e| vec![e.to_string()])?;
         std::fs::write(public.join(format!("docs/{slug}.md")), twin)
             .map_err(|e| vec![e.to_string()])?;
@@ -434,7 +451,7 @@ pub fn docs_md(site: &Path) -> Result<String, Vec<String>> {
         "# telco\n\n> {summary}\n\nEvery page also exists as Markdown at the same address with `.md`.\n\n## Docs\n\n"
     );
     for (_, title, slug, desc) in &pages {
-        let _ = writeln!(llms, "- [{title}]({base}/docs/{slug}.md): {desc}");
+        let _ = writeln!(llms, "- [{title}](docs/{slug}.md): {desc}");
     }
     llms.push_str("\n## Optional\n\n- [Source](https://github.com/hupe1980/telco): crates, services, price books\n");
     std::fs::write(public.join("llms.txt"), llms).map_err(|e| vec![e.to_string()])?;
@@ -509,7 +526,7 @@ mod tests {
 
     #[test]
     fn purity_guard_passes_the_real_core() {
-        assert!(check_purity(&repo_root().join("crates/telco/src")).is_ok());
+        assert!(check_purity(&repo_root().join("crates/telco-core/src")).is_ok());
     }
 
     #[test]
@@ -522,8 +539,7 @@ mod tests {
 
     #[test]
     fn sql_clock_guard_passes_the_services_and_their_scaffold() {
-        assert!(check_sql_clock(&repo_root().join("services/contractd")).is_ok());
-        assert!(check_sql_clock(&repo_root().join("services/billd")).is_ok());
+        assert!(check_sql_clock(&repo_root().join("services")).is_ok());
         assert!(check_sql_clock(&repo_root().join("crates/telco-service")).is_ok());
     }
 
@@ -623,24 +639,36 @@ mod estate_tests {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p)).unwrap()
     }
 
-    /// The demo publishes exactly one port — the Desk's edge — on loopback by default;
-    /// Postgres and the services stay on the Compose network.
+    /// The base demo exposes the Desk and the scoped customer API on loopback.
     #[test]
-    fn the_demo_publishes_one_port_on_loopback() {
+    fn the_demo_publishes_its_two_loopback_entries() {
         let compose = read("compose.yaml");
-        let published: Vec<&str> = compose
-            .lines()
-            .skip_while(|l| !l.starts_with("services:"))
-            .filter(|l| l.trim_start().starts_with("- \"") && l.contains(':') && l.contains("9400"))
-            .collect();
+        let mut ports = Vec::new();
+        let mut service = "";
+        let mut in_ports = false;
+        for line in compose.lines() {
+            if line.starts_with("  ") && !line.starts_with("   ") {
+                service = line.trim().trim_end_matches(':');
+            }
+            if in_ports && line.starts_with("      - ") {
+                ports.push((service, line.trim()));
+            } else {
+                in_ports = line == "    ports:";
+            }
+        }
+        ports.sort_unstable();
         assert_eq!(
-            compose.matches("ports:").count(),
-            1,
-            "only the edge may publish a port"
-        );
-        assert_eq!(
-            published,
-            vec!["      - \"${TELCO_BIND:-127.0.0.1}:${TELCO_PORT:-9400}:9400\""]
+            ports,
+            [
+                (
+                    "desk",
+                    r#"- "${TELCO_BIND:-127.0.0.1}:${TELCO_PORT:-9400}:9400""#
+                ),
+                (
+                    "portald",
+                    r#"- "127.0.0.1:${TELCO_PORTAL_PORT:-9406}:9406""#
+                ),
+            ]
         );
     }
 

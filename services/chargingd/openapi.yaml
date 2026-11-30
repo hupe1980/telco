@@ -1,0 +1,785 @@
+openapi: 3.1.0
+info:
+  title: chargingd
+  version: 0.1.0
+  description: Session-based consumer-initiated charging profile of 3GPP TS 32.291
+    V18.10.0 Annex A.2 Nchf v3.2.2. The authenticated gateway supplies its named binding.
+    One rating group and one used-unit container per invocation. CHF validity and
+    grace timestamps in Desk responses are Unix seconds.
+externalDocs:
+  description: Normative profile source. PDF SHA-256 3bf822296bb47345f6dc702038b102f3c3d48a08fe1acee1d0d70365fa8c8a2f
+  url: https://www.etsi.org/deliver/etsi_ts/132200_132299/132291/18.10.00_60/ts_132291v181000p.pdf
+security:
+- bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    ChargingBinding:
+      type: object
+      required:
+      - account
+      - consumer
+      - subscriber
+      - rating_group
+      - kind
+      - unit
+      properties:
+        account:
+          type: string
+          format: uuid
+        consumer:
+          type: string
+        subscriber:
+          type: string
+        rating_group:
+          type: integer
+          minimum: 0
+          format: int64
+        kind:
+          type: string
+        unit:
+          type: string
+          enum:
+          - bytes
+          - count
+      additionalProperties: false
+    RequestedUnit:
+      oneOf:
+      - type: object
+        required:
+        - totalVolume
+        properties:
+          totalVolume:
+            type: integer
+            minimum: 0
+            format: int64
+        additionalProperties: false
+      - type: object
+        required:
+        - serviceSpecificUnits
+        properties:
+          serviceSpecificUnits:
+            type: integer
+            minimum: 0
+            format: int64
+        additionalProperties: false
+    UsedUnitContainer:
+      oneOf:
+      - type: object
+        required:
+        - localSequenceNumber
+        - totalVolume
+        properties:
+          localSequenceNumber:
+            type: integer
+            minimum: 0
+            format: int64
+          totalVolume:
+            type: integer
+            minimum: 0
+            format: int64
+        additionalProperties: false
+      - type: object
+        required:
+        - localSequenceNumber
+        - serviceSpecificUnits
+        properties:
+          localSequenceNumber:
+            type: integer
+            minimum: 0
+            format: int64
+          serviceSpecificUnits:
+            type: integer
+            minimum: 0
+            format: int64
+        additionalProperties: false
+    MultipleUnitUsage:
+      type: object
+      required:
+      - ratingGroup
+      properties:
+        ratingGroup:
+          type: integer
+          minimum: 0
+          format: int64
+        requestedUnit:
+          $ref: '#/components/schemas/RequestedUnit'
+        usedUnitContainer:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsedUnitContainer'
+          maxItems: 1
+      additionalProperties: false
+    ChargingDataRequest:
+      type: object
+      required:
+      - subscriberIdentifier
+      - chargingId
+      - nfConsumerIdentification
+      - invocationTimeStamp
+      - invocationSequenceNumber
+      - multipleUnitUsage
+      properties:
+        subscriberIdentifier:
+          type: string
+        chargingId:
+          type: integer
+          minimum: 0
+          format: int64
+        nfConsumerIdentification:
+          type: object
+          required:
+          - nodeFunctionality
+          properties:
+            nodeFunctionality:
+              type: string
+              enum:
+              - SMF
+              - NEF
+          additionalProperties: false
+        invocationTimeStamp:
+          type: string
+          format: date-time
+        invocationSequenceNumber:
+          type: integer
+          minimum: 0
+          format: int64
+        retransmissionIndicator:
+          type: boolean
+        multipleUnitUsage:
+          type: array
+          items:
+            $ref: '#/components/schemas/MultipleUnitUsage'
+          minItems: 1
+          maxItems: 1
+      additionalProperties: false
+    ChargingDataResponse:
+      type: object
+      required:
+      - invocationTimeStamp
+      - invocationSequenceNumber
+      - multipleUnitInformation
+      properties:
+        invocationTimeStamp:
+          type: string
+          format: date-time
+        invocationSequenceNumber:
+          type: integer
+          minimum: 0
+          format: int64
+        multipleUnitInformation:
+          type: array
+          items:
+            type: object
+            required:
+            - ratingGroup
+            - resultCode
+            properties:
+              ratingGroup:
+                type: integer
+                minimum: 0
+                format: int64
+              resultCode:
+                type: string
+                enum:
+                - SUCCESS
+                - QUOTA_LIMIT_REACHED
+              grantedUnit:
+                $ref: '#/components/schemas/RequestedUnit'
+              validityTime:
+                type: integer
+                minimum: 0
+                format: int64
+              finalUnitIndication:
+                type: object
+                required:
+                - finalUnitAction
+                properties:
+                  finalUnitAction:
+                    type: string
+                    enum:
+                    - TERMINATE
+    ChargingSession:
+      type: object
+      required:
+      - id
+      - subscription
+      - account
+      - rating_group
+      - kind
+      - unit
+      - book
+      - book_hash
+      - plan
+      - status
+      - day
+      - reported_units
+      - used_units
+      - granted_units
+      - held_cents
+      - valid_until
+      - grace_until
+      - sequence
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription:
+          type: string
+          format: uuid
+        account:
+          type: string
+          format: uuid
+        rating_group:
+          type: integer
+          minimum: 0
+          format: int64
+        kind:
+          type: string
+        unit:
+          type: string
+          enum:
+          - bytes
+          - count
+        book:
+          type: string
+        book_hash:
+          type: string
+        plan:
+          type: string
+        status:
+          type: string
+          enum:
+          - opening
+          - open
+          - grace
+          - expired
+          - closed
+        day:
+          type: string
+          format: date
+        reported_units:
+          type: integer
+          minimum: 0
+          format: int64
+        used_units:
+          type: integer
+          minimum: 0
+          format: int64
+        granted_units:
+          type: integer
+          minimum: 0
+          format: int64
+        held_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        valid_until:
+          type: integer
+          format: int64
+        grace_until:
+          type: integer
+          format: int64
+        sequence:
+          type: integer
+          format: int64
+    ChargingSessionPage:
+      type: object
+      required:
+      - sessions
+      - next
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargingSession'
+        next:
+          type:
+          - string
+          - 'null'
+    ChargingInvocation:
+      type: object
+      required:
+      - sequence
+      - operation
+      - used_units
+      - granted_units
+      - settled_cents
+      - held_cents
+      - funded_cents
+      - excess_cents
+      - journal
+      - report_id
+      - duration_ms
+      - correlation
+      properties:
+        sequence:
+          type: integer
+          minimum: 0
+          format: int64
+        operation:
+          type: string
+          enum:
+          - create
+          - update
+          - release
+        used_units:
+          type: integer
+          minimum: 0
+          format: int64
+        granted_units:
+          type: integer
+          minimum: 0
+          format: int64
+        settled_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        held_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        funded_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        excess_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        journal:
+          type:
+          - string
+          - 'null'
+        report_id:
+          type:
+          - string
+          - 'null'
+        duration_ms:
+          type: integer
+          minimum: 0
+          format: int64
+        correlation:
+          type: string
+          enum:
+          - none
+          - reported
+          - pending
+    ChargingSessionDetail:
+      type: object
+      required:
+      - id
+      - subscription
+      - account
+      - rating_group
+      - kind
+      - unit
+      - book
+      - book_hash
+      - plan
+      - status
+      - day
+      - reported_units
+      - used_units
+      - granted_units
+      - held_cents
+      - valid_until
+      - grace_until
+      - sequence
+      - history
+      - next
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription:
+          type: string
+          format: uuid
+        account:
+          type: string
+          format: uuid
+        rating_group:
+          type: integer
+          minimum: 0
+          format: int64
+        kind:
+          type: string
+        unit:
+          type: string
+          enum:
+          - bytes
+          - count
+        book:
+          type: string
+        book_hash:
+          type: string
+        plan:
+          type: string
+        status:
+          type: string
+          enum:
+          - opening
+          - open
+          - grace
+          - expired
+          - closed
+        day:
+          type: string
+          format: date
+        reported_units:
+          type: integer
+          minimum: 0
+          format: int64
+        used_units:
+          type: integer
+          minimum: 0
+          format: int64
+        granted_units:
+          type: integer
+          minimum: 0
+          format: int64
+        held_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        valid_until:
+          type: integer
+          format: int64
+        grace_until:
+          type: integer
+          format: int64
+        sequence:
+          type: integer
+          format: int64
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargingInvocation'
+        next:
+          type:
+          - integer
+          - 'null'
+    ChargingChannel:
+      type: object
+      required:
+      - channel
+      - delivered_cents
+      - funded_cents
+      - excess_cents
+      - held_cents
+      - missing_copies
+      - unmatched_reports
+      - provisional
+      - decisions
+      - refusals
+      - p50_ms
+      - p95_ms
+      - p99_ms
+      properties:
+        channel:
+          type: string
+          enum:
+          - data
+          - api
+        delivered_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        funded_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        excess_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        held_cents:
+          type: integer
+          minimum: 0
+          format: int64
+        missing_copies:
+          type: integer
+          minimum: 0
+          format: int64
+        unmatched_reports:
+          type: integer
+          minimum: 0
+          format: int64
+        provisional:
+          type: boolean
+        decisions:
+          type: integer
+          minimum: 0
+          format: int64
+        refusals:
+          type: integer
+          minimum: 0
+          format: int64
+        p50_ms:
+          type:
+          - integer
+          - 'null'
+        p95_ms:
+          type:
+          - integer
+          - 'null'
+        p99_ms:
+          type:
+          - integer
+          - 'null'
+    ChargingMetrics:
+      type: object
+      required:
+      - month
+      - channels
+      properties:
+        month:
+          type: string
+        channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargingChannel'
+    Clock:
+      type: object
+      required:
+      - kind
+      - today
+      properties:
+        kind:
+          type: string
+        today:
+          type: string
+          format: date
+    SetClock:
+      type: object
+      required:
+      - today
+      properties:
+        today:
+          type: string
+          format: date
+      additionalProperties: false
+paths:
+  /health:
+    get:
+      summary: health
+      responses:
+        '200':
+          description: health
+      security: []
+  /health/live:
+    get:
+      summary: health/live
+      responses:
+        '200':
+          description: health/live
+      security: []
+  /health/ready:
+    get:
+      summary: health/ready
+      responses:
+        '200':
+          description: health/ready
+      security: []
+  /openapi.yaml:
+    get:
+      summary: openapi.yaml
+      responses:
+        '200':
+          description: openapi.yaml
+      security: []
+  /clock:
+    get:
+      summary: Read the test clock
+      responses:
+        '200':
+          description: Read the test clock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clock'
+    put:
+      summary: Set business date
+      responses:
+        '200':
+          description: Set business date
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clock'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetClock'
+  /charging-bindings/{id}:
+    put:
+      summary: Bind this subscription to a named client, subscriber and rating group
+      responses:
+        '204':
+          description: Bind this subscription to a named client, subscriber and rating
+            group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargingBinding'
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+  /charging-sessions:
+    get:
+      summary: List quota sessions
+      responses:
+        '200':
+          description: List quota sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargingSessionPage'
+      parameters:
+      - in: query
+        name: before
+        schema:
+          type: string
+          format: uuid
+  /charging-sessions/{id}:
+    get:
+      summary: Inspect a session and its invocations
+      responses:
+        '200':
+          description: Inspect a session and its invocations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargingSessionDetail'
+      parameters:
+      - in: query
+        name: before
+        schema:
+          type: integer
+          format: int64
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+  /charging-metrics:
+    get:
+      summary: Inspect leakage and decision latency by channel
+      responses:
+        '200':
+          description: Inspect leakage and decision latency by channel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargingMetrics'
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+  /nchf-convergedcharging/v3/chargingdata:
+    post:
+      summary: Create charging data
+      responses:
+        '201':
+          description: Create charging data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargingDataResponse'
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Charging data resource
+        '403':
+          description: Unauthorized client or quota limit reached
+        '404':
+          description: No binding or session in caller scope
+        '409':
+          description: Conflicting replay, sequence or tariff
+        '422':
+          description: Unsupported profile input
+        '503':
+          description: Retry the original request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargingDataRequest'
+  /nchf-convergedcharging/v3/chargingdata/{id}/update:
+    post:
+      summary: Update charging data
+      responses:
+        '200':
+          description: Update charging data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargingDataResponse'
+        '403':
+          description: Unauthorized client or quota limit reached
+        '404':
+          description: No binding or session in caller scope
+        '409':
+          description: Conflicting replay, sequence or tariff
+        '422':
+          description: Unsupported profile input
+        '503':
+          description: Retry the original request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargingDataRequest'
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+  /nchf-convergedcharging/v3/chargingdata/{id}/release:
+    post:
+      summary: Release charging data
+      responses:
+        '204':
+          description: Release charging data
+        '403':
+          description: Unauthorized client or quota limit reached
+        '404':
+          description: No binding or session in caller scope
+        '409':
+          description: Conflicting replay, sequence or tariff
+        '422':
+          description: Unsupported profile input
+        '503':
+          description: Retry the original request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargingDataRequest'
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid

@@ -12,7 +12,7 @@ fn id(n: u128) -> Uuid {
 
 #[test]
 fn every_type_has_one_payload_and_reads_strictly() {
-    assert_eq!(ALL.len(), 25);
+    assert_eq!(ALL.len(), 28);
     for kind in ALL {
         // An empty object lacks the id every payload carries.
         assert!(

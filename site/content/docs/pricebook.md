@@ -1,7 +1,10 @@
 +++
-title = "The price book"
-description = "The TOML format a tariff author writes: header, tax table, usage kinds, plans with recurring, one-off and usage charges, allowances, tiers and discounts."
+title = "Write a price book"
+description = "Define recurring charges, one-off fees, usage, allowances and discounts in a versioned TOML tariff."
 weight = 20
+
+[extra]
+topic = "Build and test tariffs"
 +++
 
 A price book is a directory. `book.toml` holds the header, the tax table and the
@@ -129,3 +132,5 @@ billable units of the month.
 
 A book has at most 256 files of 1 MiB each, 1 000 plans and 64 tiers per charge, and
 amounts of at most 10¹². Anything beyond is refused before it is parsed.
+
+The `example-api@2026-11` book includes 100 calls and prices each additional call at €0.10. Its golden case rates 150 calls at €5.00. The same book supplies live grants to a network gateway. [Online charging](@/docs/online-charging.md)

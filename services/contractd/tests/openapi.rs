@@ -53,6 +53,9 @@ fn every_problem_code_is_described() {
     let mut text = String::new();
     for f in [
         "store.rs",
+        "api/carrier.rs",
+        "api/appointments.rs",
+        "api/outages.rs",
         "api/mod.rs",
         "passes.rs",
         "letters.rs",
@@ -71,6 +74,9 @@ fn every_problem_code_is_described() {
     ));
     let prefixes = [
         "auth.",
+        "carrier.",
+        "appointment.",
+        "outage.",
         "webhook.",
         "idempotency.",
         "signup.",
@@ -91,7 +97,7 @@ fn every_problem_code_is_described() {
             codes.insert(piece.to_owned());
         }
     }
-    for c in telco::refusal::codes::ALL {
+    for c in telco_core::refusal::codes::ALL {
         if c.starts_with("contract.") || c.starts_with("subscription.") {
             codes.insert((*c).to_owned());
         }
@@ -118,6 +124,7 @@ async fn every_route_in_the_table_is_routed() {
         .acquire_timeout(Duration::from_millis(200))
         .connect_lazy_with(PgConnectOptions::new().host("127.0.0.1").port(1));
     let state = AppState {
+        accounting: None,
         pool,
         clock: Arc::new(TestClock::new(date!(2026 - 10 - 01))),
         lead_days: 30,
@@ -140,6 +147,12 @@ async fn every_route_in_the_table_is_routed() {
             )
             .await
             .unwrap();
+        if p.starts_with("/outage-") || p.contains("/outages/") {
+            assert_eq!(
+                res.headers()[axum::http::header::CACHE_CONTROL],
+                "private, no-store"
+            );
+        }
         assert_ne!(res.status(), StatusCode::NOT_FOUND, "{m} {p} is not routed");
         assert_ne!(
             res.status(),

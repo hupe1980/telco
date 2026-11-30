@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
@@ -49,6 +49,22 @@ describe("the bill frame", () => {
   });
 });
 
+describe("the Desk navigation", () => {
+  it("supports modified search shortcuts and leaves single-character input alone", async () => {
+    serve({
+      "/api/billd/holds": { items: [], next: null },
+      "/api/contractd/health": { status: "ok", subscribers: [] },
+    });
+    open("/");
+    const main = await screen.findByRole("main");
+    main.focus();
+    fireEvent.keyDown(main, { key: "/" });
+    expect(main).toHaveFocus();
+    fireEvent.keyDown(main, { key: "k", ctrlKey: true });
+    expect(screen.getByRole("textbox", { name: "Kunden suchen" })).toHaveFocus();
+  });
+});
+
 describe("Konten", () => {
   it("asks nothing until two characters", async () => {
     const seen = serve({ "/api/billd/clock": { today: "2026-10-05", kind: "test" } });
@@ -57,17 +73,65 @@ describe("Konten", () => {
     expect(seen.filter((p) => p.startsWith("/api/contractd/customers"))).toEqual([]);
   });
 
+  it("opens customer results with the search button", async () => {
+    serve({
+      "/api/billd/holds": { items: [], next: null },
+      "/api/contractd/health": { status: "ok" },
+      "/api/contractd/customers": { items: [], next: null },
+    });
+    open("/");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Kunden suchen" }), " Anna ");
+    await userEvent.click(screen.getByRole("button", { name: "Suchen" }));
+    expect(await screen.findByText("Niemand passt zu „Anna“.")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Kunden suchen" })).toHaveFocus();
+  });
+
+  it("uses the same field for a bookmarked search and live edits", async () => {
+    const seen = serve({ "/api/contractd/customers": { items: [], next: null } });
+    open("/konten?q=Anna");
+    const input = await screen.findByRole("textbox", { name: "Kunden suchen" });
+    expect(input).toHaveValue("Anna");
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    await userEvent.type(input, "b");
+    expect(await screen.findByText("Niemand passt zu „Annab“.")).toBeVisible();
+    expect(seen).toContain("/api/contractd/customers?q=Annab");
+  });
+
+  it("keeps the earlier matches when loading the last page and starts a new search at the beginning", async () => {
+    const person = (id: string) => ({ id, name: `Anna ${id}`, city: "Köln", consumer: true, accounts: [] });
+    const seen = serve({
+      "/api/contractd/customers?q=Anna": { items: [person("A")], next: "cursor" },
+      "/api/contractd/customers?q=Anna&after=cursor": { items: [person("B")], next: null },
+      "/api/contractd/customers?q=AnnaBerg": { items: [], next: null },
+    });
+    open("/konten?q=Anna");
+    await userEvent.click(await screen.findByRole("button", { name: "Weitere Treffer laden" }));
+    expect(await screen.findByText("Anna B")).toBeVisible();
+    expect(screen.getByText("Anna A")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Weitere Treffer laden" })).toBeNull();
+    await userEvent.type(screen.getByRole("textbox", { name: "Kunden suchen" }), "Berg");
+    expect(await screen.findByText("Niemand passt zu „AnnaBerg“.")).toBeVisible();
+    expect(seen.filter((path) => path.startsWith("/api/contractd/customers"))).toEqual([
+      "/api/contractd/customers?q=Anna",
+      "/api/contractd/customers?q=Anna&after=cursor",
+      "/api/contractd/customers?q=AnnaBerg",
+    ]);
+  });
+
   it("searches from two characters and links each account", async () => {
     serve({
-      "/api/contractd/customers": [
-        {
-          id: "c1",
-          name: "Erika Mustermann",
-          city: "Köln",
-          consumer: true,
-          accounts: [{ id: "a1", number: "KD-000001" }],
-        },
-      ],
+      "/api/contractd/customers": {
+        items: [
+          {
+            id: "c1",
+            name: "Erika Mustermann",
+            city: "Köln",
+            consumer: true,
+            accounts: [{ id: "a1", number: "KD-000001" }],
+          },
+        ],
+        next: null,
+      },
     });
     open("/konten?q=Mu");
     expect(await screen.findByText("Erika Mustermann")).toBeInTheDocument();
@@ -78,32 +142,61 @@ describe("Konten", () => {
 describe("Eingang", () => {
   it("says so calmly when nothing is open", async () => {
     serve({
-      "/api/billd/holds": [],
+      "/api/billd/holds": { items: [], next: null },
       "/api/contractd/health": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
     });
     open("/");
     expect(await screen.findByText(/Nichts offen\./)).toBeInTheDocument();
   });
 
+  it("keeps the billing result when delivery fails and clears the inbox after a successful retry", async () => {
+    serve({ "/api/billd/holds": { items: [], next: null } });
+    open("/");
+    expect(await screen.findByRole("alert")).toHaveTextContent("contractd");
+    expect(screen.getByText("Keine Rechnung wartet.")).toBeVisible();
+    expect(screen.queryByText(/Nichts offen/)).toBeNull();
+
+    serve({
+      "/api/billd/holds": { items: [], next: null },
+      "/api/contractd/health": { status: "ok", subscribers: [] },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Stand aktualisieren" }));
+    expect(await screen.findByText(/Nichts offen/)).toBeVisible();
+  });
+
+  it("does not infer an empty subscriber list from degraded delivery health", async () => {
+    serve({
+      "/api/billd/holds": { items: [], next: null },
+      "/api/contractd/health": { status: "degraded", subscribers: [] },
+    });
+    open("/");
+    expect(await screen.findByText(/Zustellstatus ist eingeschränkt/)).toBeVisible();
+    expect(screen.queryByText(/Keine Abonnenten|Nichts offen/)).toBeNull();
+  });
+
   it("shows a held month with its fix and a link to the account", async () => {
     serve({
-      "/api/billd/holds": [
-        {
-          billing_account: "a1",
-          customer_number: "KD-000002",
-          name: "Beispiel GmbH",
-          period: "2026-10",
-          code: "bill.einvoice-invalid",
-          rules: ["BR-DE-7"],
-          fix: { field: "invoice_email", operation: "POST /billing-accounts/{id}/invoice-email" },
-          since: "2026-11-01",
-        },
-      ],
+      "/api/billd/holds": {
+        items: [
+          {
+            billing_account: "a1",
+            customer_number: "KD-000002",
+            name: "Beispiel GmbH",
+            period: "2026-10",
+            code: "bill.einvoice-invalid",
+            rules: ["BR-DE-7"],
+            fix: { field: "invoice_email", operation: "POST /billing-accounts/{id}/invoice-email" },
+            since: "2026-11-01",
+          },
+        ],
+        next: null,
+      },
       "/api/contractd/health": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
     });
     open("/");
     expect(await screen.findByText("Beispiel GmbH")).toBeInTheDocument();
-    expect(screen.getByText("invoice_email")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Nachweis zur Sperre"));
+    expect(screen.getByText("invoice_email")).toBeVisible();
     expect(screen.getByRole("button", { name: "E-Mail eintragen" })).toBeInTheDocument();
     expect(screen.getAllByRole("link").some((l) => l.getAttribute("href") === "/konten/a1")).toBe(true);
   });
@@ -194,7 +287,7 @@ describe("Neukunde", () => {
   };
   const edge = {
     "/api/billd/clock": { today: "2026-11-20", kind: "test" },
-    "/api/contractd/clock": { today: "2026-11-20", kind: "test" },
+    "/api/contractd/health": { today: "2026-11-20", clock: "system", subscribers: [] },
     "/api/billd/price-books": [
       {
         reference: "example-fibre@2026-11",
@@ -229,6 +322,28 @@ describe("Neukunde", () => {
     },
   };
 
+  it("requires a tariff choice when several are offered and clears approval on a change", async () => {
+    const book = edge["/api/billd/price-books/example-fibre@2026-11"];
+    const seen = serve({
+      ...edge,
+      "/api/billd/price-books/example-fibre@2026-11": {
+        ...book,
+        plans: [...book.plans, { id: "business", name: "Business", regular_month: "99.00" }],
+      },
+    });
+    open("/neukunde");
+    const select = await screen.findByLabelText("Tarif");
+    expect(select).toHaveValue("");
+    expect(seen.some((url) => url.startsWith("/api/billd/quote"))).toBe(false);
+    expect(screen.getByRole("button", { name: "Vertrag anlegen" })).toBeDisabled();
+    await userEvent.selectOptions(select, quote.plan);
+    expect(await screen.findByText(quote.sentence)).toBeVisible();
+    const approval = screen.getByLabelText(/Vertragszusammenfassung heute/);
+    await userEvent.click(approval);
+    await userEvent.selectOptions(select, `${book.reference}/business`);
+    expect(approval).not.toBeChecked();
+  });
+
   it("quotes the plan as it will be billed", async () => {
     serve(edge);
     open("/neukunde");
@@ -236,7 +351,31 @@ describe("Neukunde", () => {
     expect(screen.getByText("ab März 2027: 59,97 €")).toBeInTheDocument();
   });
 
-  it("signs up in one call, once per form", async () => {
+  it("removes the old price and blocks the sale when the new quote fails", async () => {
+    const answers: Record<string, unknown> = { ...edge };
+    const seen = serve(answers);
+    const user = userEvent.setup();
+    open("/neukunde");
+    await screen.findByText(quote.sentence);
+    await user.type(screen.getByLabelText("Name"), "Erika");
+    await user.type(screen.getByLabelText("Straße und Hausnummer"), "Weg 1");
+    await user.type(screen.getByLabelText("PLZ"), "12345");
+    await user.type(screen.getByLabelText("Ort"), "Bonn");
+    const submit = screen.getByRole("button", { name: "Vertrag anlegen" });
+    expect(submit).toBeEnabled();
+    delete answers["/api/billd/quote"];
+    fireEvent.change(screen.getByLabelText("Beginn"), { target: { value: "2026-12-21" } });
+    await screen.findByRole("alert");
+    expect(screen.queryByText(quote.sentence)).toBeNull();
+    expect(submit).toBeDisabled();
+    expect(seen).not.toContain("/api/contractd/signups");
+    answers["/api/billd/quote"] = { ...quote, start: "2026-12-21", sentence: "Erste Rechnung 83,55 €." };
+    await user.click(screen.getByRole("button", { name: "Angebot erneut laden" }));
+    expect(await screen.findByText("Erste Rechnung 83,55 €.")).toBeInTheDocument();
+    expect(submit).toBeEnabled();
+  });
+
+  it("retries the exact same sale after a lost reply", async () => {
     const seen = serve(edge);
     const user = userEvent.setup();
     open("/neukunde");
@@ -245,8 +384,124 @@ describe("Neukunde", () => {
     await user.type(screen.getByLabelText("PLZ"), "12345");
     await user.type(screen.getByLabelText("Ort"), "Musterstadt");
     await screen.findByRole("option", { name: /Glasfaser 1000/ });
+    expect(screen.getByLabelText("Beginn")).toHaveValue("2026-11-20");
+    expect(screen.getByLabelText(/Vertragszusammenfassung heute/)).not.toBeChecked();
+    const send = vi.mocked(fetch);
+    const original = send.getMockImplementation();
+    if (!original) throw new Error("Missing test edge");
+    const bodies: string[] = [];
+    send.mockImplementation(async (input, init) => {
+      if (input instanceof Request && input.url.endsWith("/signups")) {
+        bodies.push(await input.clone().text());
+        if (bodies.length === 1) throw new TypeError("network");
+      }
+      return original(input, init);
+    });
     await user.click(screen.getByRole("button", { name: "Vertrag anlegen" }));
+    await user.click(await screen.findByRole("button", { name: "Denselben Auftrag erneut senden" }));
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toBe(bodies[0]);
     expect(await screen.findByText(/ist Kunde KD-000007/)).toBeInTheDocument();
+    const request = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => input)
+      .find((input): input is Request => input instanceof Request && input.url.endsWith("/signups"));
+    const body = await request?.json();
+    expect(body.concluded_on).toBe("2026-11-20");
+    expect(body.contract).not.toHaveProperty("approved_on");
     expect(seen.filter((p) => p === "/api/contractd/signups")).toHaveLength(1);
   });
+});
+
+it("opens a switch receipt and identifies a held source record", async () => {
+  const batch = {
+    id: "b1",
+    source: "switch-west",
+    received_on: "2026-10-31",
+    plan: "de-1",
+    counts: { held: 1 },
+  };
+  const seen = serve({
+    "/api/usaged/voice-batches": [batch],
+    "/api/usaged/voice-batches/b1": {
+      ...batch,
+      rows: [{ row: 2, status: "held", reason: "Anschluss unbekannt" }],
+    },
+  });
+  open("/nutzung");
+  await screen.findByText("switch-west");
+  expect(seen).not.toContain("/api/usaged/voice-batches/b1");
+  await userEvent.click(screen.getByRole("button", { name: "Importzeilen anzeigen" }));
+  expect(await screen.findByText("Zeile 2 · Anschluss unbekannt")).toBeInTheDocument();
+});
+
+it("opens subscription usage for the selected month with exact units and the assigned invoice", async () => {
+  const seen = serve({
+    "/api/billd/subscriptions/s1/usage": {
+      period: "2026-10",
+      next: null,
+      records: [
+        {
+          id: "record-1",
+          kind: "calls-mobile",
+          quantity: "9007199254740993",
+          used_on: "2026-10-31",
+          received_on: "2026-11-02",
+          bill_id: "b1",
+        },
+      ],
+    },
+  });
+  open("/anschluesse/s1/nutzung?monat=2026-10");
+  expect(await screen.findByText("9.007.199.254.740.993")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Rechnung öffnen" })).toHaveAttribute("href", "/rechnungen/b1");
+  expect(seen).toContain("/api/billd/subscriptions/s1/usage?period=2026-10");
+  expect(screen.getByLabelText("Nutzungsmonat")).toHaveValue("2026-10");
+});
+
+it("keeps the server month when paging and starts a fresh list when the month changes", async () => {
+  const base = "/api/billd/subscriptions/s1/usage";
+  const record = {
+    id: "a",
+    kind: "calls",
+    quantity: "1",
+    received_on: "2026-10-10",
+    used_on: "2026-10-09",
+    bill_id: null,
+  };
+  const page = { period: "2026-10", next: "a", records: [record] };
+  serve({
+    [base]: page,
+    [`${base}?period=2026-10&after=a`]: {
+      ...page,
+      next: null,
+      records: [{ ...record, id: "second-source" }],
+    },
+    [`${base}?period=2026-09`]: { period: "2026-09", next: null, records: [] },
+  });
+  open("/anschluesse/s1/nutzung");
+  await userEvent.click(await screen.findByRole("button", { name: "Weitere Nachweise laden" }));
+  expect(await screen.findByText("second-source")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Nutzungsmonat"), { target: { value: "2026-09" } });
+  expect(await screen.findByText("Für diesen Monat liegt keine Nutzung vor.")).toBeVisible();
+  expect(screen.queryByText("second-source")).toBeNull();
+});
+
+it("submits bank XML and lets finance inspect older unapplied receipts", async () => {
+  const row = { bank_ref: "B-2", booked_on: "2026-11-04", amount: "20.00", reason: "unknown-reference" };
+  const seen = serve({
+    "/api/accountingd/payment-review": { items: [row], next: "2" },
+    "/api/accountingd/payment-review?before=2": { items: [{ ...row, bank_ref: "B-1" }], next: null },
+    "/api/accountingd/bank-imports": { matched: 0, review: 0, duplicates: 1, skipped: 0 },
+  });
+  open("/zahlungen");
+  await userEvent.click(await screen.findByRole("button", { name: "Weitere Eingänge laden" }));
+  expect(await screen.findByText("B-1")).toBeVisible();
+  const submit = screen.getByRole("button", { name: "Zahlungen abgleichen" });
+  expect(submit).toBeDisabled();
+  const file = new File(["<Document/>"], "statement.xml", { type: "application/xml" });
+  await userEvent.upload(screen.getByLabelText(/Kontoauszug/), file);
+  await userEvent.click(submit);
+  expect(await screen.findByText(/Bereits importiert: 1/)).toBeVisible();
+  expect(seen).toContain("/api/accountingd/bank-imports");
 });

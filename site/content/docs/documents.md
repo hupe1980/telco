@@ -1,7 +1,10 @@
 +++
-title = "Documents"
-description = "The bill as the customer reads it: one view frozen at the seal, rendered as accessible HTML, one PDF that is PDF/UA-1 and PDF/A-3b, and the XRechnung or ZUGFeRD e-invoice — plus the renewal notice."
+title = "Invoice documents"
+description = "Retrieve the sealed invoice as accessible HTML, PDF, XRechnung or ZUGFeRD."
 weight = 89
+
+[extra]
+topic = "Operate the services"
 +++
 
 A sealed bill is data. The customer receives a **document**: who sends it and to whom,
@@ -36,7 +39,7 @@ The operator's data comes from `TELCO_OPERATOR` and is checked when a service st
 missing field stops the start and names the field:
 
 ```rust
-use telco::document::{Address, Issuer, TaxId};
+use telco_core::document::{Address, Issuer, TaxId};
 
 let mut issuer = Issuer {
     name: "Stadtwerke Musterstadt GmbH".into(),
@@ -67,12 +70,12 @@ or compute a date:
 
 ```rust
 use std::collections::BTreeMap;
-use telco::bill::{BillInput as Compose, PlanSlice, SubscriptionInput, compose};
-use telco::contract::{Salutation, Terms};
-use telco::document::{Address, BillInput, DocumentKind, Issuer, Payment, PaymentMethod, Recipient, TaxId, bill};
+use telco_core::bill::{BillInput as Compose, PlanSlice, SubscriptionInput, compose};
+use telco_core::contract::{Salutation, Terms};
+use telco_core::document::{Address, BillInput, DocumentKind, Issuer, Payment, PaymentMethod, Recipient, TaxId, bill};
 use time::macros::date;
 
-# let book = telco::compile(&[("book.toml".to_owned(), br#"
+# let book = telco_core::compile(&[("book.toml".to_owned(), br#"
 # [book]
 # id = "fibre"
 # version = "2026-11"
@@ -129,7 +132,7 @@ assert!(doc.contracts[0].lines.iter().any(|l| l.contains("muss deine Kündigung 
 let Payment::Transfer { reference, girocode, .. } = &doc.payment else { unreachable!() };
 assert!(reference.starts_with("RF") && reference.ends_with("RE2026000001"));
 assert!(girocode.starts_with("BCD\n002\n1\nSCT\nBYLADEM1001\nStadtwerke Musterstadt GmbH\n"));
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 ## What changed
@@ -162,8 +165,8 @@ Before a consumer contract renews tacitly, § 56 Abs. 3 TKG requires a notice on
 medium. `document::renewal_notice` opens with the one action that matters:
 
 ```rust
-use telco::contract::{Salutation, Terms};
-use telco::document::{Address, Issuer, Recipient, TaxId, renewal_notice};
+use telco_core::contract::{Salutation, Terms};
+use telco_core::document::{Address, Issuer, Recipient, TaxId, renewal_notice};
 use time::macros::date;
 
 # let issuer = Issuer { name: "Stadtwerke Musterstadt GmbH".into(), address: Address::de("Am Werk 1", "12345", "Musterstadt"),
@@ -181,7 +184,7 @@ assert_eq!(
 // After the last day to cancel there is nothing left to prevent.
 let late = renewal_notice(&issuer, &customer, &terms, false, date!(2028 - 09 - 01)).unwrap_err();
 assert_eq!(late.code, "letter.not-applicable");
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 ## Rendering
@@ -189,7 +192,7 @@ assert_eq!(late.code, "letter.not-applicable");
 The renderers live in the `telco-render` crate and are pure: `html::bill`, `pdf::bill`
 (Typst, in a sandbox that serves only the template, the data and bundled fonts — no
 packages, no network, no files) and `einvoice::{xml, pdf}`. Customer text reaches the
-page escaped and the PDF as data, never as markup. A bill typesets in well under a second.
+page escaped and the PDF as data, never as markup.
 
 ## Page one
 
@@ -228,5 +231,5 @@ request or a GiroCode, and never stores it.
 In billd: `GET /bills/{id}/html`, `/pdf` and `/xml`; in contractd:
 `GET /contracts/{id}/renewal-notice/html` and `/pdf` ([services](@/docs/services.md)).
 
-The itemised bill (EVN, § 65 TKG) needs destination numbers and arrives with the voice
-usage door.
+The itemised bill (EVN, § 65 TKG) is a separate statement served by usaged.
+[Fixed-line itemisation](@/docs/voice-itemisation.md)

@@ -4,49 +4,63 @@
 {% block content %}
 <div class="pg wrap" data-wasm="{{ get_url(path='playground/telco.wasm') | safe }}">
   <header class="pg-head">
-    <div>
-      <h1>Playground</h1>
-      <p class="lede">The same <code>telco</code> core the services bill with, compiled to WebAssembly and running in this tab. Change a price, a date or a call — the bill and its golden tests follow as you type. Nothing leaves your browser.</p>
-    </div>
-    <div class="pg-actions">
-      <label class="pg-select">Book
-        <select id="pg-book"></select>
-      </label>
-      <button id="pg-share" type="button" class="pg-button">Share</button>
-      <output id="pg-shared" class="pg-note" aria-live="polite"></output>
-    </div>
+    <div><h1>Tariff playground</h1>
+    <p>Choose a scenario. Open a charge to see how it was priced.</p></div>
   </header>
-
-  <noscript><p class="pg-error">The playground runs the core as WebAssembly, so it needs JavaScript.</p></noscript>
-  <p id="pg-unsupported" class="pg-error" hidden>This browser cannot run WebAssembly, which the playground needs.</p>
-
-  <div class="pg-grid">
-    <section class="pg-editor" aria-label="The price book">
-      <div class="pg-tabs" role="tablist" aria-label="Files of the book" id="pg-tabs"></div>
-      <label class="sr-only" for="pg-text">File contents</label>
-      <textarea id="pg-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-      <p id="pg-status" class="pg-status" aria-live="polite"></p>
-    </section>
-
-    <section class="pg-out" aria-label="The bill">
-      <div class="pg-controls">
-        <label class="pg-wide">Plan <select id="pg-plan"></select></label>
-        <label>Start <input id="pg-start" type="date" required></label>
-        <label>End <input id="pg-end" type="date"></label>
-        <label>Month <input id="pg-period" type="month" required></label>
-      </div>
-      <details class="pg-usage">
-        <summary>Usage <span id="pg-usage-count" class="pg-note"></span></summary>
-        <label class="sr-only" for="pg-usage">Usage records as JSON</label>
-        <textarea id="pg-usage" spellcheck="false" rows="4"></textarea>
-        <p class="pg-note">One record per call or session: <code>{"id", "kind", "date", "quantity"}</code>, quantity in the kind's unit.</p>
+  <noscript><p>The playground needs JavaScript and WebAssembly. <a href="{{ get_url(path='@/docs/rating.md') | safe }}">Read how rating works</a>.</p></noscript>
+  <p id="pg-loading" role="status"></p>
+  <div id="pg-workspace" class="pg-grid" hidden>
+    <section class="pg-setup" aria-labelledby="pg-scenario">
+      <div class="pg-books" role="group" aria-label="Sample price book" id="pg-books"></div>
+      <h2 id="pg-scenario"></h2>
+      <p id="pg-intro"></p>
+      <div class="pg-cases" id="pg-cases" role="group" aria-label="Billing scenarios"></div>
+      <details class="pg-settings" id="pg-settings">
+        <summary>Adjust billing inputs</summary>
+        <div class="pg-controls">
+          <div><label for="pg-plan">Plan</label><select id="pg-plan"></select></div>
+          <label>Billing month<input id="pg-period" type="month" required></label>
+          <label>Contract start<input id="pg-start" type="date" required></label>
+          <label>Contract end (optional)<input id="pg-end" type="date"></label>
+        </div>
+        <label for="pg-usage">Usage records (JSON)</label>
+        <textarea id="pg-usage" spellcheck="false" rows="4" aria-describedby="pg-usage-help"></textarea>
+        <p class="pg-note" id="pg-usage-help">Use an id, kind, date and quantity for each record. Wrap multiple records in an array.</p>
       </details>
-
-      <div id="pg-msg"></div>
-      <div id="pg-bill" class="pg-bill" aria-live="polite"></div>
-      <div id="pg-tests" class="pg-tests"></div>
     </section>
+    <section class="pg-out" aria-label="Simulated invoice">
+      <div id="pg-msg"></div>
+      <div id="pg-bill"></div>
+      <p class="sr-only" id="pg-announcement" role="status"></p>
+    </section>
+    <details class="pg-source" id="pg-source">
+      <summary>Tariff source &amp; tests <span id="pg-check-count"></span></summary>
+      <div class="pg-source-body">
+        <form id="pg-export" aria-labelledby="pg-export-title">
+          <h3 id="pg-export-title">Keep this scenario as a test</h3>
+          <p class="pg-note" id="pg-export-help">The file includes dates, usage IDs, quantities and expected charges. Use synthetic inputs and check the amounts against your tariff.</p>
+          <label for="pg-case-name">Test name</label>
+          <div class="pg-export-row">
+            <input id="pg-case-name" maxlength="48" required pattern="[a-z][a-z0-9\-]{0,47}" autocomplete="off" spellcheck="false" aria-describedby="pg-name-hint">
+            <button id="pg-download" type="submit" aria-describedby="pg-export-help" disabled>Download TOML</button>
+          </div>
+          <p class="pg-note" id="pg-name-hint">Start with a lowercase letter. Use letters, digits and hyphens.</p>
+          <p id="pg-revision" class="pg-note"></p>
+          <p class="pg-note">Save under <code>tests/</code> in the matching book, including any local tariff edits. Run <code>telco price check &lt;BOOK_DIR&gt;</code>. <a href="{{ get_url(path='@/docs/golden-tests.md') | safe }}">Golden test guide</a></p>
+          <p id="pg-export-status" role="status" aria-label="Test download"></p>
+        </form>
+        <label for="pg-file">Price book file</label>
+        <select id="pg-file"></select>
+        <label class="sr-only" for="pg-text">TOML source</label>
+        <textarea id="pg-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="14"></textarea>
+        <div id="pg-tests"></div>
+        <a href="{{ get_url(path='@/docs/pricebook.md') | safe }}">Price book reference</a>
+      </div>
+    </details>
   </div>
+  <button id="pg-share" type="button" aria-describedby="pg-shared" disabled>Copy scenario link</button>
+  <p id="pg-shared" class="pg-note" role="status"></p>
+  <p class="pg-foot">Calculated in this tab with the telco Rust engine. Sharing a link includes your tariff and billing inputs.</p>
 </div>
 {% endblock %}
 

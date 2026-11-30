@@ -1,0 +1,37 @@
+[package]
+name         = "telco-core"
+description  = "Pure, deterministic telecom rating and contract dates for Germany: tested TOML price books, exact decimal money and a German explanation on every charge."
+readme       = "README.md"
+include      = ["/src", "/README.md", "/LICENSE-*"]
+keywords     = ["telecom", "billing", "rating", "tariff", "bss"]
+categories   = ["finance", "date-and-time"]
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+repository.workspace   = true
+homepage.workspace     = true
+rust-version.workspace = true
+
+[dependencies]
+billing      = { workspace = true }
+rust_decimal = { workspace = true }
+serde        = { workspace = true }
+serde_json   = { workspace = true }
+toml         = { workspace = true }
+sha2         = { workspace = true }
+time         = { workspace = true }
+sepa         = { workspace = true }
+schemars     = { workspace = true, optional = true }
+
+[features]
+## Preserve per-call shares of rounded usage lines during invoice sealing.
+itemisation = []
+## `telco_core::schema`: the JSON Schema of the book files, for editors.
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

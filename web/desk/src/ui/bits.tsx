@@ -24,15 +24,19 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+    <main
+      id="desk-content"
+      tabIndex={-1}
+      className="desk-page mx-auto w-full max-w-6xl px-4 py-6 sm:px-7 lg:px-9 lg:py-8"
+    >
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
           {lead && <p className="mt-1 text-muted">{lead}</p>}
         </div>
         {actions}
       </div>
-      <div className="grid gap-4">{children}</div>
+      <div className="grid min-w-0 gap-4">{children}</div>
     </main>
   );
 }
@@ -55,7 +59,7 @@ export function Card({
         ? "border-accent/30 bg-accent-soft"
         : "border-line bg-paper";
   return (
-    <section className={`rounded-2xl border ${toneClass} p-4 sm:p-5`}>
+    <section className={`min-w-0 rounded-2xl border ${toneClass} p-4 sm:p-5`}>
       {(title || aside) && (
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           {title && <h2 className="text-base font-semibold">{title}</h2>}
@@ -76,6 +80,12 @@ export function Problem({ error }: { error: unknown }) {
       {e && (
         <p className="mt-1 text-muted">
           <code className="font-mono">{e.code}</code> · {e.service}
+          {e.pointer && (
+            <>
+              {" "}
+              · <code>{e.pointer}</code>
+            </>
+          )}
           {e.fix ? ` · ${e.fix}` : ""}
         </p>
       )}
@@ -185,7 +195,7 @@ export function Sheet({
       isDismissable
       className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
     >
-      <Modal className="w-full max-w-md rounded-2xl border border-line bg-paper p-5 shadow-xl">
+      <Modal className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-paper p-5 shadow-xl">
         <Dialog className="grid gap-4 outline-none">
           <Heading slot="title" className="text-lg font-semibold">
             {title}

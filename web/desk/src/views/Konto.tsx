@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { billd, contractd, ok } from "../api/client";
-import type { Account, Bill, Clock, ContractView, Customer, Feed, Hold } from "../api/types";
+import type { Account, Bill, ContractView, Customer, Feed, Health, Hold } from "../api/types";
 import { date, eur, eventLabel, month } from "../lib/format";
 import { Badge, Button, Card, Empty, Field, Loading, Page, Problem, Sheet } from "../ui/bits";
 import { EmailDialog } from "../ui/dialogs";
+
+import { Guthaben } from "./Guthaben";
 
 const KIND: Record<Bill["kind"], string> = {
   invoice: "Rechnung",
@@ -72,6 +74,26 @@ function ContractLine({ c, today }: { c: ContractView; today: string | undefined
           </div>
         </div>
       )}
+      {c.subscriptions.map((sub) => (
+        <div key={sub.id} className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <Link
+            className="break-all text-sm text-accent underline"
+            to="/anschluesse/$subscription/nutzung"
+            params={{ subscription: sub.id }}
+          >
+            Nutzung für {sub.product} <span className="font-mono text-xs text-muted">({sub.id})</span>
+          </Link>
+          {c.consumer && (
+            <Link
+              className="text-sm text-accent underline"
+              to="/terminfaelle/neu"
+              search={{ anschluss: sub.id }}
+            >
+              Terminfall eröffnen
+            </Link>
+          )}
+        </div>
+      ))}
       {c.termination_effective_on && (
         <p className="mt-2 text-sm text-warn">Gekündigt zum {date(c.termination_effective_on)}</p>
       )}
@@ -165,11 +187,11 @@ export function Konto() {
       ok<Hold[]>("billd", billd.GET("/billing-accounts/{id}/holds", { params: { path: { id } } })),
   });
   const clock = useQuery({
-    queryKey: ["clock", "contractd"],
-    queryFn: () => ok<Clock>("contractd", contractd.GET("/clock")),
+    queryKey: ["health", "contractd"],
+    queryFn: () => ok<Health>("contractd", contractd.GET("/health")),
     retry: false,
   });
-  const today = clock.data?.today ?? new Date().toISOString().slice(0, 10);
+  const today = clock.isSuccess ? clock.data.today : "";
   const subjects = [
     `billing-account/${id}`,
     ...(customerId ? [`customer/${customerId}`] : []),
@@ -188,7 +210,12 @@ export function Konto() {
         ok<Feed>("contractd", contractd.GET("/events", { params: q })),
         ok<Feed>("billd", billd.GET("/events", { params: q })),
       ]);
-      return [...a.events, ...b.events].sort((x, y) => (x.time < y.time ? 1 : -1));
+      return {
+        events: [...a.events, ...b.events].sort(
+          (x, y) => y.time.localeCompare(x.time) || x.id.localeCompare(y.id),
+        ),
+        fullPage: a.events.length === 500 || b.events.length === 500,
+      };
     },
   });
   if (account.isError)
@@ -215,7 +242,8 @@ export function Konto() {
       }
       actions={
         <div className="flex flex-wrap gap-2">
-          {c && <MoveDialog customer={c} today={today} onDone={refresh} />}
+          {clock.isError && <Problem error={clock.error} />}
+          {c && today && <MoveDialog customer={c} today={today} onDone={refresh} />}
           <EmailDialog account={a.id} current={a.invoice_email} onDone={refresh} />
         </div>
       }
@@ -271,6 +299,11 @@ export function Konto() {
           </div>
         </Card>
       </div>
+      <Guthaben
+        key={a.id}
+        account={a.id}
+        subscriptions={(contracts.data ?? []).flatMap((c) => c.subscriptions)}
+      />
       <Card title="Rechnungen" aside={bills.data && `${bills.data.length}`}>
         {bills.isError && <Problem error={bills.error} />}
         {bills.data?.length === 0 && <Empty>Noch keine Rechnung.</Empty>}
@@ -316,11 +349,21 @@ export function Konto() {
           </table>
         )}
       </Card>
-      <Card title="Verlauf" aside="beide Dienste, neueste zuerst">
+      <Card title="Verlauf" aside="Verträge und Abrechnung">
         {timeline.isError && <Problem error={timeline.error} />}
-        {timeline.isPending && <Loading what="Der Verlauf" />}
+        {bills.isError || contracts.isError ? (
+          <p>Der Verlauf wartet auf Verträge und Rechnungen.</p>
+        ) : (
+          timeline.isPending && <Loading what="Der Verlauf" />
+        )}
+        {timeline.data && (subjects.length > 50 || timeline.data.fullPage) && (
+          <p className="mb-3 text-sm text-muted">
+            Ausschnitt des Verlaufs. Berücksichtigt sind {Math.min(subjects.length, 50)} von {subjects.length}{" "}
+            Bezugsobjekten und bis zu 500 Ereignisse je Dienst.
+          </p>
+        )}
         <ol className="relative grid gap-3 border-l border-line pl-4">
-          {(all ? (timeline.data ?? []) : (timeline.data ?? []).slice(0, 8)).map((e) => (
+          {(all ? (timeline.data?.events ?? []) : (timeline.data?.events ?? []).slice(0, 8)).map((e) => (
             <li key={e.id} className="relative">
               <span
                 aria-hidden="true"
@@ -333,9 +376,9 @@ export function Konto() {
             </li>
           ))}
         </ol>
-        {!all && (timeline.data?.length ?? 0) > 8 && (
+        {!all && (timeline.data?.events.length ?? 0) > 8 && (
           <Button className="mt-3" onPress={() => setAll(true)}>
-            Alle {timeline.data?.length} zeigen
+            {timeline.data?.events.length} geladene Ereignisse zeigen
           </Button>
         )}
       </Card>

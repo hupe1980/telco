@@ -1,0 +1,29 @@
+{
+  "format": "telco.datev-import.v1",
+  "batch_id": "526ae894-c7a6-4c1a-9b6e-82bbce461eec",
+  "month": "2026-11",
+  "adviser": "12345",
+  "client": "1234",
+  "controls": [
+    {
+      "account": "1200",
+      "debit_cents": "2000",
+      "credit_cents": "0"
+    },
+    {
+      "account": "1776",
+      "debit_cents": "1900",
+      "credit_cents": "1900"
+    },
+    {
+      "account": "8000",
+      "debit_cents": "10000",
+      "credit_cents": "10000"
+    },
+    {
+      "account": "10001",
+      "debit_cents": "11900",
+      "credit_cents": "13900"
+    }
+  ]
+}

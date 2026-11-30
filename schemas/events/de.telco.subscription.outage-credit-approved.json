@@ -1,0 +1,24 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.outage-credit-approved.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.subscription.outage-credit-approved",
+  "description": "Compensation approved for a complete outage: subscription and case id.",
+  "type": "object",
+  "properties": {
+    "case_id": {
+      "description": "Outage case that owns the award.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "id": {
+      "description": "Subscription affected by the outage.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "case_id"
+  ]
+}

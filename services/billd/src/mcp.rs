@@ -11,7 +11,7 @@ use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
-use telco::period::Period;
+use telco_core::period::Period;
 use telco_service::mcp::answer;
 use telco_service::problem::Problem;
 use uuid::Uuid;
@@ -91,8 +91,8 @@ impl Handler {
         let r = async {
             let b = billing::bill(&self.state.pool, uuid(&p.id)?).await?;
             Ok(json!({
-                "id": b.id, "number": b.number, "kind": b.kind, "period": telco::period::iso(b.period),
-                "sealed_on": telco::period::iso(b.sealed_on), "prices": b.prices,
+                "id": b.id, "number": b.number, "kind": b.kind, "period": telco_core::period::iso(b.period),
+                "sealed_on": telco_core::period::iso(b.sealed_on), "prices": b.prices,
                 "net": b.net.to_string(), "vat": b.vat.to_string(), "gross": b.gross.to_string(),
                 "cites": b.cites, "sha256": b.sha256,
             }))
@@ -141,7 +141,7 @@ impl Handler {
                 .map(|b| {
                     json!({
                         "id": b.id, "number": b.number, "kind": b.kind,
-                        "period": telco::period::iso(b.period), "gross": b.gross.to_string(),
+                        "period": telco_core::period::iso(b.period), "gross": b.gross.to_string(),
                     })
                 })
                 .collect::<Vec<_>>())
@@ -188,7 +188,7 @@ impl Handler {
         let r = (|| {
             let start = match p.start.as_deref() {
                 None => s.today(),
-                Some(d) => telco::period::parse_date(d)?,
+                Some(d) => telco_core::period::parse_date(d)?,
             };
             billing::quote(&s.books, &p.plan, start)
         })();

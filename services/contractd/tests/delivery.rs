@@ -98,6 +98,19 @@ async fn drain_as(c: &common::Ctx, force: bool) -> delivery::Drained {
 }
 
 #[tokio::test]
+async fn unreadable_delivery_status_degrades_an_otherwise_healthy_service() {
+    let c = ctx!(date!(2026 - 10 - 01), vec![]);
+    sqlx::query("ALTER TABLE deliveries RENAME TO unavailable_deliveries")
+        .execute(&c.owner)
+        .await
+        .unwrap();
+    let (_, health) = c.raw("GET", "/health", None, None).await;
+    assert_eq!(health["database"], "ok");
+    assert_eq!(health["status"], "degraded");
+    c.finish().await;
+}
+
+#[tokio::test]
 async fn a_failing_subscriber_keeps_its_place_and_gets_everything_in_order_later() {
     let (r, url) = receiver().await;
     let c = ctx!(date!(2026 - 10 - 01), vec![subscriber("billd", &url, &[])]);

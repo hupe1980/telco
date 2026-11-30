@@ -1,11 +1,14 @@
 +++
-title = "Bills"
-description = "How a month's bill is composed — advance charges, corrections of the month before, usage in arrears — sealed once with a gapless number and booked to the ledger."
+title = "Monthly billing"
+description = "Trace advance charges, usage and corrections through invoice sealing and ledger posting."
 weight = 88
+
+[extra]
+topic = "Operate the services"
 +++
 
-A telco bill is never edited and never accumulated by hand. It is **composed** from the
-facts every time it is needed.
+A bill is never edited and never accumulated by hand. It is **composed** from the facts
+every time it is needed.
 
 The bill for month M carries, per subscription:
 
@@ -21,10 +24,10 @@ plan change shows the net change of the base fee as one line, and items that did
 change stay off the bill.
 
 ```rust
-use telco::bill::{BillInput, PlanSlice, SubscriptionInput, compose};
+use telco_core::bill::{BillInput, PlanSlice, SubscriptionInput, compose};
 use time::macros::date;
 
-# let book = telco::compile(&[("book.toml".to_owned(), br#"
+# let book = telco_core::compile(&[("book.toml".to_owned(), br#"
 # [book]
 # id = "fibre"
 # version = "2026-11"
@@ -51,7 +54,7 @@ let ended = SubscriptionInput { ends_on: Some(date!(2026 - 12 - 15)), ..running 
 let jan = compose(&books, &BillInput { period: "2027-01".parse()?, subscriptions: &[ended], usage: &[], billed_previous: &dec.charges })?;
 assert_eq!(jan.totals.lines[0].label, "Korrektur Dezember 2026: Glasfaser 1000");
 assert_eq!(jan.totals.lines[0].amount.to_string(), "-25.80"); // 16 of 31 days
-# Ok::<(), telco::Refusal>(())
+# Ok::<(), telco_core::Refusal>(())
 ```
 
 ## The open bill
@@ -70,7 +73,7 @@ transaction:
 2. compose;
 3. allocate the next number of a gapless series (`RE-2026-000001`), after composition,
    so a refused bill returns its number;
-4. store the bill and its charges with a SHA-256 of the content;
+4. store the bill and its charges with a SHA-256 of its compact UTF-8 JSON content, sorting object keys recursively and preserving array order;
 5. mark the usage as billed;
 6. stage the booking;
 7. emit `de.telco.bill.sealed`.
@@ -99,3 +102,25 @@ Every sealed document is booked by a posting pass into a
 The number is the entry's idempotency key, so a retry never books twice. A refused
 booking is parked with its reason, and the bill stays sealed.
 `GET /billing-accounts/{id}/balance` reads the receivable from the ledger.
+
+## Investigate a subscription’s usage
+
+In the Desk, open **Konten**, choose the account, then select the usage link under **Verträge**. Choose the month when the service was **used**. Each row shows the source record ID, tariff usage kind, exact base-unit quantity and receipt date. For example, a call can have 61 measured seconds even when the tariff charges for two minutes. **Offen** means the record has no invoice assignment yet. **Rechnung öffnen** opens the invoice that actually consumed it.
+
+Starting from an invoice, use **Verbrauchsnachweise** to open the subscription and month recorded on a usage charge. This also works when the invoice was issued in a later month.
+
+For the same lookup in billd, send
+
+```http
+GET /subscriptions/{id}/usage?period=2026-10&limit=50
+```
+
+Omit `period` for the month on the service clock. Records are sorted by source ID. To continue, send the returned `period` and URL-encode `next` as the `after` parameter. A null `next` marks the last page. Each read reflects the latest accepted records and invoice assignments. An empty month returns an empty list. An unknown subscription returns 404.
+
+## Customer readings and line objections
+
+With an account-scoped customer credential, `GET /selfcare/billing` returns the next open invoice estimate, its calculation date and the account's sealed documents. Read a sealed invoice at `GET /selfcare/bills/{id}?lang=de-easy` or use `de` or `en`. Readings retain the invoice number, line positions, service dates, tax basis, totals and payment date. The HTML original is available at `/selfcare/bills/{id}/original`.
+
+A customer submits a reason and a zero-based line position to `PUT /selfcare/bills/{id}/objections/{case_id}` with a client-generated UUID. Reuse that UUID and body after an interrupted response. The receipt records the amount on that line and whether it includes VAT. Operators can read the queue at `GET /billing-objections` and answer once at `PUT /billing-objections/{id}/decision`. To document a reversal, supply the UUID of the already issued credit note in `remedy_bill`. An answer alone keeps the evidence hold; record the final decision or withdrawal with its reference at `PUT /billing-objections/{id}/resolution`. The customer receives the answer and can open the linked document. Opening a case leaves the payment ledger untouched. For arrears review, use the bill and line identifiers to count each contested line once, even if it has several messages.
+
+The mailbox tracks opening an invoice, reading an objection receipt and reading its answer separately. The operator's dispatch and financial records have their own evidence. [Embed the customer kit](@/docs/selfcare.md)

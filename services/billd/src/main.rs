@@ -14,14 +14,20 @@ use telco_service::clock::{Clock, SystemClock, TestClock};
 use telco_service::config::ClockConfig;
 use telco_service::db;
 use tokio_util::sync::CancellationToken;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::{EnvFilter, filter::filter_fn, prelude::*};
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(
+    tracing_subscriber::registry()
+        .with(
             EnvFilter::try_from_env("TELCO_LOG")
                 .unwrap_or_else(|_| EnvFilter::new("info,sqlx::postgres::notice=warn")),
+        )
+        // The MCP SDK traces raw request parameters, including caller-supplied receipts.
+        .with(
+            tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
+                !metadata.target().starts_with("rmcp::")
+            })),
         )
         .init();
     let vars: BTreeMap<String, String> = std::env::vars().collect();
@@ -60,7 +66,7 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         let owner = db::connect_plain(PgConnectOptions::from_str(url)?).await?;
         db::migrate(&owner, &SCHEMA, &c.runtime_role).await?;
         owner.close().await;
-        ledger::setup(url, &c.runtime_role, &cfg.ledger_id).await?;
+
         tracing::info!("schema and ledger applied");
     }
     let pool = db::connect(PgConnectOptions::from_str(&c.database_url)?, SCHEMA.name).await?;
@@ -69,11 +75,14 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         ClockConfig::Test(d) => Arc::new(TestClock::new(d)),
     };
     let books = match &cfg.pricebooks {
-        Some(dir) => Registry::load(std::path::Path::new(dir))?,
+        Some(dir) => Registry::load_for_replay(std::path::Path::new(dir), &cfg.replay_books)?,
         None => Registry::default(),
-    };
+    }
+    .investigate(&cfg.investigation_books)
+    .selfcare_origin(cfg.selfcare_origin.as_deref())?
+    .publish(&cfg.public_plans)?;
     tracing::info!(books = books.list().len(), "price books loaded");
-    let journal = ledger::open(&c.database_url, &cfg.ledger_id).await?;
+    let journal = ledger::Handle::new(&cfg.accounting_url, cfg.booking_token.clone());
     let keys = Keys(Arc::new(c.keys.clone()));
     let hub = Arc::new(telco_service::webhooks::Hub::new(
         billd::api::SOURCE,
@@ -107,6 +116,23 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
     });
     let app = router(state.clone(), keys, mcp);
 
+    tokio::spawn(retention_worker(state.clone()));
+    let prepaid_state = state.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tick.tick().await;
+            if let Err(error) = billd::proposals::deliver(&prepaid_state).await {
+                tracing::error!(code = error.code(), "proposal delivery failed");
+            }
+            if let Some(ledger) = &prepaid_state.ledger
+                && let Err(error) = billd::prepaid::deliver(&prepaid_state.pool, ledger).await
+            {
+                tracing::error!(code = error.code(), "prepaid delivery failed");
+            }
+        }
+    });
     let interval = c.pass_interval;
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(interval);
@@ -128,4 +154,15 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         })
         .await?;
     Ok(())
+}
+
+async fn retention_worker(state: AppState) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tick.tick().await;
+        if let Err(error) = billd::purge_voice_evidence(&state).await {
+            tracing::error!(code = error.code(), "voice retention sweep failed");
+        }
+    }
 }

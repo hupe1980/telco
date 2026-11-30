@@ -1,0 +1,10 @@
+<div class="search-panel">
+  <form class="docsearch" role="search" hidden>
+    {% if section %}<div class="search-help">{{ section.content | safe }}</div>{% endif %}
+    <label for="q">Search documentation</label>
+    <input id="q" type="search" placeholder="Try “invoice” or “switch”" autocomplete="off" spellcheck="false" aria-controls="results">
+    <span id="search-status" class="sr-only" role="status"></span>
+    <ul id="results" hidden></ul>
+  </form>
+  {% if page %}<p id="search-fallback"><a href="{{ get_url(path='@/docs/_index.md') | safe }}">Browse all guides</a></p>{% endif %}
+</div>

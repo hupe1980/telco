@@ -29,6 +29,17 @@ jobs:
         with:
           tool: just,zola@0.23.4,cargo-deny
       - run: just ci
+      - name: Check playground downloads with the native CLI
+        run: |
+          npm ci --prefix web/desk
+          cargo build --locked -p telco
+          python3 -m http.server 1111 --bind 127.0.0.1 --directory target/site &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
+          curl --retry 10 --retry-connrefused --silent --fail --output /dev/null http://localhost:1111/playground/
+          node scripts/test-playground.mjs
+      - name: Check the complaint draft in Chromium
+        run: node scripts/test-complaint-draft.mjs
       - name: Known vulnerabilities (RustSec)
         run: cargo deny check advisories
 
@@ -52,7 +63,7 @@ jobs:
           toolchain: "1.94"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: psql postgres://telco_owner:telco_owner@localhost:5432/telco -f deploy/postgres/init.sql
-      - run: cargo test -p contractd -p billd
+      - run: cargo test -p contractd -p billd -p accountingd -p chargingd -p usaged -p telco-cutover
         env:
           TELCO_TEST_DATABASE_URL: postgres://telco_owner:telco_owner@localhost:5432/telco
           RUST_TEST_THREADS: "4"
@@ -73,6 +84,28 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  selfcare:
+    name: Customer portal (browser, accessibility and session boundary)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/selfcare/package-lock.json
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: "1.94"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: |
+          cargo build --locked -p telco-wasm --features verifier --target wasm32-unknown-unknown --profile verifier
+          node scripts/verify-wasm-parity.mjs target/wasm32-unknown-unknown/verifier/telco_wasm.wasm
+      - run: npm ci && npm run check
+        working-directory: web/selfcare
+      - run: python3 deploy/selfcare/check-edge.py
+
   demo:
     name: the demo in one command (images, Compose, seed, edge)
     runs-on: ubuntu-latest
@@ -80,11 +113,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
       - run: just demo
+      - name: One switch call through the packaged usage and billing services
+        run: |
+          mkdir -p target/evn-proof
+          TELCO_EVN_PROOF_OUT=target/evn-proof/itemisation.pdf python3 scripts/check-usage-estate.py
+          ./scripts/proof.sh --pdf-only target/evn-proof
+      - name: Restore a closed month into quarantined PostgreSQL and verify refusal paths
+        run: |
+          docker pull python:3.13-slim
+          python3 -B scripts/test-recovery-isolation.py --image ghcr.io/hupe1980/telco:dev
+          python3 -B scripts/check-recovery.py --image ghcr.io/hupe1980/telco:dev \
+            --rpo-seconds 300 --rto-seconds 420 --verify > recovery-report.json || { cat recovery-report.json >&2; exit 1; }
       - name: The edge serves the Desk and the API, and refuses the inbox
         run: |
           curl -fsS http://localhost:9400/ | grep -q '<div id="root">'
           curl -fsS http://localhost:9400/api/billd/holds | grep -q 'invoice_email'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:9400/api/billd/inbox)" = 404
+      - name: A headless customer follows an invoice objection through to the answer
+        env:
+          TELCO_SELFCARE_TOKEN: demo-portal-customer-0123456789
+        run: |
+          account=$(docker compose exec -T postgres psql -Atq -U telco_owner -d telco -c "SELECT billing_account_id FROM billd.bills WHERE kind='invoice' ORDER BY number LIMIT 1")
+          test -n "$account"
+          clock=$(curl -fsS http://127.0.0.1:9400/api/contractd/clock | jq -r .today)
+          TELCO_SELFCARE_ACCOUNT="$account" just portald
+          test "$(curl -fsS http://127.0.0.1:9400/api/billd/clock | jq -r .today)" = "$clock"
+          python3 deploy/selfcare/check-headless.py
       - if: failure()
         run: docker compose logs --tail 80
 
@@ -102,6 +156,12 @@ jobs:
           toolchain: "1.94"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo run -q -p telco-render --example samples -- --check samples
+      - name: Verify month-close file identity and evidence on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo test --locked -p telco --lib finance::month::inventory
+          cargo test --locked -p telco --test finance_month
 
   proof:
     name: veraPDF, KoSIT and Mustang over the sample bills
@@ -109,6 +169,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Java 17+ is on the runner; the tools are fetched and verified by the script.
+      - run: bash scripts/test-proof-cache.sh
       - run: ./scripts/proof.sh samples
 
   release-tests:

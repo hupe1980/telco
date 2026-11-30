@@ -17,31 +17,116 @@ use crate::problem::Problem;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
-    /// Everything: the Desk, the clock, credit notes.
+    /// Named finance preparer or billing-close reader.
+    Finance,
+    /// Classified usage handoff and invoice evidence reader.
+    Mediation,
+    /// Online charging service calling the entitlement and wallet owners.
+    Charging,
+    /// Named network function or API consumer requesting grants.
+    #[serde(rename = "charging-client")]
+    ChargingClient,
+    /// Drafts remedies for one account.
+    Proposer(uuid::Uuid),
+    /// A named human authorized to decide proposed remedies.
+    Reviewer,
+    /// Delivers reviewed dispute replies and records receipts.
+    #[serde(rename = "reply-delivery")]
+    ReplyDelivery,
+    /// Estate administration and business operations.
     Operator,
+    /// Receives prepaid network actions and acknowledges their outcome.
+    #[serde(rename = "prepaid-oss")]
+    PrepaidOss,
+    /// Supplies timestamped outage observations for its bound incidents.
+    FaultDesk,
+    /// Reads only the paired invoice evidence used by agentd.
+    Investigator,
+    /// Reads the contract facts and approved awards consumed by billd.
+    BillingSource,
+    /// Reads posted outage receipts for contractd.
+    OutageReceipt,
+    /// Invoice posting client.
+    Booking,
     /// Reads and the business operations an integration performs; not money, not time.
     Integration,
     /// Reads only (and MCP's read-only tools).
     Read,
+    /// Switch restricted to attributed voice imports and its own receipts.
+    Switch,
+    /// Reports field evidence only on assigned appointment cases.
+    Field,
+    /// Carrier gateway restricted to its own provisioning orders.
+    Carrier,
+    /// Consumer portal for one billing account.
+    Customer(uuid::Uuid),
+    /// Reads the TMF bills of one billing account.
+    BillReader(uuid::Uuid),
+    /// Reads accepted TMF635 traffic records for one account.
+    UsageReader(uuid::Uuid),
 }
 
 impl Role {
-    /// `operator`, `integration` or `read`.
+    /// Parses a configured role name.
     pub fn parse(s: &str) -> Option<Self> {
         match s {
+            "finance" => Some(Self::Finance),
+            "mediation" => Some(Self::Mediation),
+            "charging" => Some(Self::Charging),
+            "charging-client" => Some(Self::ChargingClient),
+            "reviewer" => Some(Self::Reviewer),
+            "reply-delivery" => Some(Self::ReplyDelivery),
+            "fault-desk" => Some(Self::FaultDesk),
+            "investigator" => Some(Self::Investigator),
+            "billing-source" => Some(Self::BillingSource),
+            "outage-receipt" => Some(Self::OutageReceipt),
+            "booking" => Some(Self::Booking),
+            "prepaid-oss" => Some(Self::PrepaidOss),
             "operator" => Some(Self::Operator),
             "integration" => Some(Self::Integration),
+            "switch" => Some(Self::Switch),
+            "field" => Some(Self::Field),
+            "carrier" => Some(Self::Carrier),
             "read" => Some(Self::Read),
-            _ => None,
+            _ => {
+                let (role, id) = s.split_once(':')?;
+                let account = id.parse().ok()?;
+                match role {
+                    "proposer" => Some(Self::Proposer(account)),
+                    "customer" => Some(Self::Customer(account)),
+                    "bill-reader" => Some(Self::BillReader(account)),
+                    "usage-reader" => Some(Self::UsageReader(account)),
+                    _ => None,
+                }
+            }
         }
     }
 
     /// The name, as configured.
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Proposer(_) => "proposer",
+            Self::Finance => "finance",
+            Self::Mediation => "mediation",
+            Self::Charging => "charging",
+            Self::ChargingClient => "charging-client",
+            Self::Reviewer => "reviewer",
+            Self::ReplyDelivery => "reply-delivery",
+            Self::FaultDesk => "fault-desk",
+            Self::Investigator => "investigator",
+            Self::BillingSource => "billing-source",
+            Self::OutageReceipt => "outage-receipt",
+            Self::Booking => "booking",
+            Self::PrepaidOss => "prepaid-oss",
             Self::Operator => "operator",
             Self::Integration => "integration",
             Self::Read => "read",
+            Self::Switch => "switch",
+            Self::Field => "field",
+            Self::Carrier => "carrier",
+            Self::UsageReader(_) => "usage-reader",
+            Self::Customer(_) => "customer",
+            Self::BillReader(_) => "bill-reader",
         }
     }
 }
@@ -152,13 +237,353 @@ impl Keys {
 }
 
 /// The routes only an operator may call, as (method, route).
-pub const OPERATOR_ONLY: &[(&str, &str)] =
-    &[("PUT", "/clock"), ("POST", "/bills/{id}/credit-note")];
+pub const OPERATOR_ONLY: &[(&str, &str)] = &[
+    ("PUT", "/clock"),
+    ("POST", "/bills/{id}/credit-note"),
+    ("POST", "/carrier-orders"),
+    ("PUT", "/mobile-mappings/{id}"),
+    ("POST", "/mobile-holds/{id}/retry"),
+    ("PUT", "/mobile-holds/{id}/disposition"),
+    ("PUT", "/subscriptions/{id}/mobile-meter/coverage"),
+    ("POST", "/mobile/roaming-controls"),
+    ("POST", "/mobile/roaming-assessments"),
+    ("POST", "/appointment-cases"),
+    ("POST", "/appointment-cases/{id}/decision"),
+    ("POST", "/appointment-cases/{id}/approval"),
+];
+
+fn allows_prepaid(role: Role, method: &Method, route: &str) -> bool {
+    match (method.as_str(), route) {
+        ("GET" | "HEAD", "/prepaid/wallets/{id}" | "/prepaid/wallets/{id}/html") => {
+            matches!(role, Role::Customer(_) | Role::Read | Role::Operator)
+        }
+        ("GET" | "HEAD", "/prepaid/ratings/{id}") => matches!(role, Role::Read | Role::Operator),
+        ("POST", "/prepaid/wallets" | "/prepaid/charges") => role == Role::Booking,
+        ("PUT", "/prepaid/proposals/{id}/ack") => role == Role::PrepaidOss,
+        ("GET" | "HEAD", "/prepaid/proposals") => {
+            matches!(role, Role::Operator | Role::PrepaidOss)
+        }
+        (
+            "POST",
+            "/prepaid/top-ups"
+            | "/prepaid/shortfall-resolutions"
+            | "/prepaid/reversals"
+            | "/prepaid/caps"
+            | "/prepaid/enrollments",
+        )
+        | ("GET" | "HEAD", "/prepaid/metrics" | "/prepaid/rating-metrics")
+        | ("PUT", "/prepaid/wallets/{id}/disputes/{case_id}") => role == Role::Operator,
+        _ => false,
+    }
+}
+
+fn agent_allowed(role: Role, method: &Method, route: &str) -> bool {
+    let scoped = matches!(role, Role::Proposer(_) | Role::Customer(_) | Role::Operator);
+    match (method.as_str(), route) {
+        ("POST", "/agent/mcp" | "/agent/proposals") => {
+            matches!(role, Role::Proposer(_) | Role::Operator)
+        }
+        ("GET" | "HEAD", "/agent/proposals" | "/agent/proposals/{id}") => {
+            matches!(role, Role::Reviewer | Role::Operator)
+        }
+        ("PUT", "/agent/proposals/{id}/decision") => role == Role::Reviewer,
+        ("GET" | "HEAD", "/agent/dispatches") | ("PUT", "/agent/dispatches/{id}/ack") => {
+            role == Role::ReplyDelivery
+        }
+        ("POST", "/agent-credits" | "/agent-plan-changes")
+        | ("GET" | "HEAD", "/agent-credit-basis/{id}" | "/prepaid/wallets/{id}/agent-evidence") => {
+            role == Role::Booking
+        }
+        (
+            "POST",
+            "/billing-accounts/{id}/agent-evidence" | "/billing-accounts/{id}/agent-answers",
+        )
+        | ("GET" | "HEAD", "/billing-accounts/{id}/agent-answers/{answer}") => {
+            scoped || role == Role::Read
+        }
+        ("PUT", "/agent/contacts/{id}") => scoped,
+        ("PUT", "/agent/contacts/{id}/outcome") => {
+            matches!(role, Role::Customer(_) | Role::Operator)
+        }
+        ("GET" | "HEAD", "/agent/contact-metrics") => role == Role::Operator,
+        _ => false,
+    }
+}
+
+fn charging_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
+    let denied = match (method.as_str(), route) {
+        (
+            "POST",
+            "/nchf-convergedcharging/v3/chargingdata"
+            | "/nchf-convergedcharging/v3/chargingdata/{id}/update"
+            | "/nchf-convergedcharging/v3/chargingdata/{id}/release",
+        ) => role != Role::ChargingClient,
+        (
+            "POST",
+            "/prepaid/online-budget" | "/prepaid/online-postings" | "/online-charging/entitlements",
+        )
+        | ("PUT", "/online-charging/reports/{id}") => role != Role::Charging,
+        ("GET" | "HEAD", "/online-charging/reconciliation") => {
+            !matches!(role, Role::Charging | Role::Operator)
+        }
+        ("PUT", "/charging-bindings/{id}") => role != Role::Operator,
+        (
+            "GET" | "HEAD",
+            "/charging-sessions" | "/charging-sessions/{id}" | "/charging-metrics",
+        ) => !matches!(role, Role::Operator | Role::Read),
+        _ if matches!(role, Role::Charging | Role::ChargingClient) => true,
+        _ => return None,
+    };
+    Some(denied)
+}
+
+fn mobile_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
+    let reading = matches!(*method, Method::GET | Method::HEAD);
+    if matches!(
+        route,
+        "/subscriptions/{id}/mobile-meter" | "/subscriptions/{id}/mobile-meter/html"
+    ) {
+        return Some(!reading || !matches!(role, Role::Customer(_) | Role::Operator | Role::Read));
+    }
+    if route == "/subscriptions/{id}/mobile-meter/preference" {
+        return Some(method != Method::PUT || !matches!(role, Role::Customer(_) | Role::Operator));
+    }
+    if matches!(route, "/mobile-warnings" | "/mobile-warnings/{id}/delivery") {
+        return Some(!matches!(role, Role::Operator | Role::Integration));
+    }
+    if matches!(route, "/mobile-holds" | "/mobile-measurements/{id}") {
+        return Some(!reading || !matches!(role, Role::Read | Role::Operator));
+    }
+    if route == "/mobile-batches/{id}" {
+        return Some(method != Method::PUT || !matches!(role, Role::Switch | Role::Operator));
+    }
+    None
+}
+
+fn selfcare_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
+    let allowed = match (method.as_str(), route) {
+        (
+            "GET" | "HEAD",
+            "/selfcare/service"
+            | "/selfcare/subscriptions/{id}/outages/{case}"
+            | "/selfcare/subscriptions/{id}/outages/{case}/claims/{request}"
+            | "/selfcare/billing"
+            | "/selfcare/bills/{id}"
+            | "/selfcare/bills/{id}/original"
+            | "/selfcare/preview",
+        )
+        | (
+            "PUT",
+            "/selfcare/bills/{id}/objections/{case_id}"
+            | "/selfcare/subscriptions/{id}/outages/{case}/claims/{request}"
+            | "/selfcare/mailbox/{id}/read"
+            | "/selfcare/subscriptions/{id}/blocks/{request}",
+        )
+        | ("POST" | "DELETE", "/selfcare/bills/{id}/verification") => {
+            matches!(role, Role::Customer(_))
+        }
+        (
+            "GET" | "HEAD",
+            "/selfcare/cancellations" | "/selfcare/block-requests" | "/billing-objections",
+        )
+        | (
+            "PUT",
+            "/selfcare/subscriptions/{id}/facts/{request}"
+            | "/billing-objections/{id}/decision"
+            | "/billing-objections/{id}/resolution",
+        )
+        | ("POST", "/selfcare/cancellations/{id}/decision") => role == Role::Operator,
+        (_, path) if path.starts_with("/selfcare/") || path.starts_with("/billing-objections") => {
+            false
+        }
+        _ => return None,
+    };
+    Some(!allowed)
+}
+
+fn voice_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
+    let allowed = match (method.as_str(), route) {
+        ("GET" | "HEAD", "/usage/events") => matches!(role, Role::Read | Role::Operator),
+        ("PUT", "/classified-voice-batches/{id}")
+        | ("GET" | "HEAD", "/voice-invoice-facts/{id}")
+        | ("POST", "/voice-invoice-facts/lookup" | "/voice-invoice-facts/purge") => {
+            role == Role::Mediation
+        }
+        ("GET" | "HEAD", "/invoice-dispatches") => role == Role::Operator,
+        ("PUT", "/invoice-dispatches/{id}" | "/evn/preferences/{id}") | ("POST", "/evn/purge") => {
+            role == Role::Operator
+        }
+        ("GET" | "HEAD", "/evn/bills/{id}") => matches!(role, Role::Customer(_)),
+        ("PUT", "/voice-batches/{id}") => role == Role::Switch,
+        ("GET" | "HEAD", "/voice-batches" | "/voice-batches/{id}") => {
+            matches!(role, Role::Switch | Role::Operator | Role::Read)
+        }
+        _ if role == Role::Mediation => false,
+        _ => return None,
+    };
+    Some(!allowed)
+}
+
+fn outage_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
+    let reading = matches!(*method, Method::GET | Method::HEAD);
+    if role == Role::FaultDesk {
+        return Some(
+            !(*method == Method::PUT && route == "/selfcare/subscriptions/{id}/facts/{request}"),
+        );
+    }
+    if role == Role::BillingSource {
+        return Some(
+            !reading
+                || !matches!(
+                    route,
+                    "/customers/{id}"
+                        | "/billing-accounts/{id}"
+                        | "/contracts/{id}"
+                        | "/subscriptions/{id}"
+                        | "/appointment-cases/{id}/award"
+                        | "/outage-cases/{case}/award"
+                ),
+        );
+    }
+    if role == Role::OutageReceipt || route == "/outage-credits/{id}" {
+        return Some(!(role == Role::OutageReceipt && reading && route == "/outage-credits/{id}"));
+    }
+    let allowed = match (method.as_str(), route) {
+        ("POST", "/outage-credits") => role == Role::Booking,
+        ("GET" | "HEAD", "/outage-cases" | "/outage-cases/{case}" | "/outage-claims/{request}")
+        | (
+            "PUT",
+            "/outage-cases/{case}/claims/{request}" | "/outage-cases/{case}/reviews/{revision}",
+        )
+        | ("POST", "/outage-cases/{case}/approval") => role == Role::Operator,
+        (_, path)
+            if path.starts_with("/outage-cases")
+                || path.starts_with("/outage-credits")
+                || path.starts_with("/outage-claims") =>
+        {
+            false
+        }
+        _ => return None,
+    };
+    Some(!allowed)
+}
+
+fn finance_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
+    if role == Role::Finance
+        || route.starts_with("/finance/")
+        || route.starts_with("/finance-close/")
+    {
+        let allowed = matches!(
+            (method.as_str(), route),
+            (
+                "GET" | "HEAD",
+                "/finance-close/{period}"
+                    | "/finance/exports"
+                    | "/finance/exports/preview"
+                    | "/finance/exports/{id}"
+                    | "/finance/exports/{id}/files/{part}"
+            ) | ("PUT", "/finance/exports/{id}")
+        );
+        return Some(role != Role::Finance || !allowed);
+    }
+    None
+}
 
 /// Whether `role` is refused `method` on `route` (the route template, `/bills/{id}/…`).
 pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
     let reading = matches!(*method, Method::GET | Method::HEAD);
+    if role == Role::Investigator || route == "/bills/{id}/investigation-evidence" {
+        return !(reading
+            && route == "/bills/{id}/investigation-evidence"
+            && matches!(role, Role::Investigator | Role::Operator));
+    }
+    if let Some(denied) = outage_policy(role, method, route)
+        .or_else(|| finance_policy(role, method, route))
+        .or_else(|| voice_policy(role, method, route))
+        .or_else(|| selfcare_policy(role, method, route))
+        .or_else(|| charging_policy(role, method, route))
+    {
+        return denied;
+    }
+    if route.starts_with("/agent") || route.contains("/agent-") {
+        return !agent_allowed(role, method, route);
+    }
+    if matches!(
+        role,
+        Role::Proposer(_) | Role::ReplyDelivery | Role::Reviewer
+    ) {
+        return true;
+    }
+    if route.starts_with("/prepaid/") {
+        return !allows_prepaid(role, method, route);
+    }
+    if role == Role::PrepaidOss {
+        return true;
+    }
+    if let Some(denied) = mobile_policy(role, method, route) {
+        return denied;
+    }
+    if matches!(route, "/appointment-cases" | "/appointment-cases/{id}") && reading {
+        return role != Role::Operator;
+    }
+    if matches!(
+        route,
+        "/appointment-credits/{id}" | "/appointment-cases/{id}/award"
+    ) {
+        return !reading || !matches!(role, Role::Operator | Role::Read);
+    }
+    if matches!(route, "/bookings" | "/appointment-credits") {
+        return role != Role::Booking || method != Method::POST;
+    }
+    if role == Role::Booking {
+        return !(reading && route == "/receivables/{id}");
+    }
+    if matches!(route, "/bank-imports" | "/payment-review") {
+        return role != Role::Operator;
+    }
+    if route == "/bill-replays/{reference}" {
+        return role != Role::Operator || !reading;
+    }
+    if route == "/carrier-messages" {
+        return role != Role::Carrier || method != Method::POST;
+    }
+    if route == "/carrier-orders" {
+        return !(role == Role::Operator || (role == Role::Carrier && reading));
+    }
     match role {
+        Role::BillReader(_) => {
+            !(reading
+                && matches!(
+                    route,
+                    "/tmf-api/customerBillManagement/v5/customerBill"
+                        | "/tmf-api/customerBillManagement/v5/customerBill/{id}"
+                ))
+        }
+        Role::UsageReader(_) => {
+            !(reading
+                && matches!(
+                    route,
+                    "/tmf-api/productUsageManagement/v5/productUsage"
+                        | "/tmf-api/productUsageManagement/v5/productUsage/{id}"
+                ))
+        }
+        Role::Field => !(method == Method::POST && route == "/appointment-cases/{id}/evidence"),
+        Role::Carrier
+        | Role::Finance
+        | Role::BillingSource
+        | Role::Investigator
+        | Role::OutageReceipt
+        | Role::FaultDesk
+        | Role::Switch
+        | Role::Mediation
+        | Role::Charging
+        | Role::ChargingClient
+        | Role::Booking
+        | Role::PrepaidOss
+        | Role::Customer(_)
+        | Role::Reviewer
+        | Role::ReplyDelivery
+        | Role::Proposer(_) => true,
         Role::Operator => false,
         // MCP is a POST protocol over read-only tools.
         Role::Read => !(reading || (method == Method::POST && route.starts_with("/mcp"))),
@@ -179,17 +604,15 @@ pub async fn require_key(State(keys): State<Keys>, mut req: Request, next: Next)
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "));
-        match presented.and_then(|p| keys.caller(p)) {
-            Some(c) => c,
-            None => {
-                return Problem::new(
-                    StatusCode::UNAUTHORIZED,
-                    "auth.missing",
-                    "a valid bearer token is required",
-                )
-                .into_response();
-            }
-        }
+        let Some(caller) = presented.and_then(|p| keys.caller(p)) else {
+            let problem = Problem::new(
+                StatusCode::UNAUTHORIZED,
+                "auth.missing",
+                "Gültigen Zugangsschlüssel als Bearer-Token angeben.",
+            );
+            return ([(header::WWW_AUTHENTICATE, "Bearer")], problem).into_response();
+        };
+        caller
     };
     let route = req
         .extensions()
@@ -200,13 +623,13 @@ pub async fn require_key(State(keys): State<Keys>, mut req: Request, next: Next)
             StatusCode::FORBIDDEN,
             "auth.forbidden",
             format!(
-                "the key {} has the role {} and may not {} {route}",
+                "Der Schlüssel {} mit der Rolle {} ist für {} {route} nicht berechtigt.",
                 caller.name,
                 caller.role.as_str(),
                 req.method()
             ),
         )
-        .fix("use a key with a role that may, or ask the operator")
+        .fix("Zugangsschlüssel mit der erforderlichen Rolle verwenden.")
         .into_response();
     }
     tracing::debug!(caller = %caller.name, role = caller.role.as_str(), %route, "request");

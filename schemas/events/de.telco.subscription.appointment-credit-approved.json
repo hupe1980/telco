@@ -1,0 +1,24 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.appointment-credit-approved.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.subscription.appointment-credit-approved",
+  "description": "An operator approved compensation for a missed appointment: subscription and case id.",
+  "type": "object",
+  "properties": {
+    "case_id": {
+      "description": "The appointment case that owns the award.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "id": {
+      "description": "The subscription on which the visit was agreed.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "case_id"
+  ]
+}

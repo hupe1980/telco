@@ -21,9 +21,9 @@ use en16931::{
 use en16931_formats::Syntax;
 use en16931_formats::zugferd::{self, EmbedOptions};
 use rust_decimal::Decimal;
-use telco::Prices;
-use telco::document::{BillDocument, DocLine, DocumentKind, Payment, TaxId};
-use telco::money::round_line;
+use telco_core::Prices;
+use telco_core::document::{BillDocument, DocLine, DocumentKind, Payment, TaxId};
+use telco_core::money::round_line;
 
 use crate::RenderError;
 
@@ -71,7 +71,7 @@ fn date(d: time::Date) -> Result<Date, RenderError> {
         .map_err(|e| RenderError::new(format!("date {d}: {e}")))
 }
 
-fn address(a: &telco::document::Address) -> Result<PostalAddress, RenderError> {
+fn address(a: &telco_core::document::Address) -> Result<PostalAddress, RenderError> {
     PostalAddress::new(&a.street, &a.city, &a.postcode, &a.country)
         .map_err(|e| RenderError::new(format!("address: {e}")))
 }
@@ -146,13 +146,15 @@ fn payment(doc: &BillDocument) -> (PaymentInstructions, Option<time::Date>) {
             p.remittance_information = Some(reference.clone());
             (p, Some(*due))
         }
+        // BR-DE-31 wants the debited account (BT-91); the bill holds it masked, as printed.
         Payment::DirectDebit {
             mandate,
             creditor_id,
+            iban,
             on,
             ..
         } => (
-            PaymentInstructions::sepa_direct_debit(mandate, creditor_id, None),
+            PaymentInstructions::sepa_direct_debit(mandate, creditor_id, iban),
             Some(*on),
         ),
         Payment::Credit { .. } | Payment::None => (
@@ -215,9 +217,9 @@ pub fn invoice(doc: &BillDocument) -> Result<Invoice, RenderError> {
     } else {
         Decimal::ONE
     };
-    let spec = match format {
-        Format::XRechnung => en16931::profiles::XRECHNUNG.specification_id,
-        Format::Zugferd => en16931::profiles::EN16931.specification_id,
+    let profile = match format {
+        Format::XRechnung => &en16931::profiles::XRECHNUNG,
+        Format::Zugferd => &en16931::profiles::EN16931,
     };
     let type_code = if doc.kind == DocumentKind::CreditNote {
         "381"
@@ -226,7 +228,8 @@ pub fn invoice(doc: &BillDocument) -> Result<Invoice, RenderError> {
     };
     let (seller, buyer) = parties(doc)?;
     let r = &doc.recipient;
-    let mut b = Invoice::builder(spec, &doc.number, date(doc.issued)?, type_code, "EUR")
+    // The profile sets BT-24 and, for XRechnung, the PEPPOL business process (BT-23).
+    let mut b = Invoice::builder(profile, &doc.number, date(doc.issued)?, type_code, "EUR")
         .seller(seller)
         .buyer(buyer)
         .buyer_reference(
@@ -234,10 +237,6 @@ pub fn invoice(doc: &BillDocument) -> Result<Invoice, RenderError> {
                 .clone()
                 .unwrap_or_else(|| r.customer_number.clone()),
         );
-    if format == Format::XRechnung {
-        // PEPPOL-EN16931-R001, part of XRechnung 3.0: the business process (BT-23).
-        b = b.business_process("urn:fdc:peppol.eu:2017:poacc:billing:01:1.0");
-    }
     if let (Some(from), Some(to)) = (doc.service_from, doc.service_to) {
         b = b.invoicing_period(en16931::invoice::Period {
             start: Some(date(from)?),
@@ -325,7 +324,12 @@ pub fn xml(doc: &BillDocument) -> Result<String, RenderError> {
 /// The bill's PDF; for a business bill with the e-invoice embedded (ZUGFeRD), as an
 /// incremental update that keeps the tagged PDF/UA-1 and PDF/A-3b document intact.
 pub fn pdf(doc: &BillDocument) -> Result<Vec<u8>, RenderError> {
-    let pdf = crate::pdf::bill(doc)?;
+    pdf_with_portal(doc, None)
+}
+
+/// Include the operator's signed-in invoice URL as a tagged link and printable QR code.
+pub fn pdf_with_portal(doc: &BillDocument, portal: Option<&str>) -> Result<Vec<u8>, RenderError> {
+    let pdf = crate::pdf::bill_with_portal(doc, portal)?;
     if format_of(doc).is_none() {
         return Ok(pdf);
     }

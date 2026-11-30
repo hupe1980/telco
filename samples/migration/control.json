@@ -1,0 +1,49 @@
+{
+  "format": "telco.register-control.v1",
+  "snapshot_digest": "sha256:035d2e3bdfbc3ed62686037a5108c2b249ff78b29ccf7873022ff4c63db0e959",
+  "report_digest": "sha256:84facf52454f36ea73433f31368a7996b46b5554d9474f3749192dd7939d2757",
+  "register_digest": "sha256:15451c58622649c26c724962cfc0f640c7df13bfa56fc30f92d275672e5c5b92",
+  "complete": true,
+  "periods": [
+    {
+      "period": "2026-11",
+      "register_count": 1,
+      "shadow_count": 1,
+      "missing": 0,
+      "unexpected": 0,
+      "absent_both": 0,
+      "identity_mismatches": 0,
+      "amount_mismatches": 0,
+      "register_totals": {
+        "net": "25.50",
+        "vat": "4.85",
+        "gross": "30.35"
+      },
+      "shadow_totals": {
+        "net": "25.50",
+        "vat": "4.85",
+        "gross": "30.35"
+      }
+    },
+    {
+      "period": "2026-12",
+      "register_count": 1,
+      "shadow_count": 1,
+      "missing": 0,
+      "unexpected": 0,
+      "absent_both": 0,
+      "identity_mismatches": 0,
+      "amount_mismatches": 0,
+      "register_totals": {
+        "net": "25.18",
+        "vat": "4.79",
+        "gross": "29.97"
+      },
+      "shadow_totals": {
+        "net": "25.18",
+        "vat": "4.79",
+        "gross": "29.97"
+      }
+    }
+  ]
+}

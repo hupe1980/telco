@@ -6,7 +6,7 @@ use axum::Json;
 use axum::extract::State;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use telco::period::date_str;
+use telco_core::period::date_str;
 use time::Date;
 
 use super::{AppState, Body};
@@ -14,7 +14,7 @@ use crate::passes;
 use telco_service::problem::Problem;
 
 pub async fn get(State(s): State<AppState>) -> Json<Value> {
-    Json(json!({ "today": telco::period::iso(s.today()), "kind": "test" }))
+    Json(json!({ "today": telco_core::period::iso(s.today()), "kind": "test" }))
 }
 
 #[derive(Deserialize)]
@@ -33,7 +33,7 @@ pub async fn set(
     let report = passes::run_all(&s.pool, b.today, s.lead_days).await?;
     let drained = telco_service::delivery::drain(&s.pool, &s.hub, true).await?;
     Ok(Json(json!({
-        "today": telco::period::iso(b.today),
+        "today": telco_core::period::iso(b.today),
         "kind": "test",
         "passes": report,
         "delivered": drained.delivered,

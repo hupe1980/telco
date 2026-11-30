@@ -1,7 +1,8 @@
 [package]
 name         = "telco-events"
-description  = "The CloudEvents telco emits: one constant per type under de.telco.*, the envelope a subscriber reads, and the subscription-pattern matcher. No I/O."
+description  = "The CloudEvents contract of telco: one typed payload per de.telco.* event type, the envelope a subscriber reads and the subscription-pattern matcher. No I/O."
 readme       = "README.md"
+include      = ["/src", "/README.md", "/LICENSE-*"]
 keywords     = ["cloudevents", "telecom", "billing", "events", "webhooks"]
 categories   = ["data-structures", "encoding"]
 version.workspace      = true

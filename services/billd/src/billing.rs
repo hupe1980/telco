@@ -12,12 +12,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
-use telco::bill::{
-    BillCharge, BillInput, Composed, LineKind, PlanSlice, SubscriptionInput, UsageInput, compose,
+use telco_core::bill::{
+    BillCharge, Composed, LineKind, PlanSlice, SubscriptionInput, UsageInput, compose,
 };
-use telco::document::{Cited, DocumentKind, Issuer};
-use telco::period::{Period, date_str, iso};
-use telco::{Prices, Totals, UsageRecord, totals_for};
+use telco_core::document::{Cited, DocumentKind, Issuer};
+use telco_core::period::{Period, date_str, iso};
+use telco_core::replay::RatingFacts;
+use telco_core::{Prices, Totals, UsageRecord, totals_for};
 use time::Date;
 use uuid::Uuid;
 
@@ -77,46 +78,58 @@ async fn composed(
     books: &Registry,
     account: Uuid,
     period: Period,
-    unbilled_only: bool,
-) -> Result<(Result<Composed, telco::Refusal>, Vec<SubscriptionInput>), Problem> {
+) -> Result<(Result<Composed, telco_core::Refusal>, RatingFacts), Problem> {
+    composed_for(conn, books, account, period, None).await
+}
+
+/// Select either the payable invoice inputs or all measured records for one prepaid line.
+pub(crate) async fn composed_for(
+    conn: &mut PgConnection,
+    books: &Registry,
+    account: Uuid,
+    period: Period,
+    prepaid_subscription: Option<Uuid>,
+) -> Result<(Result<Composed, telco_core::Refusal>, RatingFacts), Problem> {
     let subs: Vec<SubRow> = sqlx::query_as(
         "SELECT s.id, s.active_from, s.ends_on FROM subscriptions s
          JOIN contracts c ON c.id = s.contract_id
-         WHERE c.billing_account_id = $1 AND s.state <> 'voided' ORDER BY s.id",
+         WHERE c.billing_account_id = $1 AND s.state <> 'voided' AND ($2::uuid IS NULL OR s.id=$2) ORDER BY s.id",
     )
     .bind(account)
+    .bind(prepaid_subscription)
     .fetch_all(&mut *conn)
     .await?;
     let ids: Vec<Uuid> = subs.iter().map(|s| s.id).collect();
     let slices: Vec<SliceRow> = sqlx::query_as(
         "SELECT subscription_id, plan, book_version, lower(valid) AS from_on, upper(valid) AS to_on
-         FROM plan_slices WHERE subscription_id = ANY($1) ORDER BY subscription_id, lower(valid)",
+         FROM plan_slices WHERE subscription_id = ANY($1)
+           AND ($2::uuid IS NULL OR valid && daterange($3,$4,'[)')) ORDER BY subscription_id, lower(valid)",
     )
     .bind(&ids)
+    .bind(prepaid_subscription)
+    .bind(period.previous().first_day())
+    .bind(period.first_day())
     .fetch_all(&mut *conn)
     .await?;
     let previous = period.previous();
     let usage: Vec<UsageRow> = sqlx::query_as(
         "SELECT subscription_id, usage_id, kind, used_on, quantity FROM usage
-         WHERE subscription_id = ANY($1) AND used_on BETWEEN $2 AND $3 AND ($4 = false OR bill_id IS NULL)
-         ORDER BY subscription_id, used_on, usage_id",
+         WHERE subscription_id = ANY($1) AND used_on BETWEEN $2 AND $3 AND ($4::uuid IS NOT NULL OR
+           (bill_id IS NULL AND NOT EXISTS (SELECT FROM prepaid_subscriptions p
+             WHERE p.subscription=usage.subscription_id AND p.first_month <= used_on)))
+         ORDER BY subscription_id, used_on, usage_id COLLATE \"C\"",
     )
     .bind(&ids)
     .bind(previous.first_day())
     .bind(previous.last_day())
-    .bind(unbilled_only)
+    .bind(prepaid_subscription)
     .fetch_all(&mut *conn)
     .await?;
-    let billed: Vec<Value> = sqlx::query_scalar(
-        "SELECT bc.charge FROM bill_charges bc JOIN bills b ON b.id = bc.bill_id
-         WHERE bc.subscription_id = ANY($1) AND bc.month = $2 AND bc.kind <> 'usage' AND b.kind <> 'credit-note'
-         ORDER BY b.number, bc.key",
-    )
-    .bind(&ids)
-    .bind(previous.first_day())
-    .fetch_all(&mut *conn)
-    .await?;
-
+    let billed = if prepaid_subscription.is_some() {
+        Vec::new()
+    } else {
+        previous_charges(conn, &ids, previous).await?
+    };
     let mut by_sub: BTreeMap<Uuid, Vec<PlanSlice>> = BTreeMap::new();
     for s in slices {
         by_sub
@@ -150,7 +163,34 @@ async fn composed(
             },
         })
         .collect();
-    let billed: Vec<BillCharge> = billed
+    let facts = RatingFacts {
+        period,
+        subscriptions: inputs,
+        usage,
+        billed_previous: billed,
+        books: BTreeMap::new(),
+    };
+    price_from_facts(conn, books, account, facts, prepaid_subscription.is_some()).await
+}
+
+async fn previous_charges(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+    previous: Period,
+) -> Result<Vec<BillCharge>, Problem> {
+    let billed: Vec<Value> = sqlx::query_scalar(
+        "SELECT charge FROM (
+             SELECT bc.charge, b.number, bc.key FROM bill_charges bc JOIN bills b ON b.id = bc.bill_id
+             WHERE bc.subscription_id = ANY($1) AND bc.month = $2 AND bc.kind <> 'usage' AND b.kind <> 'credit-note'
+             UNION ALL
+             SELECT charge, '', source_id FROM migration_charges WHERE subscription = ANY($1) AND month = $2
+         ) previous ORDER BY number, key",
+    )
+    .bind(ids)
+    .bind(previous.first_day())
+    .fetch_all(&mut *conn)
+    .await?;
+    billed
         .into_iter()
         .map(serde_json::from_value)
         .collect::<Result<_, _>>()
@@ -160,18 +200,62 @@ async fn composed(
                 "internal",
                 format!("a stored charge does not decode: {e}"),
             )
-        })?;
-    let lookup = |r: &str| books.get(r);
-    let result = compose(
-        &lookup,
-        &BillInput {
-            period,
-            subscriptions: &inputs,
-            usage: &usage,
-            billed_previous: &billed,
-        },
-    );
-    Ok((result, inputs))
+        })
+}
+
+async fn price_from_facts(
+    conn: &mut PgConnection,
+    books: &Registry,
+    account: Uuid,
+    mut facts: RatingFacts,
+    usage_only: bool,
+) -> Result<(Result<Composed, telco_core::Refusal>, RatingFacts), Problem> {
+    let approved: BTreeMap<String, String> = sqlx::query_as(
+        "SELECT reference,sha256 FROM migration_tariffs WHERE EXISTS
+         (SELECT FROM migration_accounts WHERE account=$1)",
+    )
+    .bind(account)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .collect();
+    for c in &facts.billed_previous {
+        if let Some(hash) = approved.get(&c.book_version) {
+            if books
+                .get(&c.book_version)
+                .is_none_or(|book| book.hash() != hash)
+            {
+                let refusal = telco_core::Refusal::new(
+                    telco_core::refusal::codes::BILL_UNKNOWN_BOOK,
+                    "Freigegebene Tarifversion für die Vormonatsgebühr fehlt.",
+                )
+                .at(c.book_version.clone());
+                return Ok((Err(refusal), facts));
+            }
+            facts.books.insert(c.book_version.clone(), hash.clone());
+        }
+    }
+    let pins = std::cell::RefCell::new(std::mem::take(&mut facts.books));
+    let lookup = |reference: &str| {
+        let book = books.get(reference)?;
+        if approved
+            .get(reference)
+            .is_some_and(|hash| hash != book.hash())
+        {
+            return None;
+        }
+        pins.borrow_mut()
+            .entry(reference.to_owned())
+            .or_insert_with(|| book.hash().to_owned());
+        Some(book)
+    };
+    let result = if usage_only {
+        telco_core::bill::compose_usage(&lookup, &facts.input())
+    } else {
+        compose(&lookup, &facts.input())
+    };
+    facts.books = pins.into_inner();
+    Ok((result, facts))
 }
 
 /// The bill the next seal of `period` would produce.
@@ -189,7 +273,7 @@ pub async fn open_bill(
     if exists.is_none() {
         return Err(Problem::not_found("billing account"));
     }
-    let (result, _) = composed(&mut conn, books, account, period, true).await?;
+    let (result, _) = composed(&mut conn, books, account, period).await?;
     Ok(result?)
 }
 
@@ -203,7 +287,7 @@ struct Content<'a> {
     prices: Prices,
     charges: &'a [BillCharge],
     totals: &'a Totals,
-    document: &'a telco::document::BillDocument,
+    document: &'a telco_core::document::BillDocument,
 }
 
 impl Content<'_> {
@@ -231,7 +315,8 @@ async fn write_sealed(
     reason: Option<&str>,
     today: Date,
 ) -> Result<(), Problem> {
-    let content = c.json();
+    let mut content = c.json();
+    content.sort_all_objects();
     let sha256 = sha256_hex(&content);
     insert_bill(
         conn, id, c.account, c.period, c.number, c.kind, cites, reason, today, c.prices, c.totals,
@@ -253,9 +338,13 @@ async fn write_sealed(
     Ok(())
 }
 
-fn sha256_hex(content: &Value) -> String {
+pub(crate) fn sha256_hex(content: &Value) -> String {
+    sha256_bytes(&serde_json::to_vec(content).unwrap_or_default())
+}
+
+pub(crate) fn sha256_bytes(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
-    let digest = Sha256::digest(serde_json::to_vec(content).unwrap_or_default());
+    let digest = Sha256::digest(bytes);
     digest.iter().fold(String::new(), |mut s, b| {
         let _ = write!(s, "{b:02x}");
         s
@@ -373,21 +462,44 @@ async fn insert_charges(
     Ok(())
 }
 
-/// Marks the usage of the month before `period` as billed by `id`.
-async fn mark_usage(
+/// Store both sides of the rating and assign the month's usage to its invoice.
+async fn record_rating(
     conn: &mut PgConnection,
     id: Uuid,
-    inputs: &[SubscriptionInput],
-    period: Period,
-) -> Result<(), sqlx::Error> {
-    let subs: Vec<Uuid> = inputs
+    charges: &[BillCharge],
+    facts: &RatingFacts,
+    voice: bool,
+) -> Result<(), Problem> {
+    insert_charges(conn, id, charges).await?;
+    if voice {
+        sqlx::query(
+            "INSERT INTO bill_replays(bill_id,facts) VALUES($1,'{\"voice_retention\":true}')",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    let insert = if voice {
+        "INSERT INTO voice_replays(bill_id,facts) VALUES($1,$2)"
+    } else {
+        "INSERT INTO bill_replays(bill_id,facts) VALUES($1,$2)"
+    };
+    sqlx::query(insert)
+        .bind(id)
+        .bind(sqlx::types::Json(facts))
+        .execute(&mut *conn)
+        .await?;
+    let subs: Vec<Uuid> = facts
+        .subscriptions
         .iter()
         .filter_map(|s| Uuid::parse_str(&s.id).ok())
         .collect();
-    let previous = period.previous();
+    let previous = facts.period.previous();
     sqlx::query(
         "UPDATE usage SET bill_id = $1
-         WHERE subscription_id = ANY($2) AND used_on BETWEEN $3 AND $4 AND bill_id IS NULL",
+         WHERE subscription_id = ANY($2) AND used_on BETWEEN $3 AND $4 AND bill_id IS NULL
+         AND NOT EXISTS (SELECT FROM prepaid_subscriptions p
+           WHERE p.subscription=usage.subscription_id AND p.first_month <= used_on)",
     )
     .bind(id)
     .bind(&subs)
@@ -398,7 +510,6 @@ async fn mark_usage(
     Ok(())
 }
 
-/// Records, once per account, month and reason, that a bill could not be composed.
 /// What the month after `period` will probably cost: its advance charges as composed
 /// today (its corrections and usage are unknown until then). `None` when it cannot be
 /// composed or has nothing to bill.
@@ -407,13 +518,13 @@ async fn next_month(
     books: &Registry,
     account: Uuid,
     period: Period,
-) -> Result<Option<telco::document::NextBill>, Problem> {
+) -> Result<Option<telco_core::document::NextBill>, Problem> {
     let next = period.next();
-    let (result, _) = composed(conn, books, account, next, true).await?;
+    let (result, _) = composed(conn, books, account, next).await?;
     let Ok(c) = result else {
         return Ok(None);
     };
-    let advance: Vec<telco::Charge> = c
+    let advance: Vec<telco_core::Charge> = c
         .charges
         .iter()
         .filter(|b| b.kind == LineKind::Advance)
@@ -424,7 +535,7 @@ async fn next_month(
     }
     Ok(totals_for(c.prices, &advance)
         .ok()
-        .map(|t| telco::document::NextBill {
+        .map(|t| telco_core::document::NextBill {
             period: next,
             gross: t.gross,
         }))
@@ -442,6 +553,16 @@ pub fn fix_for(account: Uuid, code: &str, rules: &[String]) -> Option<telco_even
         (
             "buyer_reference",
             "the buyer's Leitweg-ID: record it on the billing account (contractd)".to_owned(),
+        )
+    } else if code == "prepaid.pending" {
+        (
+            "usage",
+            "Ausstehende Guthabenbuchungen prüfen: GET /prepaid/rating-metrics".to_owned(),
+        )
+    } else if code == "mobile.usage-held" {
+        (
+            "usage",
+            "Ungeklärte Mobilfunknutzung prüfen: GET /mobile-holds?scope=open".to_owned(),
         )
     } else if code == "bill.unknown-book" {
         (
@@ -476,6 +597,8 @@ pub struct Hold {
 /// An open hold across all accounts, for the Desk's Eingang.
 #[derive(Debug, Serialize, FromRow)]
 pub struct OpenHold {
+    #[serde(skip)]
+    seq: i64,
     pub billing_account: Uuid,
     pub customer_number: String,
     pub name: String,
@@ -487,11 +610,15 @@ pub struct OpenHold {
     pub since: Date,
 }
 
-/// Every month held and not sealed since, oldest first (at most 500).
-pub async fn open_holds(pool: &PgPool) -> Result<Vec<OpenHold>, Problem> {
-    Ok(sqlx::query_as(
+/// Open account-months ordered by the date and sequence of their latest hold.
+pub async fn open_holds(
+    pool: &PgPool,
+    after: Option<i64>,
+) -> Result<telco_service::page::Page<OpenHold>, Problem> {
+    const LIMIT: u16 = 50;
+    let rows = sqlx::query_as(
         "SELECT * FROM (
-           SELECT DISTINCT ON (a.id, f.data->>'period') a.id AS billing_account, a.customer_number, a.name,
+           SELECT DISTINCT ON (a.id, f.data->>'period') f.seq, a.id AS billing_account, a.customer_number, a.name,
                   f.data->>'period' AS period, f.data->>'code' AS code,
                   COALESCE(f.data->'rules', '[]') AS rules, COALESCE(f.data->'fix', 'null') AS fix,
                   f.business_date AS since
@@ -500,10 +627,16 @@ pub async fn open_holds(pool: &PgPool) -> Result<Vec<OpenHold>, Problem> {
              AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.billing_account_id = a.id AND b.kind <> 'credit-note'
                              AND to_char(b.period, 'YYYY-MM') = f.data->>'period')
            ORDER BY a.id, f.data->>'period', f.seq DESC) h
-         ORDER BY since, customer_number LIMIT 500",
-    )
+         WHERE ($1::bigint IS NULL OR (since, seq) > (SELECT business_date, seq FROM facts WHERE seq = $1 AND kind = 'bill-held'))
+         ORDER BY since, seq LIMIT $2",
+    ).bind(after).bind(i64::from(LIMIT) + 1)
     .fetch_all(pool)
-    .await?)
+    .await?;
+    Ok(telco_service::page::Page::from_rows(
+        rows,
+        usize::from(LIMIT),
+        |h: &OpenHold| h.seq.to_string(),
+    ))
 }
 
 /// The months of `account` held and not sealed since.
@@ -558,6 +691,73 @@ async fn hold(
     Ok(())
 }
 
+async fn existing_or_held(
+    conn: &mut PgConnection,
+    account: Uuid,
+    period: Period,
+) -> Result<Option<Sealed>, Problem> {
+    if !crate::migration::may_seal(conn, account, period).await? {
+        return Ok(Some(Sealed::Held("migration.seal-held")));
+    }
+    sqlx::query("SELECT id FROM accounts WHERE id = $1 FOR UPDATE")
+        .bind(account)
+        .execute(&mut *conn)
+        .await?;
+    let final_sealed: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM bills WHERE billing_account_id = $1 AND kind = 'final'")
+            .bind(account)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if final_sealed.is_some() {
+        return Ok(Some(Sealed::AfterFinal));
+    }
+    let billed: Option<Uuid> = sqlx::query_scalar("SELECT id FROM bills WHERE billing_account_id = $1 AND period = $2 AND kind <> 'credit-note'")
+        .bind(account)
+        .bind(period.first_day())
+        .fetch_optional(&mut *conn)
+        .await?;
+    if billed.is_some() {
+        return Ok(Some(Sealed::AlreadyBilled));
+    }
+    Ok(None)
+}
+
+async fn unresolved_mobile_usage(
+    conn: &mut PgConnection,
+    account: Uuid,
+    period: Period,
+) -> Result<bool, Problem> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM mobile_usage m JOIN subscriptions s ON s.id=m.subscription_id
+         JOIN contracts c ON c.id=s.contract_id WHERE c.billing_account_id=$1 AND m.status='held'
+         AND m.used_on BETWEEN $2 AND $3)",
+    )
+    .bind(account)
+    .bind(period.first_day())
+    .bind(period.last_day())
+    .fetch_one(conn)
+    .await?)
+}
+
+/// A source hold applies only to the account whose evidence is incomplete.
+async fn closing_hold(
+    conn: &mut PgConnection,
+    books: &Registry,
+    account: Uuid,
+    month: Period,
+    today: Date,
+) -> Result<Option<&'static str>, Problem> {
+    if unresolved_mobile_usage(conn, account, month).await? {
+        return Ok(Some("mobile.usage-held"));
+    }
+    match crate::prepaid::reconcile(conn, books, account, month, today).await {
+        Ok(true) => Ok(None),
+        Ok(false) => Ok(Some("prepaid.pending")),
+        Err(e) if e.code() != "internal" => Ok(Some(e.code())),
+        Err(e) => Err(e),
+    }
+}
+
 /// Seals `period` for `account` in one transaction.
 pub async fn seal(
     pool: &PgPool,
@@ -568,28 +768,16 @@ pub async fn seal(
     today: Date,
 ) -> Result<Sealed, Problem> {
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT id FROM accounts WHERE id = $1 FOR UPDATE")
-        .bind(account)
-        .execute(&mut *tx)
-        .await?;
-    let final_sealed: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM bills WHERE billing_account_id = $1 AND kind = 'final'")
-            .bind(account)
-            .fetch_optional(&mut *tx)
-            .await?;
-    if final_sealed.is_some() {
-        return Ok(Sealed::AfterFinal);
+    if let Some(outcome) = existing_or_held(&mut tx, account, period).await? {
+        return Ok(outcome);
     }
-    let billed: Option<Uuid> = sqlx::query_scalar("SELECT id FROM bills WHERE billing_account_id = $1 AND period = $2 AND kind <> 'credit-note'")
-        .bind(account)
-        .bind(period.first_day())
-        .fetch_optional(&mut *tx)
-        .await?;
-    if billed.is_some() {
-        return Ok(Sealed::AlreadyBilled);
+    if let Some(code) = closing_hold(&mut tx, books, account, period.previous(), today).await? {
+        hold(&mut tx, account, period, today, code, &[]).await?;
+        tx.commit().await?;
+        return Ok(Sealed::Held(code));
     }
-    let (result, inputs) = composed(&mut tx, books, account, period, true).await?;
-    let composed = match result {
+    let (result, mut facts) = composed(&mut tx, books, account, period).await?;
+    let mut composed = match result {
         Ok(c) => c,
         Err(refusal) => {
             hold(&mut tx, account, period, today, refusal.code, &[]).await?;
@@ -600,10 +788,12 @@ pub async fn seal(
     if composed.is_empty() {
         return Ok(Sealed::Empty);
     }
-    let last = !inputs.is_empty()
-        && inputs
+    let last = !facts.subscriptions.is_empty()
+        && facts
+            .subscriptions
             .iter()
             .all(|s| s.ends_on.is_some_and(|e| e < period.first_day()));
+    let voice = crate::api::voice_facts::alias_calls(&mut facts, &mut composed);
     let kind = if last { "final" } else { "invoice" };
     let next = if last {
         None
@@ -634,7 +824,14 @@ pub async fn seal(
         return Ok(Sealed::Held(code));
     }
     let number = next_number(&mut tx, "RE", today.year()).await?;
-    let document = documents::build(issuer, &ctx, &sealing(&number))?;
+    let mut document = documents::build(issuer, &ctx, &sealing(&number))?;
+    document.data_volumes =
+        crate::api::meter::closing(&mut tx, books, account, period.previous()).await?;
+    if !document.data_volumes.is_empty() {
+        document
+            .rules
+            .push(telco_core::rules::TKTV_9_VOLUME.id.to_owned());
+    }
     let id = Uuid::now_v7();
     let content = Content {
         number: &number,
@@ -648,8 +845,8 @@ pub async fn seal(
         document: &document,
     };
     write_sealed(&mut tx, id, &content, None, None, today).await?;
-    insert_charges(&mut tx, id, &composed.charges).await?;
-    mark_usage(&mut tx, id, &inputs, period).await?;
+    record_rating(&mut tx, id, &composed.charges, &facts, voice).await?;
+    crate::api::voice_facts::store_shares(&mut tx, id, &composed).await?;
     let change = Change {
         subject: format!("bill/{id}"),
         kind: "bill-sealed",
@@ -743,14 +940,22 @@ pub struct BillRow {
     #[serde(with = "date_str")]
     pub sealed_on: Date,
     pub prices: String,
-    #[serde(with = "telco::money::cents")]
+    #[serde(with = "telco_core::money::cents")]
     pub net: Decimal,
-    #[serde(with = "telco::money::cents")]
+    #[serde(with = "telco_core::money::cents")]
     pub vat: Decimal,
-    #[serde(with = "telco::money::cents")]
+    #[serde(with = "telco_core::money::cents")]
     pub gross: Decimal,
     pub content: Value,
     pub sha256: String,
+}
+
+impl BillRow {
+    // PostgreSQL jsonb has its own key order. Emit the exact object order used at the seal.
+    fn canonical_content(mut self) -> Self {
+        self.content.sort_all_objects();
+        self
+    }
 }
 
 pub async fn bill(pool: &PgPool, id: Uuid) -> Result<BillRow, Problem> {
@@ -758,16 +963,16 @@ pub async fn bill(pool: &PgPool, id: Uuid) -> Result<BillRow, Problem> {
         .bind(id)
         .fetch_optional(pool)
         .await?
+        .map(BillRow::canonical_content)
         .ok_or_else(|| Problem::not_found("bill"))
 }
 
 pub async fn bills_of(pool: &PgPool, account: Uuid) -> Result<Vec<BillRow>, Problem> {
-    Ok(
-        sqlx::query_as("SELECT * FROM bills WHERE billing_account_id = $1 ORDER BY number")
-            .bind(account)
-            .fetch_all(pool)
-            .await?,
-    )
+    let rows = sqlx::query_as("SELECT * FROM bills WHERE billing_account_id = $1 ORDER BY number")
+        .bind(account)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows.into_iter().map(BillRow::canonical_content).collect())
 }
 
 /// Why a credit note is issued.
@@ -801,7 +1006,7 @@ fn negate(original: &BillRow) -> Result<(Vec<BillCharge>, Prices, Totals), Probl
     } else {
         Prices::Gross
     };
-    let plain: Vec<telco::Charge> = negated.iter().map(|c| c.charge.clone()).collect();
+    let plain: Vec<telco_core::Charge> = negated.iter().map(|c| c.charge.clone()).collect();
     let totals = totals_for(prices, &plain)?;
     Ok((negated, prices, totals))
 }
@@ -918,6 +1123,9 @@ pub async fn credit_note(
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UsageIn {
+    /// CHF invocation UUID supplied by a secondary usage source.
+    #[serde(default)]
+    pub online_report: Option<Uuid>,
     pub subscription: Uuid,
     pub id: String,
     pub kind: String,
@@ -938,6 +1146,8 @@ pub struct UsageBatch {
 pub struct UsageReceipt {
     pub accepted: usize,
     pub duplicates: usize,
+    /// Copies retained for online settlement reconciliation.
+    pub reconciliation: usize,
 }
 
 /// The most records one request may carry.
@@ -946,8 +1156,10 @@ pub const USAGE_BATCH_LIMIT: usize = 1_000;
 /// Stores a batch of usage, all or nothing.
 pub async fn record_usage(
     pool: &PgPool,
+    books: &Registry,
     today: Date,
     batch: UsageBatch,
+    source: &str,
 ) -> Result<UsageReceipt, Problem> {
     if batch.records.len() > USAGE_BATCH_LIMIT {
         return Err(Problem::invalid(
@@ -955,60 +1167,111 @@ pub async fn record_usage(
             format!("at most {USAGE_BATCH_LIMIT} records per request"),
         ));
     }
-    let mut tx = pool.begin().await?;
-    let subs: BTreeSet<Uuid> = batch.records.iter().map(|r| r.subscription).collect();
-    let known: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM subscriptions WHERE id = ANY($1)")
-        .bind(subs.iter().copied().collect::<Vec<_>>())
-        .fetch_all(&mut *tx)
-        .await?;
-    if let Some(unknown) = subs.iter().find(|s| !known.contains(s)) {
+    if batch.records.iter().any(|r| {
+        r.id.starts_with("voice:") || r.id.starts_with("mobile:") || r.id.starts_with("online:")
+    }) {
         return Err(Problem::invalid(
-            "usage.unknown-subscription",
-            format!("subscription {unknown} does not exist"),
+            "request.invalid",
+            "Die Präfixe voice:, mobile: und online: sind reserviert.",
         ));
     }
-    let (mut accepted, mut duplicates) = (0, 0);
-    for r in &batch.records {
-        let quantity = i64::try_from(r.quantity)
-            .map_err(|_| Problem::invalid("request.invalid", "a quantity is out of range"))?;
+    let mut tx = pool.begin().await?;
+    let known = lock_usage_accounts(&mut tx, batch.records.iter().map(|r| r.subscription)).await?;
+    let mut receipt = UsageReceipt {
+        accepted: 0,
+        duplicates: 0,
+        reconciliation: 0,
+    };
+    let mut observed = BTreeSet::new();
+    for record in &batch.records {
+        if !known.contains(&record.subscription) {
+            return Err(Problem::invalid(
+                "usage.unknown-subscription",
+                "Anschluss unbekannt.",
+            ));
+        }
+        if let Some(inserted) = crate::online::copy(&mut tx, books, source, today, record).await? {
+            if inserted {
+                receipt.reconciliation += 1;
+            } else {
+                receipt.duplicates += 1;
+            }
+        } else if store_call(&mut tx, today, record).await? {
+            observed.insert((
+                record.subscription,
+                telco_core::Period::containing(record.date).first_day(),
+            ));
+            receipt.accepted += 1;
+        } else {
+            receipt.duplicates += 1;
+        }
+    }
+    for (subscription, day) in observed {
+        crate::api::meter::observe(&mut tx, books, subscription, day, today).await?;
+    }
+    tx.commit().await?;
+    Ok(receipt)
+}
+
+/// Lock the accounts in seal order before recording any rows from a batch.
+pub(crate) async fn lock_usage_accounts(
+    conn: &mut sqlx::PgConnection,
+    subscriptions: impl Iterator<Item = Uuid>,
+) -> Result<BTreeSet<Uuid>, Problem> {
+    let subs: Vec<Uuid> = subscriptions.collect();
+    let known: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT s.id FROM accounts a JOIN contracts c ON c.billing_account_id = a.id
+         JOIN subscriptions s ON s.contract_id = c.id WHERE s.id = ANY($1)
+         ORDER BY a.id, s.id FOR UPDATE OF a",
+    )
+    .bind(subs)
+    .fetch_all(conn)
+    .await?;
+    Ok(known.into_iter().collect())
+}
+
+/// Insert one call under the account lock. The caller rolls back on refusal.
+pub(crate) async fn store_call(
+    conn: &mut sqlx::PgConnection,
+    today: Date,
+    r: &UsageIn,
+) -> Result<bool, Problem> {
+    let quantity = i64::try_from(r.quantity)
+        .map_err(|_| Problem::invalid("request.invalid", "a quantity is out of range"))?;
+    let inserted: Option<i32> = sqlx::query_scalar(
+        "INSERT INTO usage (subscription_id, usage_id, kind, used_on, quantity, received_on)
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING 1",
+    )
+    .bind(r.subscription)
+    .bind(&r.id)
+    .bind(&r.kind)
+    .bind(r.date)
+    .bind(quantity)
+    .bind(today)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if inserted.is_some() {
         let month = Period::containing(r.date).first_day();
         let closed: Option<i32> = sqlx::query_scalar(
             "SELECT 1 FROM bills b
              JOIN contracts c ON c.billing_account_id = b.billing_account_id
              JOIN subscriptions s ON s.contract_id = c.id
-             WHERE s.id = $1 AND b.kind <> 'credit-note' AND b.period > $2 LIMIT 1",
+             WHERE s.id = $1 AND NOT EXISTS (SELECT FROM prepaid_subscriptions p
+                 WHERE p.subscription=s.id AND p.first_month <= $2) AND (b.kind = 'final' OR (b.kind = 'invoice' AND b.period > $2)) LIMIT 1",
         )
         .bind(r.subscription)
         .bind(month)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await?;
         if closed.is_some() {
             return Err(Problem::conflict(
                 "usage.period-closed",
-                format!(
-                    "usage of {} is already billed; record {} arrived late",
-                    Period::containing(r.date),
-                    r.id
-                ),
+                "Für diesen Zeitraum ist die Abrechnung abgeschlossen.",
             ));
         }
-        let inserted: Option<i32> = sqlx::query_scalar(
-            "INSERT INTO usage (subscription_id, usage_id, kind, used_on, quantity, received_on)
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (subscription_id, usage_id) DO NOTHING RETURNING 1",
-        )
-        .bind(r.subscription)
-        .bind(&r.id)
-        .bind(&r.kind)
-        .bind(r.date)
-        .bind(quantity)
-        .bind(today)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if inserted.is_some() {
-            accepted += 1;
-            continue;
-        }
-        let same: Option<i32> = sqlx::query_scalar(
+        return Ok(true);
+    }
+    let same: Option<i32> = sqlx::query_scalar(
             "SELECT 1 FROM usage WHERE subscription_id = $1 AND usage_id = $2 AND kind = $3 AND used_on = $4 AND quantity = $5",
         )
         .bind(r.subscription)
@@ -1016,21 +1279,15 @@ pub async fn record_usage(
         .bind(&r.kind)
         .bind(r.date)
         .bind(quantity)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await?;
-        if same.is_none() {
-            return Err(Problem::conflict(
-                "usage.conflict",
-                format!("record {} was received before with other content", r.id),
-            ));
-        }
-        duplicates += 1;
+    if same.is_none() {
+        return Err(Problem::conflict(
+            "usage.conflict",
+            format!("record {} was received before with other content", r.id),
+        ));
     }
-    tx.commit().await?;
-    Ok(UsageReceipt {
-        accepted,
-        duplicates,
-    })
+    Ok(false)
 }
 
 /// The latest month billed for an account, and its first billable month.
@@ -1057,6 +1314,12 @@ pub async fn due_periods(
         (None, Some(f)) => Period::containing(f),
         (None, None) => return Ok(Vec::new()),
     };
+    let floor: Option<Date> =
+        sqlx::query_scalar("SELECT first_live FROM migration_accounts WHERE account=$1")
+            .bind(account)
+            .fetch_optional(pool)
+            .await?;
+    let start = floor.map_or(start, |day| start.max(Period::containing(day)));
     let end = Period::containing(today);
     let mut out = Vec::new();
     let mut p = start;
@@ -1070,7 +1333,7 @@ pub async fn due_periods(
 /// The account's receivable from the ledger.
 #[derive(Debug, Serialize)]
 pub struct Balance {
-    #[serde(with = "telco::money::cents")]
+    #[serde(with = "telco_core::money::cents")]
     pub receivable: Decimal,
     pub as_of: String,
 }
@@ -1099,10 +1362,14 @@ pub async fn balance(
 /// # Errors
 /// `input.invalid` for a malformed reference, `not-found` for a book that is not
 /// loaded, `rate.unknown-plan` for a plan the book lacks.
-pub fn quote(books: &Registry, plan: &str, start: Date) -> Result<telco::quote::Quote, Problem> {
-    let r: telco::quote::PlanRef = plan.parse()?;
+pub fn quote(
+    books: &Registry,
+    plan: &str,
+    start: Date,
+) -> Result<telco_core::quote::Quote, Problem> {
+    let r: telco_core::quote::PlanRef = plan.parse()?;
     let book = books.get(&r.book_reference()).ok_or_else(|| {
         Problem::not_found("price book").fix("GET /price-books lists the loaded books")
     })?;
-    Ok(telco::quote::quote(book, &r.plan, start)?)
+    Ok(telco_core::quote::quote(book, &r.plan, start)?)
 }

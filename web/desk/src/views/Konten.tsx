@@ -1,21 +1,85 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { contractd, ok } from "../api/client";
-import type { Found } from "../api/types";
-import { Badge, Card, Empty, Loading, Page, Problem } from "../ui/bits";
+import type { CustomerPage } from "../api/types";
+import { Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
 
-/** Search waits for two characters: one is no question, it is a list of everybody. */
+/** Start querying after two characters. */
 export const MIN_QUERY = 2;
+
+function CustomerResult({ customer }: { customer: CustomerPage["items"][number] }) {
+  const identity = (
+    <span className="grid min-w-0">
+      <span className="font-medium">{customer.name}</span>
+      <span className="text-sm text-muted">
+        {customer.city} · {customer.consumer ? "Verbraucher" : "Geschäftskunde"}
+      </span>
+    </span>
+  );
+  const row = "flex flex-wrap items-center justify-between gap-2 px-2 py-3";
+  const number = "rounded-full border border-line px-3 py-1 font-mono text-sm";
+  const [account] = customer.accounts;
+  if (account && customer.accounts.length === 1) {
+    return (
+      <li>
+        <Link
+          to="/konten/$account"
+          params={{ account: account.id }}
+          className={`${row} group rounded-lg hover:bg-soft focus-visible:bg-soft`}
+        >
+          {identity}
+          <span className={`${number} text-accent group-hover:border-accent`}>
+            {account.number} <span aria-hidden="true">→</span>
+          </span>
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <li className={row}>
+      {identity}
+      <div className="flex flex-wrap gap-2">
+        {customer.accounts.length === 0 && <Badge>kein Kundenkonto</Badge>}
+        {customer.accounts.map((account) => (
+          <Link
+            key={account.id}
+            to="/konten/$account"
+            params={{ account: account.id }}
+            aria-label={`${customer.name}, Konto ${account.number}`}
+            className={`${number} text-accent hover:border-accent`}
+          >
+            {account.number} <span aria-hidden="true">→</span>
+          </Link>
+        ))}
+      </div>
+    </li>
+  );
+}
 
 export function Konten() {
   const { q = "" } = useSearch({ from: "/konten" });
-  const navigate = useNavigate();
   const query = q.trim();
-  const found = useQuery({
+  const [settled, setSettled] = useState(query);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(query), 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const length = Array.from(query).length;
+  const found = useInfiniteQuery({
     queryKey: ["customers", query],
-    queryFn: () => ok<Found[]>("contractd", contractd.GET("/customers", { params: { query: { q: query } } })),
-    enabled: query.length >= MIN_QUERY,
+    enabled: query === settled && length >= MIN_QUERY && length <= 100,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const request = contractd.GET("/customers", {
+        params: { query: { q: query, after: pageParam } },
+        signal,
+      });
+      return ok<CustomerPage>("contractd", request);
+    },
+    getNextPageParam: (page) => page.next ?? undefined,
   });
+  const customers = found.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Page
       title="Konten"
@@ -29,55 +93,29 @@ export function Konten() {
         </Link>
       }
     >
-      <Card>
-        <label htmlFor="konten-q" className="text-sm text-muted">
-          Name oder KD-Nummer
-        </label>
-        <input
-          id="konten-q"
-          // biome-ignore lint/a11y/noAutofocus: the page exists to type into this field
-          autoFocus
-          value={q}
-          onChange={(e) => void navigate({ to: "/konten", search: { q: e.target.value }, replace: true })}
-          placeholder="z. B. Mustermann oder KD-000001"
-          className="mt-1 w-full rounded-lg border border-line bg-raise px-3 py-2 text-lg outline-none focus:border-accent"
-        />
-      </Card>
-      {query.length < MIN_QUERY ? (
+      {length < MIN_QUERY ? (
         <Empty>Ab zwei Zeichen wird gesucht.</Empty>
+      ) : length > 100 ? (
+        <Empty>Bitte höchstens 100 Zeichen eingeben.</Empty>
       ) : found.isPending ? (
         <Loading what="Die Suche" />
-      ) : found.isError ? (
+      ) : found.isError && !found.data ? (
         <Problem error={found.error} />
-      ) : found.data.length === 0 ? (
-        <Empty>Niemand passt zu „{query}".</Empty>
+      ) : customers.length === 0 ? (
+        <Empty>Niemand passt zu „{query}“.</Empty>
       ) : (
-        <Card title={`${found.data.length} ${found.data.length === 1 ? "Treffer" : "Treffer"}`}>
+        <Card title={`${customers.length} Treffer${found.hasNextPage ? " angezeigt" : ""}`}>
           <ul className="divide-y divide-line">
-            {found.data.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div>
-                  <p className="font-medium">{c.name}</p>
-                  <p className="text-sm text-muted">
-                    {c.city} · {c.consumer ? "Verbraucher" : "Geschäftskunde"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {c.accounts.length === 0 && <Badge>kein Kundenkonto</Badge>}
-                  {c.accounts.map((a) => (
-                    <Link
-                      key={a.id}
-                      to="/konten/$account"
-                      params={{ account: a.id }}
-                      className="rounded-full border border-line px-3 py-1 font-mono text-sm hover:border-accent hover:text-accent"
-                    >
-                      {a.number} →
-                    </Link>
-                  ))}
-                </div>
-              </li>
+            {customers.map((customer) => (
+              <CustomerResult key={customer.id} customer={customer} />
             ))}
           </ul>
+          {found.isError && <Problem error={found.error} />}
+          {found.hasNextPage && (
+            <Button isDisabled={found.isFetching} onPress={() => void found.fetchNextPage()}>
+              {found.isFetchingNextPage ? "Wird geladen …" : "Weitere Treffer laden"}
+            </Button>
+          )}
         </Card>
       )}
     </Page>

@@ -37,6 +37,9 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 
+# URI parsing for agentplane’s JSON Schema validator.
+exceptions = [{ crate = "borrow-or-share", allow = ["MIT-0"] }]
+
 [bans]
 multiple-versions = "warn"
 wildcards         = "deny"

@@ -1,0 +1,50 @@
+{
+  "format": "telco.complaints-registry.v1",
+  "scope": {
+    "provider": "Beispielnetz GmbH",
+    "from": "2026-10-01",
+    "until": "2026-11-01",
+    "timezone": "Europe/Berlin",
+    "unit": "elapsed_seconds",
+    "ownership_policy": "final-owner-v1"
+  },
+  "procedure": "Schildern Sie uns Ihr Anliegen. Sie erhalten eine Eingangsbestätigung mit einem Aktenzeichen und eine Antwort über den vereinbarten Kontaktweg.",
+  "contact_origin": "https://beispielnetz.example",
+  "channels": [
+    {
+      "id": "formular",
+      "label": "Onlineformular",
+      "instructions": "Senden Sie Ihre Beschwerde über das Kontaktformular.",
+      "url": "https://beispielnetz.example/beschwerde"
+    },
+    {
+      "id": "telefon",
+      "label": "Telefon",
+      "instructions": "Rufen Sie den Kundenservice unter der Rufnummer auf Ihrer Vertragsbestätigung an."
+    },
+    {
+      "id": "brief",
+      "label": "Brief",
+      "instructions": "Schreiben Sie an die Beschwerdestelle unter der Postanschrift auf Ihrer Vertragsbestätigung."
+    }
+  ],
+  "partitions": [
+    {
+      "id": "crm",
+      "owner": "kundenservice",
+      "channels": [
+        "brief",
+        "telefon"
+      ],
+      "population": "standard-cases"
+    },
+    {
+      "id": "portal",
+      "owner": "fachteam",
+      "channels": [
+        "formular"
+      ],
+      "population": "specialist-cases"
+    }
+  ]
+}

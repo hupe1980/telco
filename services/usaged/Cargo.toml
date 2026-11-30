@@ -1,0 +1,35 @@
+[package]
+name = "usaged"
+description = "Fixed-line switch mediation and itemisation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+mediation = "0.3.0"
+csv = "1.3"
+toml.workspace = true
+telco-render.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+telco-core.workspace = true
+telco-events.workspace = true
+telco-service.workspace = true
+time = { workspace = true, features = ["serde-well-known"] }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+telco-service = {workspace=true,features=["testing"]}
+tower.workspace = true
+http-body-util.workspace = true
+
+[lints]
+workspace = true

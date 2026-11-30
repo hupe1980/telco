@@ -226,6 +226,9 @@ impl Row {
             .keys
             .named(&self.owner)
             .or_else(|| hub.keys.0.is_empty().then(Caller::development))?;
+        if crate::auth::forbidden(owner.role, &axum::http::Method::GET, "/events") {
+            return None;
+        }
         Some(Subscriber {
             name: self.name.clone(),
             url: self.url.clone(),
@@ -684,6 +687,19 @@ mod tests {
             secret: "fedcba9876543210".into(),
             patterns: vec!["de.telco.contract.*".into()],
         }]));
+        for role in [
+            crate::auth::Role::BillReader(uuid::Uuid::nil()),
+            crate::auth::Role::UsageReader(uuid::Uuid::nil()),
+            crate::auth::Role::Customer(uuid::Uuid::nil()),
+            crate::auth::Role::Carrier,
+            crate::auth::Role::PrepaidOss,
+            crate::auth::Role::Switch,
+            crate::auth::Role::Field,
+        ] {
+            let mut restricted = crm.0.as_ref().clone();
+            restricted[0].role = role;
+            assert!(row.subscriber(&with(Keys(Arc::new(restricted)))).is_none());
+        }
         let s = row.subscriber(&with(crm)).expect("the owner is configured");
         assert_eq!(s.scope, ["de.telco.contract.*"], "scoped by its owner");
         assert!(

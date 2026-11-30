@@ -1,0 +1,260 @@
+{
+  "format": "telco.assurance.review.v1",
+  "operator": 1,
+  "service": "fixed-voice",
+  "route": "expert-review",
+  "period": {
+    "from": "2026-01-01",
+    "until": "2026-11-01"
+  },
+  "as_of": "2026-11-24",
+  "previous_manifest_sha256": null,
+  "segments": [
+    {
+      "chain": 1,
+      "period": {
+        "from": "2026-01-01",
+        "until": "2026-10-01"
+      },
+      "source": 11,
+      "owners": {
+        "measurement": 2,
+        "transfer": 5,
+        "rating": 1
+      },
+      "tariff_sha256": "29ebaffb5ab0a456d0c2cf0e83f8e71732be8b02473fe8b812c99170ec0e99ef",
+      "model_sha256": "cfa7c38ca9d6e0e6698d171723b9ab4850965ab6c43cc561c76868f2a7ef827c",
+      "time_basis": "time-priced",
+      "zone_basis": "zone-independent",
+      "volume_basis": "volume-independent",
+      "aggregates": [
+        {
+          "unit": "seconds",
+          "measured": 122,
+          "forwarded": 122,
+          "received": 122,
+          "rated_input": 122,
+          "held_transfer": 0,
+          "held_rating": 0,
+          "absolute_unit_variance": 0,
+          "expected_cents": 76,
+          "billed_cents": 76,
+          "absolute_price_variance_cents": 0,
+          "billed_lines_sha256": "92997e221f9b7f993b08102787e15d85ff362af48323c4ffe5ac3d321cfeaa46",
+          "journal": {
+            "posted_cents": 76,
+            "absolute_variance_cents": 0,
+            "entries_sha256": "68a13002631b871226749bbc144ae3c182a7ca8fb2d8e945064dc129b5476ca2"
+          },
+          "measurement_sha256": "f6d2ab951ce3c7e91aeedf1a0be5e8f5997d139113b5de7764ef67d9b5a1dce6",
+          "transfer_sha256": "e74b4e19178947a8587daaab15094077f2739488abdb5e58e58fda5974069982"
+        }
+      ]
+    },
+    {
+      "chain": 1,
+      "period": {
+        "from": "2026-10-01",
+        "until": "2026-11-01"
+      },
+      "source": 12,
+      "owners": {
+        "measurement": 3,
+        "transfer": 5,
+        "rating": 1
+      },
+      "tariff_sha256": "a1411c24569313923392fdeb037b8916f9bd17681452d23da24a55461049cb28",
+      "model_sha256": "72c3cf5cbf42aa409decd9a0b5acc88303b8dbc58549b7af178f581428bb299d",
+      "time_basis": "time-priced",
+      "zone_basis": "zone-independent",
+      "volume_basis": "volume-independent",
+      "aggregates": [
+        {
+          "unit": "seconds",
+          "measured": 122,
+          "forwarded": 122,
+          "received": 122,
+          "rated_input": 122,
+          "held_transfer": 0,
+          "held_rating": 0,
+          "absolute_unit_variance": 0,
+          "expected_cents": 30,
+          "billed_cents": 30,
+          "absolute_price_variance_cents": 0,
+          "billed_lines_sha256": "620a159b5ffa2f7008d4f3f7ad2d7558253d57c4d0ec93bfd0de2df44f31995c",
+          "journal": {
+            "posted_cents": 30,
+            "absolute_variance_cents": 0,
+            "entries_sha256": "9b95f68bfd5c46de1c72fc474d469d659d0e19f5181660223816516c2aa3f960"
+          },
+          "measurement_sha256": "73d1b6eefec22b7896961002167c64c94cb8b050d8873b6802044d461604d4a6",
+          "transfer_sha256": "6809bf6203d1cf0365af0801aff5c71cb084891cf927145c63ffcc37b76207c4"
+        }
+      ]
+    },
+    {
+      "chain": 2,
+      "period": {
+        "from": "2026-01-01",
+        "until": "2026-10-01"
+      },
+      "source": 13,
+      "owners": {
+        "measurement": 4,
+        "transfer": 5,
+        "rating": 1
+      },
+      "tariff_sha256": "29ebaffb5ab0a456d0c2cf0e83f8e71732be8b02473fe8b812c99170ec0e99ef",
+      "model_sha256": "cfa7c38ca9d6e0e6698d171723b9ab4850965ab6c43cc561c76868f2a7ef827c",
+      "time_basis": "time-priced",
+      "zone_basis": "zone-independent",
+      "volume_basis": "volume-independent",
+      "aggregates": [
+        {
+          "unit": "seconds",
+          "measured": 122,
+          "forwarded": 122,
+          "received": 122,
+          "rated_input": 122,
+          "held_transfer": 0,
+          "held_rating": 0,
+          "absolute_unit_variance": 0,
+          "expected_cents": 76,
+          "billed_cents": 76,
+          "absolute_price_variance_cents": 0,
+          "billed_lines_sha256": "298c55fbdb7cd1142cdede2de88fd1f80bd1c866d1388baf1e87a0a671a8112b",
+          "journal": {
+            "posted_cents": 76,
+            "absolute_variance_cents": 0,
+            "entries_sha256": "841a756343bf2deeddd5e4df5f29a73b15395116b166559da0092d2febec2fea"
+          },
+          "measurement_sha256": "69793d8216f09227a07d0533aa0a82b8454f08fcff1810976e6269ac03a0dd61",
+          "transfer_sha256": "4e60a9e63cce35daf1a3a9711bf579087bd2829d2b0ddb1180eb6dce355b15bd"
+        }
+      ]
+    },
+    {
+      "chain": 2,
+      "period": {
+        "from": "2026-10-01",
+        "until": "2026-11-01"
+      },
+      "source": 13,
+      "owners": {
+        "measurement": 4,
+        "transfer": 5,
+        "rating": 1
+      },
+      "tariff_sha256": "a1411c24569313923392fdeb037b8916f9bd17681452d23da24a55461049cb28",
+      "model_sha256": "72c3cf5cbf42aa409decd9a0b5acc88303b8dbc58549b7af178f581428bb299d",
+      "time_basis": "time-priced",
+      "zone_basis": "zone-independent",
+      "volume_basis": "volume-independent",
+      "aggregates": [
+        {
+          "unit": "seconds",
+          "measured": 122,
+          "forwarded": 122,
+          "received": 122,
+          "rated_input": 122,
+          "held_transfer": 0,
+          "held_rating": 0,
+          "absolute_unit_variance": 0,
+          "expected_cents": 30,
+          "billed_cents": 30,
+          "absolute_price_variance_cents": 0,
+          "billed_lines_sha256": "c39e24ab68ccc2ba7bf74395cb3b0131ce3e6769c6a8724aa5c97fdeefe517bf",
+          "journal": {
+            "posted_cents": 30,
+            "absolute_variance_cents": 0,
+            "entries_sha256": "60f1f6edb97bc7c9a4328cc462e573d465cb61731b0c477be24c9b84a5012559"
+          },
+          "measurement_sha256": "0da783d37eeae59ef951011ef85453d38e5d739a909e1695e558590372be1f93",
+          "transfer_sha256": "16c770ecf659085762fa00440a051daec63c4e445604b9b6605f976884f70acb"
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "criterion": "price-review",
+      "source": 11,
+      "owner": 1,
+      "issuer": 9,
+      "period": {
+        "from": "2026-01-01",
+        "until": "2026-10-01"
+      },
+      "issued_on": "2026-11-02",
+      "original_sha256": "c5976e2963f76f2d88f13351a30aae045b7a743c29ae41524fe9d90aab5166e0",
+      "tariff_sha256": "29ebaffb5ab0a456d0c2cf0e83f8e71732be8b02473fe8b812c99170ec0e99ef",
+      "model_sha256": "cfa7c38ca9d6e0e6698d171723b9ab4850965ab6c43cc561c76868f2a7ef827c"
+    },
+    {
+      "criterion": "time-standard",
+      "source": 12,
+      "owner": 3,
+      "issuer": 8,
+      "period": {
+        "from": "2026-10-01",
+        "until": "2026-11-01"
+      },
+      "issued_on": "2026-11-02",
+      "original_sha256": "de66840309535c2351b62936cd563f981f98f28ec5c7a7bc5288cd94b38024d0"
+    },
+    {
+      "criterion": "price-review",
+      "source": 12,
+      "owner": 1,
+      "issuer": 9,
+      "period": {
+        "from": "2026-10-01",
+        "until": "2026-11-01"
+      },
+      "issued_on": "2026-11-02",
+      "original_sha256": "ce9e7369cb985c6bf1a9410d9b16f7ad0eafad7b5559e2ceac5008e08b22af6c",
+      "tariff_sha256": "a1411c24569313923392fdeb037b8916f9bd17681452d23da24a55461049cb28",
+      "model_sha256": "72c3cf5cbf42aa409decd9a0b5acc88303b8dbc58549b7af178f581428bb299d"
+    },
+    {
+      "criterion": "time-standard",
+      "source": 13,
+      "owner": 4,
+      "issuer": 8,
+      "period": {
+        "from": "2026-01-01",
+        "until": "2026-11-01"
+      },
+      "issued_on": "2026-11-02",
+      "original_sha256": "66968173afc4cbb681a6327a83e923f6e2cac291d4daac4220086d27497b440a"
+    },
+    {
+      "criterion": "price-review",
+      "source": 13,
+      "owner": 1,
+      "issuer": 9,
+      "period": {
+        "from": "2026-01-01",
+        "until": "2026-10-01"
+      },
+      "issued_on": "2026-11-02",
+      "original_sha256": "ae8aa5d663541d2f7492334228b91c88ccb67aeb36541fe943e6db97883a8609",
+      "tariff_sha256": "29ebaffb5ab0a456d0c2cf0e83f8e71732be8b02473fe8b812c99170ec0e99ef",
+      "model_sha256": "cfa7c38ca9d6e0e6698d171723b9ab4850965ab6c43cc561c76868f2a7ef827c"
+    },
+    {
+      "criterion": "price-review",
+      "source": 13,
+      "owner": 1,
+      "issuer": 9,
+      "period": {
+        "from": "2026-10-01",
+        "until": "2026-11-01"
+      },
+      "issued_on": "2026-11-02",
+      "original_sha256": "6c6562bfdc1d17d8adcc474fbe8f52dc19ab4ea1e0ec837fbf4e019639eae89a",
+      "tariff_sha256": "a1411c24569313923392fdeb037b8916f9bd17681452d23da24a55461049cb28",
+      "model_sha256": "72c3cf5cbf42aa409decd9a0b5acc88303b8dbc58549b7af178f581428bb299d"
+    }
+  ]
+}

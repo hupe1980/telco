@@ -1,0 +1,109 @@
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import type { components } from "../api/accountingd.gen";
+import { accountingd, ok } from "../api/client";
+import { date, eur } from "../lib/format";
+import { Button, Field, Problem } from "../ui/bits";
+
+type Wallet = components["schemas"]["PrepaidWallet"];
+
+export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh: () => Promise<void> }) {
+  const [receipt, setReceipt] = useState("");
+  const [reason, setReason] = useState("");
+  const [resolution, setResolution] = useState("");
+  const base = { account: wallet.account, date: wallet.business_date };
+  const reverse = useMutation({
+    mutationFn: () =>
+      ok(
+        "accountingd",
+        accountingd.POST("/prepaid/reversals", {
+          body: { ...base, receipt: receipt.trim(), reason: reason.trim() },
+        }),
+      ),
+    onSuccess: async () => {
+      setReceipt("");
+      setReason("");
+      await refresh();
+    },
+  });
+  const close = useMutation({
+    mutationFn: () =>
+      ok(
+        "accountingd",
+        accountingd.POST("/prepaid/shortfall-resolutions", {
+          body: {
+            ...base,
+            id: wallet.shortfall_review ?? "",
+            shortfall_cents: wallet.shortfall_cents,
+            reason: resolution.trim(),
+          },
+        }),
+      ),
+    onSuccess: async () => {
+      setResolution("");
+      await refresh();
+    },
+  });
+  return (
+    <>
+      <details>
+        <summary className="cursor-pointer text-accent">Aufladung zurückbuchen</summary>
+        <div className="mt-3 grid gap-3">
+          <p>
+            Nur für eine bestätigte Rückbelastung. Der ursprüngliche Zahlungseingang wird vollständig
+            zurückgebucht. Reicht das Guthaben nicht aus, schlägt der Dienst eine Einschränkung vor.
+          </p>
+          <Field
+            label="Beleg-ID der ursprünglichen Aufladung"
+            value={receipt}
+            onChange={(v) => {
+              setReceipt(v);
+              reverse.reset();
+            }}
+          />
+          <Field
+            label="Grund der Rückbuchung"
+            value={reason}
+            onChange={(v) => {
+              setReason(v);
+              reverse.reset();
+            }}
+          />
+          <Button
+            isDisabled={!receipt.trim() || !reason.trim() || reverse.isPending}
+            onPress={() => reverse.mutate()}
+          >
+            Aufladung vollständig zurückbuchen
+          </Button>
+          {reverse.error && <Problem error={reverse.error} />}
+          {reverse.isSuccess && <p role="status">Rückbuchung erfasst.</p>}
+        </div>
+      </details>
+      {wallet.shortfall_review && (
+        <details>
+          <summary className="cursor-pointer text-accent">Fehlbetrag klären</summary>
+          <div className="mt-3 grid gap-3">
+            <p>
+              Die Buchhaltung trägt {eur(wallet.shortfall_cents / 100)}. Der Abschluss zum{" "}
+              {date(wallet.business_date)} beendet die Prüfung. Guthaben und Monatslimit bestimmen
+              anschließend die Freigabe.
+            </p>
+            <Field
+              label="Ergebnis der Prüfung"
+              value={resolution}
+              onChange={(v) => {
+                setResolution(v);
+                close.reset();
+              }}
+            />
+            <Button isDisabled={!resolution.trim() || close.isPending} onPress={() => close.mutate()}>
+              Prüfung abschließen
+            </Button>
+            {close.error && <Problem error={close.error} />}
+          </div>
+        </details>
+      )}
+      {close.isSuccess && <p role="status">Prüfung abgeschlossen.</p>}
+    </>
+  );
+}

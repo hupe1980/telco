@@ -59,7 +59,13 @@ pub async fn remember(State(pool): State<PgPool>, req: Request, next: Next) -> R
         .map(str::to_owned);
     let (Some(key), true) = (
         key,
-        req.method() == Method::POST && !req.uri().path().starts_with("/mcp"),
+        req.method() == Method::POST
+            && !req.uri().path().starts_with("/mcp")
+            && req.uri().path() != "/agent/mcp"
+            // Evidence lookups and retention sweeps always observe current deletion state.
+            && !req.uri().path().starts_with("/voice-invoice-facts/")
+            // Capability issuance stores only a digest. Never retain the raw link in a replay body.
+            && !(req.uri().path().starts_with("/selfcare/bills/") && req.uri().path().ends_with("/verification")),
     ) else {
         return next.run(req).await;
     };
@@ -83,8 +89,14 @@ pub async fn remember(State(pool): State<PgPool>, req: Request, next: Next) -> R
         )
         .into_response();
     };
-    // The request this key stands for: method, path and query, body.
+    // A rotated credential may reuse a name with a different account or role.
+    // Bind the saved response to the authorization that produced it.
     let mut h = Sha256::new();
+    if let Some(c) = parts.extensions.get::<Caller>() {
+        let scope = serde_json::json!([c.role, c.patterns]).to_string();
+        h.update(scope);
+        h.update([0]);
+    }
     h.update(parts.method.as_str());
     h.update([0]);
     h.update(parts.uri.to_string());
@@ -172,6 +184,10 @@ async fn replay(pool: &PgPool, caller: &str, key: &str, fingerprint: &[u8]) -> R
             if let Some(ct) = content_type.and_then(|c| HeaderValue::from_str(&c).ok()) {
                 res.headers_mut().insert(header::CONTENT_TYPE, ct);
             }
+            res.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-store"),
+            );
             res.headers_mut()
                 .insert("idempotent-replayed", HeaderValue::from_static("true"));
             res

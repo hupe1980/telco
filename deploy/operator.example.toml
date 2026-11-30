@@ -1,7 +1,5 @@
-# The operator as its bills name it. telcod reads this file at start (TELCO_OPERATOR)
-# and refuses to start when a field a bill must carry is missing or invalid:
-# § 62 Abs. 1 TKG (name, summonable address, phone, email, website, an agent for service
-# when abroad), § 14 Abs. 4 UStG (tax id), and the account customers pay to.
+# Set TELCO_OPERATOR to this file. Supply the legal identity and payment details
+# that customers should see on invoices.
 
 name  = "Stadtwerke Musterstadt GmbH"
 phone = "0800 1234567"          # a national landline or a free hotline

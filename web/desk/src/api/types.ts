@@ -1,15 +1,13 @@
+import type { operations as BillOps } from "./billd.gen";
+import type { components as ContractdComponents, operations as ContractOps } from "./contractd.gen";
+
 /**
  * What the Desk reads from the services' answers. The OpenAPI documents type paths and
  * bodies; their responses are typed here until M18 generates them from the handlers.
  */
 
-export type Found = {
-  id: string;
-  name: string;
-  city: string;
-  consumer: boolean;
-  accounts: { id: string; number: string }[];
-};
+export type CustomerPage = ContractOps["searchCustomers"]["responses"][200]["content"]["application/json"];
+export type HoldPage = BillOps["listOpenHolds"]["responses"][200]["content"]["application/json"];
 
 export type Customer = {
   id: string;
@@ -48,7 +46,7 @@ export type ContractView = {
   initial_term_end: string | null;
   last_day_to_cancel: string | null;
   renewed: boolean;
-  subscriptions: { id: string; state: string }[];
+  subscriptions: { id: string; product: string; state: string }[];
 };
 
 export type Bill = {
@@ -65,21 +63,14 @@ export type Bill = {
   vat: string;
   gross: string;
   sha256: string;
-  content: { document?: { recipient?: { consumer?: boolean; buyer_reference?: string | null } } };
+  content: {
+    charges?: { kind: "advance" | "correction" | "usage"; month: string; subscription: string }[];
+    document?: { recipient?: { consumer?: boolean; buyer_reference?: string | null } };
+  };
 };
 
-export type Fix = { field: string; operation: string } | null;
-
-export type Hold = {
-  billing_account: string;
-  customer_number: string;
-  name: string;
-  period: string;
-  code: string;
-  rules: string[];
-  fix: Fix;
-  since: string;
-};
+export type OpenHold = HoldPage["items"][number];
+export type Hold = Pick<OpenHold, "period" | "code" | "rules" | "fix" | "since">;
 
 export type CloudEvent = {
   id: string;
@@ -94,20 +85,7 @@ export type CloudEvent = {
 
 export type Feed = { events: CloudEvent[]; next: number };
 
-export type Subscriber = {
-  subscriber: string;
-  pending: number;
-  attempts: number;
-  last_error: string | null;
-  paused: boolean;
-};
-
-export type Health = {
-  service: string;
-  status: string;
-  clock: "test" | "system";
-  subscribers?: Subscriber[];
-};
+export type Health = ContractdComponents["schemas"]["Health"];
 
 export type Clock = { today: string; kind: string };
 
@@ -175,6 +153,8 @@ export type Quote = {
   steps: { from: string; gross: string }[];
   sentence: string;
 };
+
+export type Signup = ContractdComponents["schemas"]["Signup"];
 
 export type SignupAnswer = {
   order_reference: string;

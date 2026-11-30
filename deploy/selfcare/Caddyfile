@@ -1,0 +1,74 @@
+{
+	admin off
+}
+
+:8090 {
+	@proofPages path /nachrechnen/*
+	@otherPages not path /nachrechnen/*
+	header @proofPages >Referrer-Policy no-referrer
+	header @otherPages >Referrer-Policy strict-origin
+	header {
+		Cache-Control "private, no-store"
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	route {
+		@foreignHost not host {$SELFCARE_HOST:127.0.0.1}
+		respond @foreignHost 421
+		@foreignWrite expression `!method('GET','HEAD') && !header({'Origin':['{$SELFCARE_ORIGIN:http://127.0.0.1:9407}']}) && (header({'Origin':['*']}) || !header({'Sec-Fetch-Site':['same-origin']}))`
+		respond @foreignWrite "Ungültiger Ursprung." 403
+		request_header -Authorization
+		request_header -X-Telco-Customer-Authorization
+
+		@identity path /session /login /logout
+		handle @identity {
+			reverse_proxy {$SELFCARE_AUTH} {
+				header_down -X-Telco-Customer-Authorization
+				header_down -Authorization
+			}
+		}
+
+		handle /api/v1/portal/openapi.yaml {
+			reverse_proxy {$PORTALD_URL} {
+				header_up -Cookie
+			}
+		}
+		handle /api/v1/portal/* {
+			route {
+				forward_auth {$SELFCARE_AUTH} {
+					uri /authenticate?
+					copy_headers X-Telco-Customer-Authorization
+				}
+				reverse_proxy {$PORTALD_URL} {
+					header_up Authorization {http.request.header.X-Telco-Customer-Authorization}
+					header_up -X-Telco-Customer-Authorization
+					header_up -Cookie
+				}
+			}
+		}
+		handle /api/* {
+			respond 404
+		}
+
+		@cancel path /kuendigen /kuendigen/*
+		handle @cancel {
+			reverse_proxy {$CONTRACTD_URL} {
+				header_up -Cookie
+			}
+		}
+		@module path /nachrechnen/telco.wasm /telco.wasm
+		handle @module {
+			rewrite * /telco.wasm
+			root * /srv/wasm
+			file_server
+		}
+		handle /nachrechnen/* {
+			reverse_proxy {$BILLD_URL} {
+				header_up -Cookie
+			}
+		}
+		root * /srv/portal
+		file_server
+	}
+}
