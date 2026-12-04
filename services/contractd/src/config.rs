@@ -19,7 +19,33 @@ pub struct Config {
     pub renewal_lead_days: u16,
     /// Where the events go.
     pub subscribers: Vec<Subscriber>,
+    /// Who may deliver to `POST /inbox`, each with its own secrets.
+    pub inbox: Vec<InboxSender>,
 }
+
+/// A sender `POST /inbox` takes events from: `TELCO_CONTRACTD_INBOX_<SENDER>=whsec_…`
+/// (comma-separated during a rotation, or one per line in `…_FILE`).
+#[derive(Clone)]
+pub struct InboxSender {
+    /// The sender's name, from the variable (`ESALES` → `esales`): the key name its
+    /// signups were handed over with.
+    pub name: String,
+    /// Its Standard Webhooks secrets.
+    pub secrets: Vec<telco_service::webhook::Secret>,
+}
+impl std::fmt::Debug for InboxSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "InboxSender({}, {} secrets)",
+            self.name,
+            self.secrets.len()
+        )
+    }
+}
+
+/// The prefix of the inbox senders' variables.
+pub const INBOX_PREFIX: &str = "TELCO_CONTRACTD_INBOX_";
 
 #[derive(Clone)]
 pub struct MailAdapter {
@@ -122,14 +148,45 @@ pub fn from_vars(
         }
     };
     let accounting = accounting_peer(&mut r, environment);
+    let inbox = inbox_senders(vars, &mut r);
     let config = common.map(|common| Config {
         common,
         confirmation,
         accounting,
         renewal_lead_days,
         subscribers,
+        inbox,
     });
     r.finish(config)
+}
+
+fn inbox_senders<F: Fn(&str) -> std::io::Result<String>>(
+    vars: &BTreeMap<String, String>,
+    r: &mut Reader<'_, F>,
+) -> Vec<InboxSender> {
+    let keys: std::collections::BTreeSet<&str> = vars
+        .keys()
+        .filter_map(|k| k.strip_prefix(INBOX_PREFIX))
+        .map(|k| k.strip_suffix("_FILE").unwrap_or(k))
+        .collect();
+    let mut senders = Vec::new();
+    for key in keys {
+        let name = key.to_lowercase().replace('_', "-");
+        if !is_name(&name) {
+            r.findings.push(format!(
+                "{INBOX_PREFIX}{key}: „{name}“ is not a sender name such as esales (a-z, 0-9, -)"
+            ));
+            continue;
+        }
+        let secrets = r.secrets(&format!("{INBOX_PREFIX}{key}"));
+        if secrets.is_empty() {
+            r.findings
+                .push(format!("{INBOX_PREFIX}{key} needs a whsec_ secret"));
+            continue;
+        }
+        senders.push(InboxSender { name, secrets });
+    }
+    senders
 }
 
 fn accounting_peer<F: Fn(&str) -> std::io::Result<String>>(
@@ -201,5 +258,19 @@ mod tests {
         assert!(f.iter().any(|m| m.contains("SECRET is required")), "{f:?}");
         let f = read(&[("TELCO_SUBSCRIBERS", "Bill D=https://x")]).unwrap_err();
         assert!(f.iter().any(|m| m.contains("is not a name")), "{f:?}");
+    }
+
+    #[test]
+    fn each_inbox_sender_has_its_own_secret() {
+        let secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+        let ok = read(&[("TELCO_CONTRACTD_INBOX_ESALES", secret)]).unwrap();
+        assert_eq!(ok.inbox.len(), 1);
+        assert_eq!(ok.inbox[0].name, "esales");
+        assert!(!format!("{ok:?}").contains("MfKQ9r8"));
+        let f = read(&[("TELCO_CONTRACTD_INBOX_ESALES", "")]).unwrap_err();
+        assert!(
+            f.iter().any(|m| m.contains("needs a whsec_ secret")),
+            "{f:?}"
+        );
     }
 }

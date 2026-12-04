@@ -52,7 +52,8 @@ async fn subcommand(command: &str, vars: &BTreeMap<String, String>) -> Result<()
             let listen = vars
                 .get("TELCO_LISTEN")
                 .map_or("127.0.0.1:9404", String::as_str);
-            if telco_service::health::probe(listen).await == std::process::ExitCode::SUCCESS {
+            let ops = vars.get("TELCO_OPS_LISTEN").map(String::as_str);
+            if telco_service::health::probe(listen, ops).await == std::process::ExitCode::SUCCESS {
                 Ok(())
             } else {
                 Err("health check failed".into())
@@ -149,6 +150,7 @@ async fn main() -> Result<(), StartupError> {
             }
         }
     });
+    telco_service::ops::spawn(c.ops_listen, "accountingd", Some(app.pool.clone())).await?;
     axum::serve(
         tokio::net::TcpListener::bind(c.listen).await?,
         accountingd::router(app, Keys(Arc::new(c.keys))),

@@ -16,13 +16,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.usage.batch-reconciled.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.usage.batch-reconciled.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.usage.batch-reconciled.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.usage.batch-reconciled.json"
                   },
                   "source": {
-                    "const": "urn:telco:usaged"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:usaged"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/usaged$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.usage.batch-reconciled"
@@ -56,13 +65,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.credited.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.credited.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.credited.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.credited.json"
                   },
                   "source": {
-                    "const": "urn:telco:billd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:billd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/billd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.bill.credited"
@@ -89,13 +107,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.held.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.held.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.held.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.held.json"
                   },
                   "source": {
-                    "const": "urn:telco:billd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:billd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/billd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.bill.held"
@@ -122,13 +149,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.sealed.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.bill.sealed.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json"
                   },
                   "source": {
-                    "const": "urn:telco:billd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:billd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/billd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.bill.sealed"
@@ -155,13 +191,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.billing-account.changed.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.billing-account.changed.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.billing-account.changed.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.billing-account.changed.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.billing-account.changed"
@@ -188,13 +233,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.billing-account.created.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.billing-account.created.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.billing-account.created.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.billing-account.created.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.billing-account.created"
@@ -221,13 +275,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.approved.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.approved.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.approved.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.approved.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.approved"
@@ -254,13 +317,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.created.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.created.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.created.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.created.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.created"
@@ -287,13 +359,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.ended.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.ended.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.ended.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.ended.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.ended"
@@ -320,13 +401,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.renewal-notice-due.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.renewal-notice-due.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.renewal-notice-due.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.renewal-notice-due.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.renewal-notice-due"
@@ -353,13 +443,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.renewed.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.renewed.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.renewed.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.renewed.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.renewed"
@@ -386,13 +485,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.term-extended.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.term-extended.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.term-extended.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.term-extended.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.term-extended"
@@ -419,13 +527,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.termination-received.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.termination-received.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.termination-received.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.termination-received.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.termination-received"
@@ -452,13 +569,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.voided.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.voided.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.contract.voided.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.voided.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.contract.voided"
@@ -485,13 +611,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.customer.created.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.customer.created.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.customer.created.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.customer.created.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.customer.created"
@@ -503,6 +638,49 @@
           },
           "summary": "A customer was created.",
           "title": "de.telco.customer.created"
+        },
+        "customer-erased": {
+          "contentType": "application/cloudevents+json",
+          "headers": {
+            "$ref": "#/components/schemas/webhook-headers"
+          },
+          "name": "de.telco.customer.erased",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "type": "object"
+                  },
+                  "dataschema": {
+                    "const": "urn:open-utility-stack:erasure:1"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "const": "de.telco.customer.erased"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "A customer's personal data was erased; consumers erase or anonymise their copies.",
+          "title": "de.telco.customer.erased"
         },
         "customer-moved": {
           "contentType": "application/cloudevents+json",
@@ -518,13 +696,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.customer.moved.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.customer.moved.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.customer.moved.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.customer.moved.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.customer.moved"
@@ -536,6 +723,135 @@
           },
           "summary": "The customer moved: id, from when. Bills sealed before keep the old address.",
           "title": "de.telco.customer.moved"
+        },
+        "erasure-confirmed": {
+          "contentType": "application/cloudevents+json",
+          "headers": {
+            "$ref": "#/components/schemas/webhook-headers"
+          },
+          "name": "de.telco.erasure.confirmed",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "type": "object"
+                  },
+                  "dataschema": {
+                    "const": "urn:open-utility-stack:erasure:1#/$defs/Confirmation"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "const": "de.telco.erasure.confirmed"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "telco's answer to another role's erasure: erased, retained, pending or none-held.",
+          "title": "de.telco.erasure.confirmed"
+        },
+        "order-changed": {
+          "contentType": "application/cloudevents+json",
+          "headers": {
+            "$ref": "#/components/schemas/webhook-headers"
+          },
+          "name": "de.telco.order.changed",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "type": "object"
+                  },
+                  "dataschema": {
+                    "const": "urn:open-utility-stack:order:1"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "const": "de.telco.order.changed"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "A signup hand-over was acknowledged, is in progress, completed, partly done, failed or cancelled.",
+          "title": "de.telco.order.changed"
+        },
+        "product-changed": {
+          "contentType": "application/cloudevents+json",
+          "headers": {
+            "$ref": "#/components/schemas/webhook-headers"
+          },
+          "name": "de.telco.product.changed",
+          "payload": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/envelope"
+              },
+              {
+                "properties": {
+                  "data": {
+                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "type": "object"
+                  },
+                  "dataschema": {
+                    "const": "urn:open-utility-stack:product-lifecycle:1"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "const": "de.telco.product.changed"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "summary": "A contract was created, became active, is terminating, ended or was voided.",
+          "title": "de.telco.product.changed"
         },
         "subscription-activated": {
           "contentType": "application/cloudevents+json",
@@ -551,13 +867,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.activated.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.activated.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.activated.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.activated.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.activated"
@@ -584,13 +909,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.appointment-credit-approved.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.appointment-credit-approved.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.appointment-credit-approved.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.appointment-credit-approved.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.appointment-credit-approved"
@@ -617,13 +951,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.created.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.created.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.created.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.created.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.created"
@@ -650,13 +993,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.ended.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.ended.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.ended.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.ended.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.ended"
@@ -683,13 +1035,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.identifier-assigned.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.identifier-assigned.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.identifier-assigned.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.identifier-assigned.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.identifier-assigned"
@@ -716,13 +1077,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.outage-credit-approved.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.outage-credit-approved.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.outage-credit-approved.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.outage-credit-approved.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.outage-credit-approved"
@@ -749,13 +1119,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.plan-changed.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.plan-changed.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.plan-changed.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.plan-changed.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.plan-changed"
@@ -782,13 +1161,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.restricted.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.restricted.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.restricted.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.restricted.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.restricted"
@@ -815,13 +1203,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.restriction-lifted.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.restriction-lifted.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.restriction-lifted.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.restriction-lifted.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.restriction-lifted"
@@ -848,13 +1245,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.termination-scheduled.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.termination-scheduled.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.termination-scheduled.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.termination-scheduled.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.termination-scheduled"
@@ -881,13 +1287,22 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.voided.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.voided.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.subscription.voided.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.voided.json"
                   },
                   "source": {
-                    "const": "urn:telco:contractd"
+                    "anyOf": [
+                      {
+                        "const": "urn:telco:contractd"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/contractd$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.subscription.voided"
@@ -914,14 +1329,23 @@
               {
                 "properties": {
                   "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/de.telco.test.ping.json"
+                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.test.ping.json"
                   },
                   "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/de.telco.test.ping.json"
+                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.test.ping.json"
                   },
                   "source": {
-                    "pattern": "^urn:telco:[a-z]+$",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "pattern": "^urn:telco:[a-z]+$",
+                        "type": "string"
+                      },
+                      {
+                        "format": "uri",
+                        "pattern": "/[a-z]+$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": {
                     "const": "de.telco.test.ping"
@@ -942,32 +1366,72 @@
     "schemas": {
       "envelope": {
         "properties": {
+          "authid": {
+            "description": "The key's or the sender's configured name, never a person's name.",
+            "type": "string"
+          },
+          "authtype": {
+            "description": "Who acted: an API key's holder (a person or a partner's system), or a sending service. Absent on events of a scheduled pass.",
+            "enum": [
+              "api_key",
+              "service_account"
+            ]
+          },
           "businessdate": {
             "description": "The business day (the clock's today).",
             "format": "date",
             "type": "string"
           },
+          "causationid": {
+            "description": "The direct cause: the request's id, or the id of the event that caused this one.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "correlationid": {
+            "description": "The chain: the command's Correlation-Id (1 to 128 visible ASCII characters) or a new UUIDv7 per request, or the causing event's correlationid (its id when it has none). Absent on events of a scheduled pass.",
+            "maxLength": 128,
+            "type": "string"
+          },
           "data": {
             "type": "object"
+          },
+          "datacategory": {
+            "enum": [
+              "standard",
+              "sensitive",
+              "special-category"
+            ]
+          },
+          "dataclassification": {
+            "enum": [
+              "public",
+              "internal",
+              "confidential",
+              "restricted"
+            ]
           },
           "datacontenttype": {
             "const": "application/json"
           },
+          "dataregulation": {
+            "const": "GDPR"
+          },
           "dataschema": {
+            "description": "telco's schema with its major (…/schemas/events/v1/<type>.json), or a role contract's URN.",
             "format": "uri",
             "type": "string"
           },
           "id": {
-            "description": "What a subscriber de-duplicates on.",
-            "format": "uuid",
+            "description": "With source, what a subscriber de-duplicates on; telco writes a UUID.",
+            "maxLength": 256,
             "type": "string"
           },
           "orderref": {
             "description": "The seller's order reference, on every event of a contract that came through POST /signups.",
             "type": "string"
           },
-          "sequence": {
-            "description": "The position in the feed.",
+          "partitionkey": {
+            "description": "Events with one key are in order. On telco's own types always equal to subject; a role contract follows the open-utility-stack envelope table (product.id, the order's client_reference), and erasure@1 has none.",
             "type": "string"
           },
           "source": {
@@ -977,7 +1441,7 @@
             "const": "1.0"
           },
           "subject": {
-            "description": "The aggregate: contract/{id}, bill/{id}, …",
+            "description": "On telco's own types always the aggregate: contract/{id}, bill/{id}, …. A role contract follows the open-utility-stack envelope table: product.id (product-lifecycle@1), client_reference (order@1, erasure@1 when set; never the person), the erasure's id (erasure@1 confirmation).",
             "type": "string"
           },
           "time": {
@@ -993,10 +1457,12 @@
           "id",
           "source",
           "type",
-          "subject",
           "time",
           "datacontenttype",
-          "sequence",
+          "dataschema",
+          "dataclassification",
+          "dataregulation",
+          "datacategory",
           "businessdate",
           "data"
         ],
@@ -1028,7 +1494,7 @@
   },
   "defaultContentType": "application/cloudevents+json",
   "info": {
-    "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed.",
+    "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed. Each service's source is urn:telco:<service>, or <TELCO_SOURCE>/<service> when the deployment names its tenant. contractd also emits the open-utility-stack role contracts erasure@1, order@1 and product-lifecycle@1, each with its profile's URN as dataschema.",
     "externalDocs": {
       "url": "https://hupe1980.github.io/telco/docs/webhooks/"
     },
@@ -1036,7 +1502,7 @@
       "name": "MIT OR Apache-2.0"
     },
     "title": "telco events",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "operations": {
     "deliver": {
@@ -1125,6 +1591,18 @@
         },
         {
           "$ref": "#/channels/webhook/messages/subscription-voided"
+        },
+        {
+          "$ref": "#/channels/webhook/messages/customer-erased"
+        },
+        {
+          "$ref": "#/channels/webhook/messages/erasure-confirmed"
+        },
+        {
+          "$ref": "#/channels/webhook/messages/order-changed"
+        },
+        {
+          "$ref": "#/channels/webhook/messages/product-changed"
         }
       ],
       "summary": "Deliver each event, in order, until the subscriber answers 2xx."

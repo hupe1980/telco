@@ -39,7 +39,7 @@ Each `invoices` entry contains `id`, `account`, `period`, `net`, `vat`, `gross` 
 
 Each line has its source `id`, a gross amount `gross` and VAT percentage `rate`, both as decimal strings. Set `item` to the mapped tariff item, for example `base`, or omit it if the mapping is unknown. Supply the optional `charge_id` for an exact calculated charge within that item and rate. Without an explicit charge ID, automatic matching requires a unique remaining line on each side for that item and VAT rate. An ambiguous group requires review. Matching never uses labels or amounts.
 
-For net tariffs, the comparison apportions the engine’s rounded VAT per rate over its lines in canonical order. Each gross contribution can therefore be reconciled with the document gross, including when VAT rounding leaves a one-cent difference between lines.
+For net tariffs, the comparison apportions the rounded VAT per rate over its lines in canonical order, so line gross amounts add up to the document gross.
 
 ## Independent invoice register
 

@@ -101,6 +101,7 @@ pub(super) async fn send(
         header::CONTENT_TYPE,
         header::ACCEPT,
         HeaderName::from_static("idempotency-key"),
+        HeaderName::from_static(telco_service::provenance::HEADER),
     ] {
         if let Some(value) = parts.headers.get(&name) {
             req = req.header(name, value);

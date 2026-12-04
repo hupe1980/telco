@@ -37,7 +37,7 @@ fn the_committed_schema_is_the_generated_one() {
 
 #[test]
 fn the_committed_event_schemas_are_the_generated_ones() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/events");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/events/v1");
     let mut committed: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
         .flatten()
@@ -51,14 +51,14 @@ fn the_committed_event_schemas_are_the_generated_ones() {
     expected.sort();
     assert_eq!(
         committed, expected,
-        "schemas/events is not the catalogue: telco events schema --out schemas/events"
+        "schemas/events/v1 is not the catalogue: telco events schema --out schemas/events/v1"
     );
     for kind in telco_events::ALL {
         let text = std::fs::read_to_string(dir.join(format!("{kind}.json"))).unwrap();
         assert_eq!(
             Some(text),
             telco::events::schema_text(kind),
-            "schemas/events/{kind}.json is stale: telco events schema --out schemas/events"
+            "schemas/events/v1/{kind}.json is stale: telco events schema --out schemas/events/v1"
         );
     }
 }
@@ -80,9 +80,14 @@ fn the_committed_asyncapi_is_the_generated_one() {
                 .as_object()
                 .unwrap()
                 .len(),
-        telco_events::CATALOGUE.len(),
-        "one message per type"
+        telco_events::CATALOGUE.len() + telco::events::ROLES.len(),
+        "one message per type and role contract"
     );
+    for (name, urn, _) in telco::events::ROLES {
+        let key = name.strip_prefix("de.telco.").unwrap().replace('.', "-");
+        let payload = &messages[&key]["payload"]["allOf"][1]["properties"];
+        assert_eq!(payload["dataschema"]["const"], *urn, "{name}");
+    }
 }
 
 #[test]

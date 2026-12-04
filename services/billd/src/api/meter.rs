@@ -411,7 +411,7 @@ pub(super) async fn preference(
     Id(id): Id,
     Body(pref): Body<Preference>,
 ) -> Result<Json<Preference>, Problem> {
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let owner = account(&mut tx, id, c.role).await?;
     // Use the same account lock as usage admission and sealing.
     sqlx::query("SELECT id FROM accounts WHERE id=$1 FOR UPDATE")
@@ -493,7 +493,7 @@ pub(super) async fn delivery(
             "Zustellergebnis oder Belegkennung ungültig.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let current: String =
         sqlx::query_scalar("SELECT state FROM mobile_warnings WHERE id=$1 FOR UPDATE")
             .bind(id)
@@ -560,7 +560,7 @@ pub(super) async fn coverage(
             "Stichtag oder Belegkennung ungültig.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let owner = account(&mut tx, id, c.role).await?;
     sqlx::query("SELECT id FROM accounts WHERE id=$1 FOR UPDATE")
         .bind(owner)

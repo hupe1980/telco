@@ -58,16 +58,9 @@ The account can have a pending release while its latest confirmed network state 
 
 Read billd’s `GET /prepaid/rating-metrics` for source lag in days, pending deliveries and the 95th percentile of elapsed posting time. Inspect accountingd’s `GET /prepaid/metrics` for outstanding network commands, acknowledgement latency, exposure and bill-shock disputes. Record an independently opened dispute once with `PUT /prepaid/wallets/{id}/disputes/{case_id}`. The monthly rate divides unique cases opened in the month by all accounts enrolled by month end, then multiplies by 1,000. The report retains both counts.
 
-Commission the OSS adapter with real restriction and release acknowledgements. Measure upstream feed delay, posting and proposal readiness, and network acknowledgement separately. The five-second target covers posting an accepted rating update and making any proposal available. Live session reservation runs through chargingd. [Online charging](@/docs/online-charging.md) · [3GPP charging architecture and principles, section 4.3](https://www.etsi.org/deliver/etsi_ts/132200_132299/132240/18.06.00_60/ts_132240v180600p.pdf)
+The five-second target covers posting an accepted rating update and making any proposal available; upstream feed delay and network acknowledgement are measured separately. Live session reservation runs through chargingd. [Online charging](@/docs/online-charging.md) · [3GPP charging architecture and principles, section 4.3](https://www.etsi.org/deliver/etsi_ts/132200_132299/132240/18.06.00_60/ts_132240v180600p.pdf)
 
-The release-build workload sends one account’s usage over HTTP for 30 seconds. It exercises tariff rating, the one-second delivery worker, the accounting journal and the cap restriction. On a dedicated local PostgreSQL 17 instance, all records posted and the network proposal was ready in both runs.
-
-| Offered updates per second | Posted | HTTP submission to accounting confirmation, p95 | Rating queue to accounting confirmation, p95 |
-|---:|---:|---:|---:|
-| 1 | 30 of 30 | 1.120 s | 1.078 s |
-| 4 | 120 of 120 | 0.863 s | 0.828 s |
-
-To repeat the measurement, set `TELCO_TEST_DATABASE_URL` to a PostgreSQL test administrator URL. Choose the offered rate with `TELCO_PREPAID_LOAD_PER_SECOND`. Measure operator feed delays and network acknowledgements with the live integrations.
+To measure posting latency, send one account’s usage over HTTP for 30 seconds at the rate in `TELCO_PREPAID_LOAD_PER_SECOND`, with `TELCO_TEST_DATABASE_URL` set to a PostgreSQL test administrator URL:
 
 ```sh
 TELCO_PREPAID_LOAD_PER_SECOND=4 cargo test --release -p billd --test prepaid prepaid_decision_latency -- --ignored --nocapture

@@ -70,4 +70,4 @@ The supported exchange is NEU/Bereitstellung with QEB 0000, ABM 0000 and ERLM 00
 
 ## Commission the billing handoff
 
-Use a redacted completion supplied by the network operator for an agreed test order. Have the carrier gateway resend that completion, then check the effective date and the single prorated charge on the sealed invoice. Repeat with a cancelled test order and confirm it generates no charge. Keep the carrier order reference, invoice reference, agreed tariff and observed result with the operator. When handing the month to finance, include any later credit or supplemental issue in the [month-close review](@/docs/finance-export.md#review-the-complete-month).
+Have the carrier gateway resend a redacted completion for an agreed test order and check the effective date and the single prorated charge on the sealed invoice; a cancelled test order must produce no charge. Include any later credit or supplemental issue in the [month-close review](@/docs/finance-export.md#review-the-complete-month).

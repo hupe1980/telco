@@ -2,7 +2,7 @@
 //! writes customers, accounts, terms and their typed events in the receipt transaction.
 mod types;
 
-use crate::store;
+use crate::{lifecycle, store};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -130,7 +130,7 @@ async fn import(
     digest: &str,
     hash: &[u8],
 ) -> Result<Mapping, Error> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     // Serializes the first import with both another importer and ordinary signups.
     sqlx::query("LOCK TABLE customers IN SHARE ROW EXCLUSIVE MODE")
         .execute(&mut *tx)
@@ -220,6 +220,7 @@ async fn import(
                 }),
             )
             .await?;
+            lifecycle::product(&mut tx, today, id, lifecycle::Product::Cancelled, on, None).await?;
         }
     }
     sqlx::query("INSERT INTO migration_receipts(singleton,digest,content_hash,applied_on,mappings,source,snapshot) VALUES(true,$1,$2,$3,$4,$5,$6)")
@@ -399,6 +400,7 @@ async fn finish_contract(
             .to_owned();
         sqlx::query("UPDATE contracts SET termination_received_on=$2,termination_effective_on=$3,termination_basis=$4 WHERE id=$1")
             .bind(id).bind(received).bind(end).bind(&basis).execute(&mut *tx).await?;
+        let rule = live.termination_rule.clone();
         fact(
             tx,
             today,
@@ -413,6 +415,8 @@ async fn finish_contract(
             }),
         )
         .await?;
+        let state = lifecycle::Product::PendingTerminate;
+        lifecycle::product(tx, today, id, state, end, rule.as_deref()).await?;
     }
     if live.state == "ended" {
         sqlx::query("UPDATE contracts SET state='ended',ended_on=$2 WHERE id=$1")
@@ -429,6 +433,7 @@ async fn finish_contract(
             Payload::of(&event_contract::Ended { id, ended_on: end }),
         )
         .await?;
+        lifecycle::product(tx, today, id, lifecycle::Product::Terminated, end, None).await?;
     }
     Ok(())
 }

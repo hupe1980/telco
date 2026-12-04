@@ -329,7 +329,7 @@ async fn process(
     let request = json!(r);
     // Finishing a previous intent first makes retries safe even when the remote posting committed.
     while start_time.elapsed() < std::time::Duration::from_secs(10) {
-        let mut tx = s.pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(&s.pool).await?;
         lock(&mut tx, sub).await?;
         if let Some((prior, action, body)) = sqlx::query_as::<_, (Value, String, Value)>(
             "SELECT request,operation,response FROM invocations WHERE session=$1 AND sequence=$2",
@@ -597,7 +597,7 @@ async fn deliver_reports(s: &App) -> Result<(), Problem> {
     Ok(())
 }
 async fn maintain(s: &App, sub: Uuid) -> Result<(), Problem> {
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let acquired: bool =
         sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1,15))")
             .bind(sub.to_string())
@@ -622,7 +622,7 @@ async fn maintain(s: &App, sub: Uuid) -> Result<(), Problem> {
             let i = prepare(s, &mut tx, &row, "expiry", 0, 0).await?;
             store(&mut tx, &row, &i).await?;
             tx.commit().await?;
-            let mut delivery = s.pool.begin().await?;
+            let mut delivery = telco_service::provenance::begin(&s.pool).await?;
             lock(&mut delivery, sub).await?;
             flush(s, &mut delivery, sub).await?;
             delivery.commit().await?;

@@ -169,7 +169,7 @@ pub(super) async fn mapping(
     {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query(
         "INSERT INTO mobile_mappings(id,source,rating_group,unit,kind,valid_from,operator)
         VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
@@ -393,7 +393,7 @@ pub(super) async fn import(
     let today = s.today();
     batch.validate(today)?;
     let digest = fingerprint(&batch)?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,12))")
         .bind(format!("{}:{batch_id}", c.name))
         .execute(&mut *tx)
@@ -500,7 +500,7 @@ pub(super) async fn retry(
     Id(id): Id,
 ) -> Result<Json<Value>, Problem> {
     let today = s.today();
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let row = locked_row(&mut tx, id).await?;
     if row.status == "reconciliation" {
         return Ok(Json(
@@ -619,7 +619,7 @@ pub(super) async fn exclude(
             "Gültigen Ausschlussgrund und Beleg angeben.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let row = locked_row(&mut tx, id).await?;
     match row.status.as_str() {
         "held" => {

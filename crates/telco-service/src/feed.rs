@@ -15,7 +15,7 @@ use crate::problem::Problem;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeedQuery {
-    /// The cursor: events after this sequence.
+    /// The cursor: events after this feed position (the previous page's `next`).
     #[serde(default)]
     pub after: i64,
     /// At most this many (1–500, default 100).
@@ -40,11 +40,17 @@ struct EventRow {
     seq: i64,
     id: Uuid,
     kind: String,
-    subject: String,
+    subject: Option<String>,
+    partitionkey: Option<String>,
     recorded_at: time::OffsetDateTime,
     business_date: Date,
     data: Value,
     orderref: Option<String>,
+    dataschema: Option<String>,
+    correlationid: Option<String>,
+    causationid: Option<String>,
+    authtype: Option<String>,
+    authid: Option<String>,
 }
 
 /// Splits and checks a `types` parameter.
@@ -76,7 +82,8 @@ pub async fn events(
     limit: i64,
     types: &[String],
 ) -> Result<Vec<CloudEvent>, sqlx::Error> {
-    query(pool, source, after, limit, types, &[], &[]).await
+    let rows = query(pool, source, after, limit, types, &[], &[]).await?;
+    Ok(rows.into_iter().map(|(_, e)| e).collect())
 }
 
 /// Every event after `after` on `conn`, oldest first (the delivery worker's read).
@@ -85,7 +92,7 @@ pub async fn events_on(
     source: &str,
     after: i64,
     limit: i64,
-) -> Result<Vec<CloudEvent>, sqlx::Error> {
+) -> Result<Vec<(i64, CloudEvent)>, sqlx::Error> {
     query(conn, source, after, limit, &[], &[], &[]).await
 }
 
@@ -97,13 +104,14 @@ async fn query<'e>(
     types: &[String],
     subjects: &[String],
     scope: &[String],
-) -> Result<Vec<CloudEvent>, sqlx::Error> {
+) -> Result<Vec<(i64, CloudEvent)>, sqlx::Error> {
     // Patterns hold only [a-z0-9.*-] (checked by `patterns` and the key's config), so
     // `*` → `%` is exact.
     let like: Vec<String> = types.iter().map(|t| t.replace('*', "%")).collect();
     let scope: Vec<String> = scope.iter().map(|t| t.replace('*', "%")).collect();
     let rows: Vec<EventRow> = sqlx::query_as(
-        "SELECT seq, id, type AS kind, subject, recorded_at, business_date, data, orderref FROM events
+        "SELECT seq, id, type AS kind, subject, partitionkey, recorded_at, business_date, data, orderref, dataschema,
+                correlationid, causationid, authtype, authid FROM events
          WHERE seq > $1 AND (cardinality($3::text[]) = 0 OR type LIKE ANY($3))
            AND (cardinality($4::text[]) = 0 OR subject = ANY($4))
            AND (cardinality($5::text[]) = 0 OR type LIKE ANY($5))
@@ -121,16 +129,26 @@ async fn query<'e>(
         .map(|r| {
             let mut e = envelope(
                 source,
-                r.seq,
                 r.id,
                 r.kind,
-                r.subject,
+                r.subject.clone().unwrap_or_default(),
                 r.recorded_at,
                 r.business_date,
                 r.data,
             );
             e.orderref = r.orderref;
-            e
+            e.correlationid = r.correlationid;
+            e.causationid = r.causationid;
+            e.authtype = r.authtype;
+            e.authid = r.authid;
+            // A role contract's row says its subject and partition key itself, each
+            // absent when the profile sets none.
+            if let Some(profile) = r.dataschema {
+                e.dataschema = profile;
+                e.subject = r.subject;
+                e.partitionkey = r.partitionkey;
+            }
+            (r.seq, e)
         })
         .collect())
 }
@@ -172,11 +190,11 @@ pub async fn page(
         &caller.patterns,
     )
     .await?;
-    let next = events
-        .last()
-        .and_then(|e| e.sequence().ok())
-        .unwrap_or(after);
-    Ok(Feed { events, next })
+    let next = events.last().map_or(after, |(position, _)| *position);
+    Ok(Feed {
+        events: events.into_iter().map(|(_, e)| e).collect(),
+        next,
+    })
 }
 
 /// A shared data profile a service consumes under any event type, routed by its
@@ -193,18 +211,30 @@ pub struct Profile {
     pub route: &'static str,
 }
 
-/// `GET /event-types`: what a service emits (by its source) and consumes: its own
+/// `GET /event-types`: what a service emits (by its catalogue source, and the role contracts in
+/// `roles`, each with its profile's URN as `dataschema`) and consumes: its own
 /// catalogue's types by pattern, and shared profiles by `dataschema`.
-pub fn catalogue(source: &str, consumes: &[&str], profiles: &[Profile]) -> Value {
+pub fn catalogue(
+    hub: &crate::webhooks::Hub,
+    roles: &[crate::roles::Role],
+    consumes: &[&str],
+    profiles: &[Profile],
+) -> Value {
+    let source = hub.source.as_str();
     let inputs: Vec<&telco_events::Type> = telco_events::CATALOGUE
         .iter()
         .filter(|t| consumes.iter().any(|p| telco_events::matches(p, t.name)))
         .collect();
-    // Each type with its data's JSON Schema, as committed in `schemas/events/`.
+    // Each type with its data's JSON Schema, as committed in `schemas/events/v1/`.
     let typed = |t: &telco_events::Type| {
+        let from = if t.source == telco_events::sources::ANY {
+            source.to_owned()
+        } else {
+            hub.source_of(t.source)
+        };
         json!({
             "type": t.name,
-            "source": t.source,
+            "source": from,
             "meaning": t.meaning,
             "dataschema": telco_events::dataschema(t.name),
             "schema": telco_events::schema(t.name),
@@ -214,7 +244,17 @@ pub fn catalogue(source: &str, consumes: &[&str], profiles: &[Profile]) -> Value
         "source": source,
         "specversion": "1.0",
         "datacontenttype": "application/json",
-        "emits": telco_events::emitted_by(source).map(typed).collect::<Vec<_>>(),
+        "emits": telco_events::emitted_by(hub.service)
+            .map(typed)
+            .chain(roles.iter().map(|r| {
+                json!({
+                    "type": r.name,
+                    "source": source,
+                    "meaning": r.meaning,
+                    "dataschema": r.dataschema,
+                })
+            }))
+            .collect::<Vec<_>>(),
         "consumes": inputs
             .into_iter()
             .map(typed)

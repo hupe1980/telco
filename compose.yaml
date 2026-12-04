@@ -1,6 +1,8 @@
 # Local demonstration. Run `just demo` to seed a year of bills.
 # The Desk listens on loopback port 9400 and the headless customer API on 9406.
 # Configure TELCO_CUSTOMER_KEY on the owners to try an account-scoped request.
+# Each service's healthcheck asks its operations listener (public port + 100:
+# /livez, /readyz, /metrics), which stays on the Compose network.
 # Other services and PostgreSQL stay on the Compose network. All literal keys
 # and the injected business clock here belong to the local demonstration.
 

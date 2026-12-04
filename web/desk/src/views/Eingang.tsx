@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { billd, contractd, ok } from "../api/client";
-import type { Health, HoldPage, OpenHold } from "../api/types";
+import type { HoldPage, OpenHold, Status } from "../api/types";
 import { date, month } from "../lib/format";
 import { Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
 import { EmailDialog } from "../ui/dialogs";
@@ -88,8 +88,8 @@ export function Eingang() {
   }
   const rows = [...byMonth.values()];
   const health = useQuery({
-    queryKey: ["health", "contractd"],
-    queryFn: () => ok<Health>("contractd", contractd.GET("/health")),
+    queryKey: ["status", "contractd"],
+    queryFn: () => ok<Status>("contractd", contractd.GET("/status")),
   });
   const behind = (health.data?.subscribers ?? []).filter((s) => s.pending > 0 || s.paused);
   const refreshing = holds.isFetching || health.isFetching;

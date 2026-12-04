@@ -1,0 +1,37 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.renewed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.contract.renewed",
+  "description": "The initial term ended without a termination; the contract runs on indefinitely.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "renewed_on": {
+      "description": "The first day after the minimum term.",
+      "$ref": "#/$defs/Date"
+    },
+    "rule": {
+      "description": "The rule that decided (`DE-TKG-56-3-renewed`).",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "renewed_on",
+    "rule"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "examples": [
+        "2026-10-05"
+      ]
+    }
+  }
+}

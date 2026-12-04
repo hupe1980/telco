@@ -63,20 +63,11 @@ A grant lasts at most five minutes and ends by the next Berlin midnight. The net
 
 Open **Online-Abrechnung** in the Desk. Select a month for separate data and API totals. Inspect a session's validity, reserved amount and invocation history. A paid report links to its journal receipt. Use its report UUID as the `online_report` reference on the corresponding mediation copy. billd retains copies that arrive first and exposes differences for review without charging the wallet twice. [Reconcile online usage](@/docs/mobile-usage.md#reconcile-online-charging)
 
-Compare the value of delivered units with funded and operator-covered charges. Treat open sessions, discrepancies and pending reports as provisional. Missing secondary copies appear separately so an API with no independent feed can be interpreted correctly. Decision latency and refusal counts are available per channel at `GET /charging-metrics?month=YYYY-MM`. The Desk exposes operator reads. Provision bindings and submit network traffic through the private service.
+Treat open sessions, discrepancies and pending reports as provisional; missing secondary copies are counted separately. Decision latency and refusal counts per channel are at `GET /charging-metrics?month=YYYY-MM`. The Desk only reads; provision bindings and submit network traffic through the private service.
 
-### Local decision latency
+### Measure decision latency
 
-Four concurrent HTTP clients opened 32 sessions on one wallet. Each session reported one call in an Update, requested another call, then released its final usage. The release build used the real contract, tariff, wallet and journal services over loopback with PostgreSQL. The client timed each operation through receipt of its complete response.
-
-| Operation | Samples | p50 | p95 | p99 |
-|---|---:|---:|---:|---:|
-| Create | 32 | 84 ms | 130 ms | 183 ms |
-| Update | 32 | 80 ms | 101 ms | 122 ms |
-
-The 96 requests took 1.96 seconds at concurrency four. A second run took 2.39 seconds, with p95 of 183 ms for Create and 193 ms for Update. With 32 samples the p99 is the slowest observation. Host contention affected the measurements. Establish the production timeout and throughput target with the intended gateway and database.
-
-To reproduce the sample, set `TELCO_TEST_DATABASE_URL` to a development PostgreSQL connection with database-creation privileges and run:
+The latency test opens 32 sessions on one wallet from four concurrent clients against the real services over loopback and reports p50, p95 and p99 for Create and Update. Set the production timeout and throughput target with the intended gateway and database. Set `TELCO_TEST_DATABASE_URL` to a PostgreSQL connection with database-creation privileges and run:
 
 ```sh
 cargo test --workspace --release --test online_estate four_service_quota_latency -- --ignored --nocapture

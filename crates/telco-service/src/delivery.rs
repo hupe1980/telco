@@ -1,7 +1,7 @@
 //! Delivery: a service's events, in order, to each configured subscriber, signed per
 //! Standard Webhooks.
 //!
-//! One cursor per subscriber (the last delivered sequence) moves only after a 2xx, so
+//! One cursor per subscriber (the last delivered feed position) moves only after a 2xx, so
 //! nothing is skipped and order holds. A failure stops that subscriber and retries with
 //! back-off (1 s doubling, at most five minutes); a 410 pauses it until an operator
 //! resets it. An advisory lock per subscriber keeps two instances from sending at once.
@@ -231,12 +231,11 @@ async fn send(
     let mut after = cursor.after;
     let mut attempts = cursor.attempts;
     loop {
-        let batch = crate::feed::events_on(&mut *conn, hub.source, after, 100).await?;
+        let batch = crate::feed::events_on(&mut *conn, &hub.source, after, 100).await?;
         if batch.is_empty() {
             return Ok(true);
         }
-        for event in batch {
-            let seq = event.sequence().unwrap_or(after);
+        for (seq, event) in batch {
             if s.wants(&event.kind) {
                 let outcome = deliver(pool, hub, s, &event, seq).await?;
                 match outcome.failure() {
@@ -374,7 +373,7 @@ async fn post(
     event: &telco_events::CloudEvent,
 ) -> Result<u16, String> {
     let body = serde_json::to_vec(event).map_err(|_| "serialise".to_owned())?;
-    let id = event.id.to_string();
+    let id = event.id.clone();
     let ts = webhook::now_unix();
     let res = client
         .post(&s.url)

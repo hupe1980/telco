@@ -56,7 +56,7 @@ pub(super) async fn issue(
         .today()
         .checked_add(time::Duration::days(7))
         .ok_or_else(super::invalid)?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     lock(&mut tx, id).await?;
     sqlx::query("DELETE FROM bill_verification_links WHERE bill=$1")
         .bind(id)
@@ -88,7 +88,7 @@ pub(super) async fn revoke(
     Id(id): Id,
 ) -> Result<StatusCode, Problem> {
     owned(&s, id, account(&c)?).await?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     lock(&mut tx, id).await?;
     sqlx::query("DELETE FROM bill_verification_links WHERE bill=$1")
         .bind(id)

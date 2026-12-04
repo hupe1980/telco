@@ -32,9 +32,6 @@ pub const SCHEMA: Schema = Schema {
     history: &["invocations"],
 };
 pub const ROUTES: &[(&str, &str)] = &[
-    ("GET", "/health"),
-    ("GET", "/health/live"),
-    ("GET", "/health/ready"),
     ("GET", "/openapi.yaml"),
     ("GET", "/clock"),
     ("PUT", "/clock"),
@@ -277,7 +274,8 @@ pub fn router(s: App, keys: Keys) -> Router {
     if s.clock.is_test() {
         r = r.route("/clock", get(clock).put(set_clock));
     }
-    r.route_layer(middleware::from_fn_with_state(keys, require_key))
+    let router = r
+        .route_layer(middleware::from_fn_with_state(keys, require_key))
         .layer(middleware::map_response(|mut r: Response| async move {
             r.headers_mut().insert(
                 header::CACHE_CONTROL,
@@ -286,17 +284,9 @@ pub fn router(s: App, keys: Keys) -> Router {
             r
         }))
         .route(
-            "/health",
-            get(|| async { Json(json!({"status":"ok","service":"chargingd"})) }),
-        )
-        .route("/health/live", get(telco_service::health::live))
-        .route(
-            "/health/ready",
-            get(|State(s): State<App>| async move { telco_service::health::ready(&s.pool).await }),
-        )
-        .route(
             "/openapi.yaml",
             get(|| async { ([(header::CONTENT_TYPE, "application/yaml")], OPENAPI) }),
         )
-        .with_state(s)
+        .with_state(s);
+    telco_service::ops::instrument(router, "chargingd")
 }

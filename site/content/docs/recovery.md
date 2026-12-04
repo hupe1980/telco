@@ -7,7 +7,7 @@ weight = 98
 topic = "Operate the services"
 +++
 
-A backup can reproduce an invoice and also bring back a call detail that has since expired. The recovery rehearsal checks both outcomes against evidence held outside the restored database. It uses synthetic customers and starts its own PostgreSQL 17 and reference services on private Docker networks.
+The recovery rehearsal restores a backup and checks it against evidence held outside the restored database: invoices and the journal must match, and call details that expired since the backup must stay unavailable. It uses synthetic customers and its own PostgreSQL 17 and services on private Docker networks.
 
 ## Run the rehearsal
 
@@ -19,9 +19,9 @@ just recovery 180 300 > recovery-report.json
 
 The default data-volume limit is 384 MiB per database. Each estate has a 600-second execution deadline. Set `--volume-mib` and `--timeout-seconds` after the two objectives to change these resource limits.
 
-The command builds the service image from this checkout, freezes the source writers, and takes a logical checkpoint of the reference database. Source and target use the same image and tariff book. Each target receives fresh credentials, a bounded temporary data volume and an internal network. The controller probes the services inside that network. The drill destroys the target after verification.
+The command builds the service image from this checkout, freezes the source writers and takes a logical checkpoint. Each target gets fresh credentials, a bounded temporary volume and an internal network, and is destroyed after verification.
 
-The `checkpoint` section identifies the archive and PostgreSQL image, and gives the invoice, journal-row and pending-booking counts. The report records the time between the checkpoint and the simulated interruption, including work acknowledged after the checkpoint. Recovery time runs from the simulated interruption through target creation, restore and the final privacy control. A repeat measures a fresh target separately. Image build and synthetic source setup occur before measurement. A limit is inclusive. A failed or unknown control returns a nonzero exit and identifies its owner and next action in German.
+The `checkpoint` section names the archive and PostgreSQL image and counts invoices, journal rows and pending bookings. Data loss is the time from checkpoint to the simulated interruption; recovery time runs from the interruption through restore and the final privacy control (image build and source setup are not measured). Limits are inclusive. A failed or unknown control exits nonzero and names its owner and next action in German.
 
 ## Read the evidence
 

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { ApiError, billd, contractd, ok } from "../api/client";
-import type { BookView, Health, Listed, Quote, Signup, SignupAnswer } from "../api/types";
+import type { BookView, Listed, Quote, Signup, SignupAnswer, Status } from "../api/types";
 import { date, eur, month } from "../lib/format";
 import { Badge, Button, Card, Field, Loading, Page, Problem } from "../ui/bits";
 
@@ -143,8 +143,8 @@ function QuoteCard({ quote }: { quote: Quote }) {
 export function Neukunde() {
   const plans = usePlans();
   const clock = useQuery({
-    queryKey: ["health", "contractd"],
-    queryFn: () => ok<Health>("contractd", contractd.GET("/health")),
+    queryKey: ["status", "contractd"],
+    queryFn: () => ok<Status>("contractd", contractd.GET("/status")),
     retry: false,
   });
   const today = clock.isSuccess ? clock.data.today : "";

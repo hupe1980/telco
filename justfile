@@ -48,12 +48,13 @@ investigator-check:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# 🛡️ Repository guards (pointers, actions, citations, SQL clock) with their must-fail fixtures
+# 🛡️ Repository guards (pointers, actions, citations, SQL clock, cents) with their must-fail fixtures
 guards:
     cargo run -q -p xtask -- check-pointers
     cargo run -q -p xtask -- check-actions
     cargo run -q -p xtask -- check-citations
     cargo run -q -p xtask -- check-sql-clock
+    cargo run -q -p xtask -- check-cents
     cargo test -q -p xtask
     python3 -B scripts/test-recovery.py
 
@@ -128,14 +129,16 @@ wasm:
     cp target/wasm32-unknown-unknown/wasm/telco_wasm.wasm site/static/playground/telco.wasm
     node scripts/wasm-parity.mjs site/static/playground/telco.wasm
 
-# 🧾 Regenerate schemas/events/*.json and schemas/asyncapi.json from the payload types
+# 🧾 Regenerate schemas/events/v1/*.json and schemas/asyncapi.json from the payload types
 schemas:
-    cargo run -q -p telco -- events schema --out schemas/events
+    cargo run -q -p telco -- events schema --out schemas/events/v1
     cargo run -q -p telco -- events asyncapi > schemas/asyncapi.json
 
 # 🔗 Refresh schemas/profiles from a sibling open-utility-stack checkout
 profiles stack="../open-utility-stack/contracts":
     cp {{stack}}/profiles/appointment@1.schema.json {{stack}}/profiles/appointment@1.example.json {{stack}}/profiles/appointment@1.invalid.json schemas/profiles/
+    cp {{stack}}/profiles/erasure@1.schema.json {{stack}}/profiles/erasure@1.example.json {{stack}}/profiles/erasure@1.invalid.json {{stack}}/profiles/erasure@1.confirmation.example.json {{stack}}/profiles/erasure@1.confirmation.invalid.json schemas/profiles/
+    cp {{stack}}/profiles/order@1.schema.json {{stack}}/profiles/order@1.example.json {{stack}}/profiles/order@1.invalid.json {{stack}}/profiles/product-lifecycle@1.schema.json {{stack}}/profiles/product-lifecycle@1.example.json {{stack}}/profiles/product-lifecycle@1.invalid.json schemas/profiles/
     cp {{stack}}/common/time.schema.json schemas/profiles/common-time@1.schema.json
     cp {{stack}}/common/reference.schema.json schemas/profiles/common-reference@1.schema.json
 

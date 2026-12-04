@@ -77,7 +77,7 @@ pub(crate) async fn provision(
     // predate the first service day it covers.
     let tests = json!(c.tests);
     let today = s.today();
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     if c.valid_from >= today {
         sqlx::query("INSERT INTO mobile_roaming_controls(id,source,valid_from,valid_through,tests,approved_by,approved_on,book_hash,plan) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING")
             .bind(c.id).bind(&c.source).bind(c.valid_from).bind(c.valid_through)

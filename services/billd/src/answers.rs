@@ -360,7 +360,7 @@ async fn check(
     Body(input): Body<Narration>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     scope(&caller, account)?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     crate::contacts::bind(&mut tx, input.contact_id, account).await?;
     let DbJson(e): DbJson<Evidence> =
         sqlx::query_scalar("SELECT body FROM agent_evidence WHERE id=$1 AND account=$2")

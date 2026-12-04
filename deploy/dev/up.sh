@@ -102,7 +102,8 @@ fi
 (cd web/desk && TELCO_TOKEN=dev-token-0123456789 TELCO_DESK_REVIEWER_TOKEN=dev-reviewer-token-0123456789 TELCO_DESK_OPERATOR_TOKEN=dev-support-operator-0123456789 exec node_modules/.bin/vite --clearScreen false) > >(prefix desk 35) 2>&1 &
 pids+=($!)
 
-for url in http://127.0.0.1:9403/health/ready http://127.0.0.1:9404/health/ready http://127.0.0.1:9401/health/ready http://127.0.0.1:9402/health/ready http://127.0.0.1:9405/health/ready http://127.0.0.1:9406/health/ready http://127.0.0.1:5179/; do
+# Readiness is on each service's operations listener: the public port + 100.
+for url in http://127.0.0.1:9503/readyz http://127.0.0.1:9504/readyz http://127.0.0.1:9501/readyz http://127.0.0.1:9502/readyz http://127.0.0.1:9505/readyz http://127.0.0.1:9506/readyz http://127.0.0.1:5179/; do
   for _ in $(seq 120); do curl -fsS -o /dev/null "$url" 2>/dev/null && break; sleep 0.25; done
   curl -fsS -o /dev/null "$url" 2>/dev/null || fail "$url did not come up — see the lines above"
 done
@@ -110,6 +111,7 @@ done
 cat <<BANNER
 
   ${bold}telco runs.${off}  Desk ${bold}http://127.0.0.1:5179${off}   contractd :9401   billd :9402   usaged :9403   accountingd :9404   chargingd :9405   portald :9406   token dev-token-0123456789
+  ${dim}probes and metrics   ${off}:9501–:9506 /livez /readyz /metrics
 
   ${dim}a year of bills      ${off}just seed
   ${dim}watch the events     ${off}just listen

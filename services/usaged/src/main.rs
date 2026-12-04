@@ -11,6 +11,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let code = telco_service::health::probe(
             vars.get("TELCO_LISTEN")
                 .map_or("127.0.0.1:9403", String::as_str),
+            vars.get("TELCO_OPS_LISTEN").map(String::as_str),
         )
         .await;
         return if code == std::process::ExitCode::SUCCESS {
@@ -36,6 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         owner.close().await;
     }
     let s = App {
+        source: telco_service::source::of(c.source.as_deref(), telco_events::sources::USAGED),
         pool: db::connect(PgConnectOptions::from_str(&c.database_url)?, SCHEMA.name).await?,
         clock: match c.clock {
             telco_service::config::ClockConfig::System => {
@@ -82,6 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             }
         }
     });
+    telco_service::ops::spawn(c.ops_listen, "usaged", Some(s.pool.clone())).await?;
     axum::serve(
         tokio::net::TcpListener::bind(c.listen).await?,
         usaged::router(s, Keys(Arc::new(c.keys))),

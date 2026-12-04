@@ -10,6 +10,7 @@ use telco_core::rules;
 use time::Date;
 use uuid::Uuid;
 
+use crate::lifecycle;
 use crate::problem::Problem;
 
 use telco_events::{billing_account, contract as event_contract, customer, subscription};
@@ -39,19 +40,21 @@ fn change(
 
 // ---------------------------------------------------------------- customers
 
-/// A customer.
+/// A customer. Name and address are `None` once the customer is erased (`erased_on`).
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Customer {
     pub id: Uuid,
-    pub name: String,
-    pub street: String,
-    pub postcode: String,
-    pub city: String,
+    pub name: Option<String>,
+    pub street: Option<String>,
+    pub postcode: Option<String>,
+    pub city: Option<String>,
     pub country: String,
     pub consumer: bool,
     pub salutation: String,
     #[serde(with = "date_str")]
     pub created_on: Date,
+    #[serde(with = "opt_date_str")]
+    pub erased_on: Option<Date>,
 }
 
 /// A new customer.
@@ -72,7 +75,7 @@ pub async fn create_customer(
     today: Date,
     n: NewCustomer,
 ) -> Result<Customer, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let out = create_customer_in(&mut tx, today, "api", n).await?;
     tx.commit().await?;
     Ok(out)
@@ -283,7 +286,7 @@ pub async fn create_account(
     issuer: &telco_core::document::Issuer,
     n: NewAccount,
 ) -> Result<BillingAccount, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let out = create_account_in(&mut tx, today, "api", issuer, n).await?;
     tx.commit().await?;
     Ok(out)
@@ -464,7 +467,7 @@ pub async fn create_contract(
     today: Date,
     n: NewContract,
 ) -> Result<Contract, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let out = create_contract_in(&mut tx, today, "api", n).await?;
     tx.commit().await?;
     Ok(out)
@@ -535,6 +538,26 @@ pub async fn create_contract_in(
         ),
     )
     .await?;
+    lifecycle::product(
+        &mut *tx,
+        today,
+        c.id,
+        lifecycle::Product::Created,
+        today,
+        None,
+    )
+    .await?;
+    if c.state == "effective" {
+        lifecycle::product(
+            &mut *tx,
+            today,
+            c.id,
+            lifecycle::Product::Active,
+            c.start_on,
+            None,
+        )
+        .await?;
+    }
     Ok(c)
 }
 
@@ -590,7 +613,7 @@ pub async fn approve(
     id: Uuid,
     a: Approval,
 ) -> Result<Contract, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let out = approve_in(&mut tx, today, "api", id, a).await?;
     tx.commit().await?;
     Ok(out)
@@ -630,11 +653,14 @@ pub async fn approve_in(
     );
     change.effective_on = Some(a.approved_on);
     record(&mut *tx, change).await?;
+    let from = c.start_on.max(a.approved_on);
+    lifecycle::product(&mut *tx, today, id, lifecycle::Product::Active, from, None).await?;
+    lifecycle::order(&mut *tx, today, id).await?;
     Ok(c)
 }
 
 pub async fn void(pool: &PgPool, today: Date, id: Uuid) -> Result<Contract, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let c = contract_row(&mut tx, id, true).await?;
     if c.state != "awaiting_approval" {
         return Err(Problem::conflict(
@@ -680,6 +706,19 @@ pub async fn void(pool: &PgPool, today: Date, id: Uuid) -> Result<Contract, Prob
         )
         .await?;
     }
+    let rule = Some(rules::TKG_54_3_APPROVAL.id);
+    lifecycle::product(
+        &mut tx,
+        today,
+        id,
+        lifecycle::Product::Cancelled,
+        today,
+        rule,
+    )
+    .await?;
+    lifecycle::order(&mut tx, today, id).await?;
+    // An erasure another role asked for while the contract awaited approval completes now.
+    crate::erasure::complete_pending(&mut tx, today, c.customer_id).await?;
     tx.commit().await?;
     Ok(c)
 }
@@ -714,7 +753,7 @@ pub async fn terminate(
     id: Uuid,
     n: NewTermination,
 ) -> Result<contract::Termination, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let termination = terminate_in(&mut tx, today, id, n, None).await?;
     tx.commit().await?;
     Ok(termination)
@@ -813,6 +852,9 @@ pub(crate) async fn terminate_in(
         )
         .await?;
     }
+    let state = lifecycle::Product::PendingTerminate;
+    lifecycle::product(&mut *conn, today, id, state, t.effective, t.rule).await?;
+    lifecycle::order(&mut *conn, today, id).await?;
     Ok(t)
 }
 
@@ -913,7 +955,7 @@ pub async fn create_subscription(
     contract_id: Uuid,
     n: NewSubscription,
 ) -> Result<SubscriptionView, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let out = create_subscription_in(&mut tx, today, "api", contract_id, n).await?;
     tx.commit().await?;
     Ok(out)
@@ -1050,7 +1092,7 @@ pub async fn step(
     event: Transition,
     on: Date,
 ) -> Result<SubscriptionView, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let view = step_in(&mut tx, today, id, event, on, "api").await?;
     tx.commit().await?;
     Ok(view)
@@ -1145,7 +1187,8 @@ pub(crate) async fn step_in(
     let mut change = api_change(format!("subscription/{id}"), kind, today, ev);
     change.actor = actor;
     change.effective_on = Some(on);
-    record(conn, change).await?;
+    record(&mut *conn, change).await?;
+    lifecycle::order(&mut *conn, today, s.contract_id).await?;
     subscription_view_in(conn, id).await
 }
 
@@ -1165,7 +1208,7 @@ pub async fn change_plan(
     id: Uuid,
     p: PlanChange,
 ) -> Result<SubscriptionView, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let view = change_plan_in(&mut tx, today, id, p).await?;
     tx.commit().await?;
     Ok(view)
@@ -1260,7 +1303,7 @@ pub async fn assign_identifier(
     id: Uuid,
     n: NewIdentifier,
 ) -> Result<SubscriptionView, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let exists: Option<Uuid> = sqlx::query_scalar("SELECT id FROM subscriptions WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -1365,7 +1408,7 @@ pub async fn move_customer(
             "country is a two-letter code such as DE",
         ));
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let c: Customer = sqlx::query_as(
         "UPDATE customers SET street = $2, postcode = $3, city = $4, country = COALESCE($5, country)
          WHERE id = $1 RETURNING *",
@@ -1439,7 +1482,7 @@ pub async fn change_payment(
             iban,
         ),
     };
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let a: BillingAccount = sqlx::query_as(
         "UPDATE billing_accounts SET payment_method = $2, mandate_reference = $3, mandate_signed_on = $4, iban = $5
          WHERE id = $1 RETURNING *",
@@ -1500,7 +1543,7 @@ pub async fn change_invoice_email(
             "invoice_email is not an email address",
         ));
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let a: BillingAccount =
         sqlx::query_as("UPDATE billing_accounts SET invoice_email = $2 WHERE id = $1 RETURNING *")
             .bind(id)
@@ -1549,8 +1592,8 @@ pub struct FoundAccount {
 #[derive(FromRow)]
 struct FoundRow {
     id: Uuid,
-    name: String,
-    city: String,
+    name: Option<String>,
+    city: Option<String>,
     consumer: bool,
     accounts: Value,
 }
@@ -1604,8 +1647,8 @@ pub async fn search(
         .into_iter()
         .map(|r| Found {
             id: r.id,
-            name: r.name,
-            city: r.city,
+            name: r.name.unwrap_or_default(),
+            city: r.city.unwrap_or_default(),
             consumer: r.consumer,
             accounts: r
                 .accounts

@@ -9,16 +9,21 @@ import type { components as ContractdComponents, operations as ContractOps } fro
 export type CustomerPage = ContractOps["searchCustomers"]["responses"][200]["content"]["application/json"];
 export type HoldPage = BillOps["listOpenHolds"]["responses"][200]["content"]["application/json"];
 
+/** A customer; an erased one has no name or address and says since when. */
 export type Customer = {
   id: string;
-  name: string;
-  street: string;
-  postcode: string;
-  city: string;
+  name: string | null;
+  street: string | null;
+  postcode: string | null;
+  city: string | null;
   country: string;
   consumer: boolean;
   salutation: "sie" | "du";
+  erased_on: string | null;
 };
+
+export type ErasureBasis =
+  ContractOps["eraseCustomer"]["requestBody"]["content"]["application/json"]["basis"];
 
 export type Account = {
   id: string;
@@ -76,16 +81,20 @@ export type CloudEvent = {
   id: string;
   source: string;
   type: string;
-  subject: string;
+  /** telco's own types: the aggregate; a role contract follows the shared profile and may leave it out. */
+  subject?: string;
   time: string;
-  sequence: string;
+  dataschema: string;
+  /** telco's own types: equal to subject; absent on an erasure@1. */
+  partitionkey?: string;
   businessdate: string;
+  orderref?: string;
   data: Record<string, unknown>;
 };
 
 export type Feed = { events: CloudEvent[]; next: number };
 
-export type Health = ContractdComponents["schemas"]["Health"];
+export type Status = ContractdComponents["schemas"]["Status"];
 
 export type Clock = { today: string; kind: string };
 

@@ -4,7 +4,15 @@ import type { components } from "../api/accountingd.gen";
 import { ApiError, accountingd, contractd, ok } from "../api/client";
 import { date, eur } from "../lib/format";
 import { Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
-import { type Case, DecisionForm, EvidenceForm, names, parties } from "./terminfaelle/forms";
+import {
+  type Case,
+  calledOff,
+  cancellers,
+  DecisionForm,
+  EvidenceForm,
+  names,
+  parties,
+} from "./terminfaelle/forms";
 
 const states = {
   "awaiting-evidence": "Nachweis ausstehend",
@@ -142,6 +150,24 @@ function EvidenceList({ item }: { item: Case }) {
               {(e.data.from || e.data.until) && (
                 <p className="text-sm">
                   Zeitfenster: {e.data.from ?? "offen"} – {e.data.until ?? "offen"} Uhr
+                </p>
+              )}
+              {e.kind === "called-off" && (
+                <p className="text-sm">
+                  Abgesagt durch {e.data.by ? cancellers[e.data.by] : "unbekannt"}
+                  {e.data.cancelled_at ? (
+                    <>
+                      {" "}
+                      am <time dateTime={e.data.cancelled_at}>{calledOff(e.data.cancelled_at)}</time> Uhr
+                    </>
+                  ) : (
+                    " · Zeitpunkt unbekannt"
+                  )}
+                </p>
+              )}
+              {e.data.half_day && (
+                <p className="text-sm">
+                  Zeitfenster: {e.data.half_day === "morning" ? "vormittags" : "nachmittags"}
                 </p>
               )}
               {e.data.responsible && (

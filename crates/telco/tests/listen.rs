@@ -26,7 +26,6 @@ async fn a_forged_delivery_is_refused_and_a_signed_one_is_read() {
 
     let body = serde_json::to_vec(&telco_events::envelope(
         telco_events::sources::BILLD,
-        1,
         uuid::Uuid::nil(),
         telco_events::bill::SEALED.into(),
         "bill/x".into(),

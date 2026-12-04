@@ -6,8 +6,8 @@ info:
     Price books, usage, the open bill, sealed bills with their HTML, PDF and e-invoice,
     Stornorechnungen and balances — billed from a projection of contract facts that arrive
     at /inbox as signed CloudEvents and are read back from the source. Its own events
-    (source urn:telco:billd) are on /events. Account and operator routes require bearer credentials. Health, API descriptions and
-    public tariff checks are anonymous. /inbox authenticates signed deliveries. Errors
+    (source urn:telco:billd or <TELCO_SOURCE>/billd) are on /events. Account and operator routes require bearer credentials. API descriptions and
+    public tariff checks are anonymous; probes and metrics are on the operations listener. /inbox authenticates signed deliveries. Errors
     follow RFC 9457. TELCO_MCP=on enables /mcp and /agent/mcp. /clock requires a test clock.
 servers:
   - url: http://127.0.0.1:9402
@@ -1246,18 +1246,26 @@ components:
     CloudEvent:
       type: object
       description: A CloudEvents 1.0 envelope; the same on the feed and on a webhook.
-      required: [specversion, id, source, type, subject, time, datacontenttype, sequence, businessdate, data]
+      required: [specversion, id, source, type, time, datacontenttype, dataschema, dataclassification, dataregulation, datacategory, businessdate, data]
       properties:
         specversion: { type: string, const: "1.0" }
-        id: { type: string, format: uuid, description: De-duplicate on this }
-        source: { type: string, const: "urn:telco:billd" }
+        id: { type: string, maxLength: 256, description: "With source, what a subscriber de-duplicates on; telco writes a UUID" }
+        source: { type: string, description: "urn:telco:billd, or <TELCO_SOURCE>/billd when the deployment names its tenant" }
         type: { type: string, pattern: "^de\\.telco\\.bill\\.[a-z-]+$" }
-        subject: { type: string, description: "The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}" }
+        subject: { type: string, description: "The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}; billd's own events always carry it" }
         time: { type: string, format: date-time, description: When telco recorded the fact (UTC) }
         datacontenttype: { type: string, const: application/json }
-        sequence: { type: string, description: The position in the feed (CloudEvents sequence extension) }
+        dataschema: { type: string, format: uri, description: "telco's schema of data with its major (…/schemas/events/v1/<type>.json), or a role contract's URN (urn:open-utility-stack:order:1)" }
+        partitionkey: { type: string, description: "The aggregate, equal to subject; events with one key are in order; billd's own events always carry it" }
+        dataclassification: { type: string, enum: [public, internal, confidential, restricted], description: How widely the event may travel }
+        dataregulation: { type: string, const: GDPR }
+        datacategory: { type: string, enum: [standard, sensitive, special-category] }
         businessdate: { $ref: "#/components/schemas/Date" }
         orderref: { type: string, description: "The seller's order reference, on every event of a contract that came through POST /signups" }
+        correlationid: { type: string, maxLength: 128, description: "The chain: the command's Correlation-Id or a new UUIDv7 per request, or the causing event's correlationid; absent on a scheduled pass's events" }
+        causationid: { type: string, description: "The direct cause: the request's id or the causing event's id" }
+        authtype: { type: string, enum: [api_key, service_account], description: "Who acted; absent on a scheduled pass's events" }
+        authid: { type: string, description: "The key's or the sender's name, never a person's" }
         data: { type: object, description: "Ids, states, dates and rule ids — never a name, an address or an amount" }
     NewCustomer:
       type: object
@@ -2137,26 +2145,6 @@ paths:
           description: Sealed TMF678 CustomerBill
           content: { application/json: { schema: { $ref: "#/components/schemas/TmfCustomerBill" } } }
         default: { $ref: "#/components/responses/Problem" }
-  /health:
-    get:
-      operationId: health
-      security: []
-      description: "The detail for people and the Desk: clock, database, subscribers."
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
-  /health/live:
-    get:
-      operationId: healthLive
-      security: []
-      description: "200 while the process serves. A platform restarts on this one only."
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
-  /health/ready:
-    get:
-      operationId: healthReady
-      security: []
-      description: "200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one."
-      responses:
-        "200": { $ref: "#/components/responses/Ok" }
-        "503": { description: "Not ready, with reasons", content: { application/json: { schema: { type: object } } } }
   /openapi.yaml:
     get:
       operationId: getOpenApi
@@ -2177,14 +2165,16 @@ paths:
         Contract facts arrive here as one CloudEvents 1.0 envelope (structured mode,
         application/cloudevents+json), signed per Standard Webhooks (webhook-id = the
         event id, webhook-timestamp, webhook-signature v1). billd reads the subject's
-        current state from its source and replaces its projection. A redelivery answers
+        current state from its source and replaces its projection; an erasure@1
+        (de.telco.customer.erased) names no person in its subject, so billd takes the
+        customer from data.subject (kind party, scheme telco). A redelivery answers
         `duplicate`; 401 for a bad signature, 503 when the source cannot be read (deliver
         again later).
       parameters:
         - { name: webhook-id, in: header, required: true, schema: { type: string } }
         - { name: webhook-timestamp, in: header, required: true, schema: { type: integer } }
         - { name: webhook-signature, in: header, required: true, schema: { type: string } }
-      requestBody: { required: true, content: { application/cloudevents+json: { schema: { type: object, required: [specversion, id, source, type, subject], description: "A CloudEvents 1.0 envelope from the source (urn:telco:contractd or a replacement): de.telco.customer.*, billing-account.*, contract.*, subscription.*" } } } }
+      requestBody: { required: true, content: { application/cloudevents+json: { schema: { type: object, required: [specversion, id, source, type], description: "A CloudEvents 1.0 envelope from the source (urn:telco:contractd, <TELCO_SOURCE>/contractd, or a replacement): de.telco.customer.*, billing-account.*, contract.*, subscription.*" } } } }
       responses:
         "200":
           description: Taken
@@ -2752,7 +2742,7 @@ paths:
       - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
     get:
       operationId: listWebhookDeliveries
-      description: "The latest delivery attempts, newest first: sequence, type, time, status or error kind, milliseconds. Kept 30 days."
+      description: "The latest delivery attempts, newest first: feed position (`seq`), type, time, status or error kind, milliseconds. Kept 30 days."
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -2762,7 +2752,7 @@ paths:
     post:
       parameters: [{ $ref: "#/components/parameters/idempotency" }]
       operationId: replayWebhook
-      description: "Moves the webhook back to after a sequence (0 for the beginning) and resumes it: everything since is delivered again, in order."
+      description: "Moves the webhook back to after a feed position (an attempt's `seq`, 0 for the beginning) and resumes it: everything since is delivered again, in order."
       requestBody:
         required: true
         content:

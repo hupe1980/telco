@@ -286,7 +286,7 @@ async fn sweep(app: &App) -> Result<Sweep, Problem> {
         if meters.is_empty() && lookup.expired.is_empty() {
             continue;
         }
-        let mut tx = app.pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(&app.pool).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('usaged.evn.erasure',0))")
             .execute(&mut *tx)
             .await?;

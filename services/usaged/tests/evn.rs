@@ -229,6 +229,7 @@ async fn consenting_customer_receives_only_permitted_sealed_lines_then_timely_di
     let account = Uuid::now_v7();
     let (data, url, task) = peer(bill, sub, account).await;
     let mut app = App {
+        source: telco_events::sources::USAGED.into(),
         pool,
         clock: Arc::new(TestClock::new(date!(2026 - 11 - 20))),
         client: reqwest::Client::new(),

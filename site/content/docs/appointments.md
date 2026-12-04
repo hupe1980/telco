@@ -13,13 +13,13 @@ A customer pays a fixed €60 per month. The installation firm confirms it misse
 
 From the consumer’s subscription in **Konto**, choose **Terminfall eröffnen**. Use one stable visit ID per appointment and select the reporting credential. Enter the fixed monthly charge agreed for the incident date and the reference to the contract or tariff document that establishes it. A bill total can include setup charges, usage and prorated days.
 
-Record the agreed visit date and the outcome. A report can arrive before the agreement. A proposal requires evidence linking the failure to an agreed visit day. Review disputed responsibility under **Verantwortung klären** and record the reason for your finding. When reports disagree on the date, select a day supported by both an agreement and a failure report. New evidence before approval requires reassessing any earlier decision. Keep the underlying customer and field correspondence under the cited references.
+Record the agreed visit date and the outcome: done, failed, or called off and by whom. A report can arrive before the agreement. A proposal requires evidence linking the failure to an agreed visit day. Resolve disputed responsibility under **Verantwortung klären** with a reason; when reports disagree on the date, select a day supported by both an agreement and a failure report. New evidence before approval reopens an earlier decision.
 
-For an eligible missed appointment, the rule compares €10 with 20% of the fixed contractual monthly charge and takes the higher amount, rounded once to cents. The workflow covers agreed installation and service appointments on consumer contracts with an evidenced fixed monthly fee. Individual outage days, other damages and eligibility of additional customer groups require separate assessment. [§ 58 Abs. 4 TKG](https://www.gesetze-im-internet.de/tkg_2021/__58.html)
+For an eligible missed appointment, the rule compares €10 with 20% of the fixed contractual monthly charge and takes the higher amount, rounded once to cents. It covers agreed installation and service appointments on consumer contracts with an evidenced fixed monthly fee; other damages and customer groups need separate assessment. [§ 58 Abs. 4 TKG](https://www.gesetze-im-internet.de/tkg_2021/__58.html)
 
 ## From approval to the account
 
-Approval freezes the amount, rule, business date and approving principal. contractd emits a signed event containing the subscription and case IDs. billd reads the immutable award from the configured contract source and submits it to accountingd. The case shows the journal reference once the expense and receivable credit have posted. If delivery is interrupted, the case stays approved and delivery can retry with the same identity.
+Approval freezes the amount, rule, business date and approving principal. contractd emits a signed event containing the subscription and case IDs. billd reads the immutable award from the configured contract source and submits it to accountingd. The case shows the journal reference once posted; an interrupted delivery retries with the same identity.
 
 For the €60 example, the account receivable decreases by €12 and compensation expense increases by €12. The original invoice retains its charges, VAT and document number. If the account has no receivable yet, the entry produces a credit balance. No funds are transferred by this workflow.
 
@@ -38,12 +38,44 @@ Assign a named `field` credential in contractd and bind that name to the visit. 
 
 | `data.status` | Recorded as | Rules |
 |---|---|---|
-| `confirmed` | Termin vereinbart | `on.date` is the agreed day. Add `from` and `until` (local `HH:MM`) when a slot exists. No `reason`, `responsible` or `disputed`. |
+| `confirmed` | Termin vereinbart | `on.date` is the agreed day. Add `from` and `until` (local `HH:MM`) when a slot exists, or `half_day` (`morning` or `afternoon`) when only the half of the day was agreed, never both. No `reason`, `responsible` or `disputed`. |
 | `failed` | Besuch ausgefallen | The day the visit failed, not after today. Name the side it fell on in `responsible`: `customer`, `firm`, `client` or `nobody` (for example severe weather). Set `disputed` when the two sides tell it differently. |
 | `completed` | Arbeit erledigt | The day the work was done. Job acceptance or an agreed appointment alone does not establish completion. |
-| `cancelled` | Refused | § 58 Abs. 4 TKG compensates an agreed appointment the provider missed. Whether a cancellation counts as missed is support's call on the case, so contractd does not take it from a sender. |
+| `cancelled` | Termin abgesagt | `on.date` is the day it was called off, not after today. Send `cancelled_at`, the instant it was called off (RFC 3339 in UTC, ending in `Z`), and `cancelled_by`: `firm` (the firm that was to come), `client` (the provider that ordered the visit) or `customer`. Only on `cancelled`. |
 
-`on.zone` is `Europe/Berlin`. `performer` names the firm, and `appointment.id` your own ID for the visit; both appear on the case. `extensions` are accepted and not stored. Send only the fields the case needs.
+`on.zone` is `Europe/Berlin`. `performer` names the firm, and `appointment.id` your own ID for the visit; both appear on the case. `extensions` and members contractd does not know are accepted and not stored, so a minor addition to `appointment@1` does not break the sender.
+
+### A call-off
+
+The day called off is the day of the latest `confirmed` report, in the order the reports were recorded. contractd assesses a call-off like this:
+
+- Called off by `firm` or `client` on that agreed day: the provider missed the appointment. The case proposes the same award as a failed visit with `responsible` `firm`: for €60 a month, €12.
+- Called off by `customer`: the customer caused it, and the case closes without an award.
+- Without `cancelled_by` or `cancelled_at`, on another day than the latest agreed one, with no agreed visit, disputed, or beside a failed or completed visit: the case goes to **Verantwortung klären**, and support decides on the evidence. A call-off the day before may still count as missed; `cancelled_at` tells support how late it came.
+
+Every award still needs an operator's approval. In the Desk, **Termin abgesagt** shows who called it off and when, and support can record a call-off by hand.
+
+```json
+{
+  "specversion": "1.0",
+  "id": "dispatch-5190",
+  "source": "urn:fieldlink:regional-office",
+  "type": "de.fieldlink.visit.cancelled",
+  "subject": "019aa810-0000-7000-8000-000000000001",
+  "dataschema": "urn:open-utility-stack:appointment:1",
+  "data": {
+    "profile": "appointment@1",
+    "client_reference": "019aa810-0000-7000-8000-000000000001",
+    "status": "cancelled",
+    "on": { "date": "2026-11-20", "zone": "Europe/Berlin" },
+    "cancelled_at": "2026-11-20T06:15:00Z",
+    "cancelled_by": "firm",
+    "reason": "Monteur erkrankt."
+  }
+}
+```
+
+### A failed visit
 
 ```json
 {
@@ -74,11 +106,10 @@ Keep the same `source` and `id` on retry. An identical retry returns the same re
 | `appointment.dataschema` | `dataschema` is missing or names another profile. |
 | `appointment.subject` | `subject`, `data.client_reference` and the case in the path differ. |
 | `appointment.zone` | `on.zone` is not `Europe/Berlin`. |
-| `appointment.cancelled` | A cancellation; see above. |
 | `appointment.sender` | HTTP 403: the case is bound to another `field` credential. |
-| `appointment.invalid` | Anything else the profile forbids, or a visit result dated after today. |
+| `appointment.invalid` | Anything else the profile forbids, or a visit result or call-off dated after today. |
 
-`GET /event-types` lists the profile under `consumes`. The profile, its [example](../../schemas/profiles/appointment@1.example.json) and the definitions it references are published with these docs; validate a payload with any JSON Schema 2020-12 validator that loads all three, or with the stack's own `contracts/check.py appointment@1 visit.json`.
+`GET /event-types` lists the profile under `consumes`. The profile, its [example](../../schemas/profiles/appointment@1.example.json) and its referenced definitions are published with these docs; validate with any JSON Schema 2020-12 validator or the stack's `contracts/check.py appointment@1 visit.json`.
 
 ## Replace a service
 

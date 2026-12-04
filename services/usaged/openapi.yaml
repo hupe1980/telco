@@ -87,16 +87,25 @@ components:
               lines: {type: array, items: {type: integer, minimum: 0}, description: Zero-based positions in the sealed invoice}
     UsageEvent:
       type: object
-      required: [id, type, specversion, source, subject, time, data, sequence, businessdate]
+      required: [id, type, specversion, source, time, datacontenttype, dataschema, dataclassification, dataregulation, datacategory, businessdate, data]
       properties:
-        id: {type: string, format: uuid}
+        id: {type: string, maxLength: 256, description: 'With source, what a subscriber de-duplicates on; telco writes a UUID'}
         type: {const: de.telco.usage.batch-reconciled}
-        source: {const: 'urn:telco:usaged'}
+        source: {type: string, description: 'urn:telco:usaged, or <TELCO_SOURCE>/usaged when the deployment names its tenant'}
         specversion: {const: '1.0'}
-        subject: {type: string, description: 'voice-batch/<uuid>'}
+        subject: {type: string, description: 'voice-batch/<uuid>; usaged always sets it'}
         time: {type: string, format: date-time}
-        sequence: {type: string}
+        datacontenttype: {const: application/json}
+        dataschema: {type: string, format: uri}
+        partitionkey: {type: string, description: 'Equal to subject; usaged always sets it'}
+        dataclassification: {enum: [public, internal, confidential, restricted]}
+        dataregulation: {const: GDPR}
+        datacategory: {enum: [standard, sensitive, special-category]}
         businessdate: {type: string, format: date}
+        correlationid: {type: string, maxLength: 128, description: "The chain of the command that caused the event; absent on a scheduled pass's events"}
+        causationid: {type: string, description: "The request's id"}
+        authtype: {type: string, enum: [api_key, service_account]}
+        authid: {type: string, description: "The key's name, never a person's"}
         data:
           type: object
           additionalProperties: false
@@ -125,26 +134,6 @@ paths:
                   events: {type: array, items: {$ref: '#/components/schemas/UsageEvent'}}
                   next: {type: integer}
         default: {$ref: '#/components/responses/Problem'}
-  /health:
-    get:
-      operationId: health
-      security: []
-      description: "Service identity and process status."
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
-  /health/live:
-    get:
-      operationId: healthLive
-      security: []
-      description: "200 while the process serves. A platform restarts on this one only."
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
-  /health/ready:
-    get:
-      operationId: healthReady
-      security: []
-      description: "200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one."
-      responses:
-        "200": { $ref: "#/components/responses/Ok" }
-        "503": { description: "Not ready, with reasons", content: { application/json: { schema: { type: object } } } }
   /openapi.yaml:
     get:
       operationId: getOpenApi

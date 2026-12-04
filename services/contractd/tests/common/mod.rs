@@ -19,6 +19,11 @@ use tower::ServiceExt;
 
 pub const TOKEN: &str = "test-token-0123456789";
 
+/// The inbox's senders: `crm` (the integration key that hands signups over) and
+/// `fieldlink`, each with its own secret.
+pub const CRM_INBOX_SECRET: &str = "whsec_Y3JtLWluYm94LXNlY3JldC0wMTIzNDU2Nzg5";
+pub const FIELDLINK_INBOX_SECRET: &str = "whsec_ZmllbGRsaW5rLWluYm94LXNlY3JldC0wMTIzNDU=";
+
 pub struct Ctx {
     pub app: Router,
     pub state: AppState,
@@ -40,6 +45,18 @@ pub async fn with_subscribers(today: Date, subscribers: Vec<Subscriber>) -> Opti
     let clock = Arc::new(TestClock::new(today));
     let state = AppState {
         accounting: None,
+        inbox: Arc::new(
+            [
+                ("crm", CRM_INBOX_SECRET),
+                ("fieldlink", FIELDLINK_INBOX_SECRET),
+            ]
+            .into_iter()
+            .map(|(name, secret)| contractd::config::InboxSender {
+                name: name.into(),
+                secrets: vec![telco_service::webhook::Secret::parse(secret).unwrap()],
+            })
+            .collect(),
+        ),
         pool: pool.clone(),
         clock: clock.clone(),
         lead_days: 30,
@@ -67,6 +84,10 @@ pub async fn with_subscribers(today: Date, subscribers: Vec<Subscriber>) -> Opti
 }
 
 impl Ctx {
+    pub fn database(&self) -> &TestDb {
+        &self.db
+    }
+
     pub async fn call(&self, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
         self.raw(method, path, body.map(|b| b.to_string()), Some(TOKEN))
             .await

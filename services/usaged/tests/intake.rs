@@ -74,6 +74,7 @@ async fn service(pool: &sqlx::PgPool, outages: usize) -> (App, Peer) {
     let (billd_url, peer) = peer(outages).await;
     let plan = Plan::parse("version='v1'\n[prefixes]\n'49'='calls-mobile'").unwrap();
     let state = App {
+        source: telco_events::sources::USAGED.into(),
         pool: pool.clone(),
         clock: Arc::new(TestClock::new(time::macros::date!(2026 - 11 - 03))),
         client: reqwest::Client::new(),

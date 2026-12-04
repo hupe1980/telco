@@ -153,7 +153,7 @@ async fn submit(s: &AppState, c: &Caller, req: Request) -> Result<Value, Problem
     if !valid_text(&req.reason, 1000) {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,14))")
         .bind(req.id.to_string())
         .execute(&mut *tx)
@@ -254,7 +254,7 @@ async fn decide(
     {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let prior = row(&mut tx, id, None).await?.ok_or_else(missing)?;
     if prior["proposer"] == c.name {
         return Err(forbidden());

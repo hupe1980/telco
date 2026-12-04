@@ -316,7 +316,7 @@ async fn preview(
     let profile = s.datev.as_ref().ok_or_else(unconfigured)?;
     let period = month(&q.month)?;
     billing_ready(&s, period).await?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let available: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(9404003)")
         .fetch_one(&mut *tx)
         .await?;
@@ -347,7 +347,7 @@ async fn issue(
             "SHA-256 der Vorschau angeben.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(9404003)")
         .execute(&mut *tx)
         .await?;

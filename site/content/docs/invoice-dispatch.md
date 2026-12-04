@@ -43,7 +43,7 @@ Ask the delivery owner to export all handoffs for that seal month through its st
 | `sent` | `dispatched_on` and the original opaque `reference` also supplied to billd |
 | `pending` or `failed` | None |
 
-Use ISO dates (`YYYY-MM-DD`) and copy each reference exactly, including case. References must contain 1–256 UTF-8 bytes, include a non-whitespace character and contain no control characters. The sender supplies one outcome per invoice and keeps failed or unresolved handoffs visible. Generating this file from billd would reproduce billing’s own omissions. Each input is a JSON file of at most 16 MiB with at most 10,000 invoice or sender rows. Keep addresses and recipient details at the delivery provider.
+Use ISO dates (`YYYY-MM-DD`) and copy each reference exactly, including case. References must contain 1–256 UTF-8 bytes, include a non-whitespace character and contain no control characters. The sender supplies one outcome per invoice, including failed or unresolved handoffs; never generate this file from billd. Each input is a JSON file of at most 16 MiB with at most 10,000 invoice or sender rows. Keep addresses and recipient details at the delivery provider.
 
 ## Resolve the result
 
@@ -53,4 +53,4 @@ Use ISO dates (`YYYY-MM-DD`) and copy each reference exactly, including case. Re
 | Exit 1 · `gaps` or `empty` | Review the issue codes and their owner. Billing investigates a missing proof. The sender investigates missing, extra, duplicate, failed or pending rows. Both owners reconcile conflicting dates or references. Confirm an empty population separately. |
 | Exit 2 · invalid input | Check the indicated file, scope and limits, then obtain a fresh export. Discard the failed run’s output. |
 
-A legitimate correction uses the owner’s normal evidence procedure. Refresh both inputs and retain a new decision when evidence changes. The offline review reads files only. It emits invoice identifiers for exceptions and keeps the supplier references out of the report.
+When evidence changes, refresh both inputs and record a new decision. The review reads files only and reports invoice identifiers for exceptions, never supplier references.

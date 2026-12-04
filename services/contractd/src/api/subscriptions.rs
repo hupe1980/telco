@@ -75,7 +75,7 @@ pub async fn agent_change(
     Body(cmd): Body<telco_service::remedy::Switch>,
 ) -> Result<Json<serde_json::Value>, Problem> {
     use serde_json::{Value, json};
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     // Serializes changes to this subscription, including ordinary REST changes.
     let account: uuid::Uuid=sqlx::query_scalar("SELECT c.billing_account_id FROM subscriptions s JOIN contracts c ON c.id=s.contract_id WHERE s.id=$1 FOR UPDATE OF s,c")
         .bind(cmd.subscription).fetch_optional(&mut *tx).await?.ok_or_else(||Problem::not_found("Anschluss"))?;

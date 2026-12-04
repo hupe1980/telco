@@ -27,6 +27,7 @@ const ZONE: &str = "Europe/Berlin";
 const AGREED: &str = "agreed";
 const FAILED: &str = "failed";
 const DONE: &str = "done";
+const CALLED_OFF: &str = "called-off";
 
 fn invalid() -> Problem {
     Problem::invalid(
@@ -45,6 +46,11 @@ fn missing() -> Problem {
 }
 fn bounded(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
+}
+/// The profile's `Instant`: RFC 3339 in UTC, ending in `Z`.
+fn instant(s: &str) -> bool {
+    s.ends_with('Z')
+        && time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).is_ok()
 }
 fn hhmm(s: &str) -> bool {
     s.len() == 5
@@ -105,15 +111,60 @@ fn dates_for(reports: &[Value], kind: &str) -> std::collections::BTreeSet<String
         .collect()
 }
 
-/// An incident date needs both an agreement and a failed visit. The operator resolves
-/// conflicting dates or accounts before an award can use the rule for a specific day.
+/// A call-off decides alone: beside a failed or done visit, or told two ways, it needs a
+/// finding. The day called off is the latest agreement's day, in the order the reports were
+/// recorded. The provider's side (the firm or its client) calling off that day missed the
+/// appointment; the customer calling off is the customer's own doing; a call-off that does
+/// not say who and when, or that falls on another day, needs a finding.
+fn called_off(reports: &[Value], agreed_on: Option<&str>) -> (&'static str, Option<Date>) {
+    let mut calloffs = reports.iter().filter(|r| r["kind"] == CALLED_OFF);
+    let Some(first) = calloffs.next() else {
+        return ("review", None);
+    };
+    let told = |r: &Value| (r["data"]["on"].clone(), r["data"]["by"].clone());
+    if reports
+        .iter()
+        .any(|r| r["kind"] == FAILED || r["kind"] == DONE)
+        || calloffs.any(|r| told(r) != told(first))
+        || reports
+            .iter()
+            .any(|r| r["kind"] == CALLED_OFF && r["data"]["disputed"] == true)
+        || first["data"]["cancelled_at"].as_str().is_none()
+        || !matches!(first["data"]["responsible"], Value::Null)
+            && first["data"]["responsible"] != first["data"]["by"]
+    {
+        return ("review", None);
+    }
+    match (first["data"]["by"].as_str(), agreed_on) {
+        (Some("customer"), _) => ("closed", None),
+        (Some("firm" | "client"), Some(day)) if first["data"]["on"].as_str() == Some(day) => {
+            ("proposed", period::parse_date(day).ok())
+        }
+        _ => ("review", None),
+    }
+}
+
+/// An incident date needs both an agreement and a failed visit, or a call-off of the agreed
+/// day. The operator resolves conflicting dates or accounts before an award can use the
+/// rule for a specific day.
 fn assessment(
     reports: &[Value],
     decision: Option<&Value>,
 ) -> (&'static str, Option<Date>, Vec<String>) {
     let agreed = dates_for(reports, AGREED);
     let failed = dates_for(reports, FAILED);
-    let candidates: Vec<String> = agreed.intersection(&failed).cloned().collect();
+    let agreed_on = reports
+        .iter()
+        .rev()
+        .find(|r| r["kind"] == AGREED)
+        .and_then(|r| r["data"]["on"].as_str());
+    let calloff = reports.iter().any(|r| r["kind"] == CALLED_OFF);
+    let mut candidates: std::collections::BTreeSet<String> =
+        agreed.intersection(&failed).cloned().collect();
+    if calloff {
+        candidates.extend(agreed_on.map(str::to_owned));
+    }
+    let candidates: Vec<String> = candidates.into_iter().collect();
     let complete = reports.iter().any(|r| r["kind"] == DONE);
     if let Some(d) = decision {
         let date = d["incident_on"]
@@ -128,6 +179,10 @@ fn assessment(
             date,
             candidates,
         );
+    }
+    if calloff {
+        let (state, incident) = called_off(reports, agreed_on);
+        return (state, incident, candidates);
     }
     if failed.is_empty() || candidates.is_empty() {
         return (
@@ -190,7 +245,7 @@ impl Case {
 }
 
 async fn locked(s: &AppState, id: Uuid) -> Result<Transaction<'_, Postgres>, Problem> {
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 58))")
         .bind(id.to_string())
         .execute(&mut *tx)
@@ -309,9 +364,9 @@ pub(super) struct Evidence {
 }
 
 /// `appointment@1`, member for member. Presence matters to the profile's conditions, so
-/// every optional member stays an `Option`.
+/// every optional member stays an `Option`. A role contract is read tolerantly: a member the
+/// profile gained after this reader is ignored and never stored.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Visit {
     profile: String,
     client_reference: String,
@@ -320,20 +375,21 @@ struct Visit {
     on: ZonedDate,
     from: Option<String>,
     until: Option<String>,
+    half_day: Option<HalfDay>,
     performer: Option<String>,
     reason: Option<String>,
+    cancelled_at: Option<String>,
+    cancelled_by: Option<Canceller>,
     responsible: Option<Party>,
     disputed: Option<bool>,
     // Sender detail beyond the profile: checked for shape, never stored.
     extensions: Option<std::collections::BTreeMap<String, serde_json::Map<String, Value>>>,
 }
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct VisitId {
     id: String,
 }
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct ZonedDate {
     #[serde(with = "period::date_str")]
     date: Date,
@@ -355,6 +411,21 @@ enum Party {
     Customer,
     Nobody,
 }
+/// Who called a visit off: the firm that was to come, its client (the provider that ordered
+/// the visit) or the customer.
+#[derive(Deserialize, Serialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Canceller {
+    Firm,
+    Client,
+    Customer,
+}
+#[derive(Deserialize, Serialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum HalfDay {
+    Morning,
+    Afternoon,
+}
 
 /// One accepted report as stored: the kind the case decides by and the profile's facts.
 #[derive(Serialize)]
@@ -366,9 +437,16 @@ struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    half_day: Option<HalfDay>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     performer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
+    /// Who called the visit off (`cancelled_by`); a call-off only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by: Option<Canceller>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cancelled_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     responsible: Option<Party>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -437,16 +515,10 @@ impl Evidence {
             Status::Confirmed => AGREED,
             Status::Completed => DONE,
             Status::Failed => FAILED,
-            Status::Cancelled => {
-                return Err(refused(
-                    "appointment.cancelled",
-                    "Abgesagte Termine nimmt der Terminfall nicht an.",
-                    "Ob eine Absage als versäumter Termin gilt, prüft der Kundenservice am Fall.",
-                    "/data/status",
-                ));
-            }
+            Status::Cancelled => CALLED_OFF,
         };
         let agreed = a.status == Status::Confirmed;
+        let cancelled = a.status == Status::Cancelled;
         let visit = a.appointment.map(|v| v.id);
         let valid = a.profile == "appointment@1"
             && a.extensions
@@ -459,10 +531,13 @@ impl Evidence {
             && a.from.as_deref().is_none_or(hhmm)
             && a.until.as_deref().is_none_or(hhmm)
             && !matches!((&a.from, &a.until), (Some(f), Some(u)) if f >= u)
+            && (a.half_day.is_none() || a.from.is_none() && a.until.is_none())
+            && a.cancelled_at.as_deref().is_none_or(instant)
+            && (cancelled || a.cancelled_at.is_none() && a.cancelled_by.is_none())
             && if agreed {
                 a.reason.is_none() && a.responsible.is_none() && a.disputed.is_none()
             } else {
-                a.from.is_none() && a.until.is_none() && a.on.date <= today
+                a.from.is_none() && a.until.is_none() && a.half_day.is_none() && a.on.date <= today
             };
         if !valid {
             return Err(invalid().pointer("/data"));
@@ -473,8 +548,11 @@ impl Evidence {
                 on: a.on.date,
                 from: a.from,
                 until: a.until,
+                half_day: a.half_day,
                 performer: a.performer,
                 reason: a.reason,
+                by: a.cancelled_by,
+                cancelled_at: a.cancelled_at,
                 responsible: a.responsible,
                 disputed: a.disputed.unwrap_or(false),
                 appointment: visit,
@@ -576,7 +654,10 @@ pub(super) async fn decide(
         (None, _, false)
             if !dates.is_empty()
                 || matches!(previous.state, "review" | "closed")
-                    && previous.reports().iter().any(|r| r["kind"] == FAILED) =>
+                    && previous
+                        .reports()
+                        .iter()
+                        .any(|r| r["kind"] == FAILED || r["kind"] == CALLED_OFF) =>
         {
             None
         }
@@ -810,7 +891,9 @@ mod tests {
             "../../../../schemas/profiles/appointment@1.invalid.json"
         ))
         .unwrap();
-        for case in cases {
+        // A member the profile does not know is refused by the schema but ignored by a
+        // tolerant reader: those cases bind producers only.
+        for case in cases.iter().filter(|c| c["for"] != "producer") {
             let mut data = example();
             for (k, v) in case["set"].as_object().into_iter().flatten() {
                 data[k] = v.clone();
@@ -844,12 +927,9 @@ mod tests {
         let mut zone = example();
         zone["on"]["zone"] = json!("Europe/Vienna");
         assert_eq!(code(&event(zone)), "appointment.zone");
-        let mut cancelled = example();
-        cancelled["status"] = json!("cancelled");
-        assert_eq!(code(&event(cancelled)), "appointment.cancelled");
-        let mut unknown = example();
-        unknown["firm"] = json!("Alt");
-        let refusal = event(unknown)
+        let mut bad = example();
+        bad["performer"] = json!("x".repeat(121));
+        let refusal = event(bad)
             .accept(CASE.parse().unwrap(), TODAY)
             .err()
             .unwrap();
@@ -861,47 +941,221 @@ mod tests {
     }
 
     #[test]
-    fn statuses_map_to_kinds_and_results_must_have_occurred() {
-        let visit = |status: &str, on: &str, extra: Value| {
-            let mut d = json!({"profile":"appointment@1","client_reference":CASE,"status":status,
-                               "on":{"date":on,"zone":"Europe/Berlin"}});
-            d.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            event(d)
+    fn unknown_members_are_ignored_and_never_stored() {
+        let mut later = example();
+        later["firm"] = json!("Alt");
+        later["appointment"]["crew"] = json!("B-2");
+        later["on"]["offset"] = json!("+01:00");
+        let (kind, report) = event(later).accept(CASE.parse().unwrap(), TODAY).unwrap();
+        assert_eq!(kind, FAILED);
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            json!({"on":"2026-11-04","performer":"Elektro Muster GmbH","reason":"Niemand angetroffen.",
+                   "responsible":"customer","appointment":"visit-3301"})
+        );
+    }
+
+    fn visit(status: &str, on: &str, extra: &Value) -> Evidence {
+        let mut d = json!({"profile":"appointment@1","client_reference":CASE,"status":status,
+                           "on":{"date":on,"zone":"Europe/Berlin"}});
+        d.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        event(d)
+    }
+
+    #[test]
+    fn a_call_off_is_stored_with_who_and_when_and_the_profile_rules_hold() {
+        let accept = |e: Evidence| e.accept(CASE.parse().unwrap(), TODAY);
+        let (kind, report) = accept(visit(
+            "cancelled",
+            "2026-11-04",
+            &json!({"cancelled_at":"2026-11-04T06:15:00Z","cancelled_by":"firm","reason":"Monteur erkrankt."}),
+        ))
+        .unwrap();
+        assert_eq!(kind, CALLED_OFF);
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            json!({"on":"2026-11-04","reason":"Monteur erkrankt.","by":"firm",
+                   "cancelled_at":"2026-11-04T06:15:00Z"})
+        );
+        // Neither who nor when: accepted, stored as told, and left to a finding.
+        let (kind, report) = accept(visit("cancelled", "2026-11-04", &json!({}))).unwrap();
+        assert_eq!(kind, CALLED_OFF);
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            json!({"on":"2026-11-04"})
+        );
+        let refused = |e: Evidence| accept(e).err().map(|p| p.code());
+        for (status, extra) in [
+            ("cancelled", json!({"cancelled_at":"gestern"})),
+            (
+                "cancelled",
+                json!({"cancelled_at":"2026-11-04T07:15:00+01:00"}),
+            ),
+            ("cancelled", json!({"cancelled_by":"dso"})),
+            ("cancelled", json!({"half_day":"morning"})),
+            ("failed", json!({"cancelled_by":"firm"})),
+            ("completed", json!({"cancelled_at":"2026-11-04T06:15:00Z"})),
+            ("confirmed", json!({"cancelled_by":"customer"})),
+            ("confirmed", json!({"half_day":"morning","from":"08:00"})),
+            ("confirmed", json!({"half_day":"evening"})),
+        ] {
+            assert_eq!(
+                refused(visit(status, "2026-11-04", &extra)),
+                Some("appointment.invalid"),
+                "{status} {extra}"
+            );
+        }
+        assert_eq!(
+            refused(visit(
+                "cancelled",
+                "2026-11-05",
+                &json!({"cancelled_at":"2026-11-04T06:15:00Z","cancelled_by":"firm"})
+            )),
+            Some("appointment.invalid"),
+            "a call-off is not told before the day it happened"
+        );
+        let (kind, report) = accept(visit(
+            "confirmed",
+            "2026-11-06",
+            &json!({"half_day":"afternoon"}),
+        ))
+        .unwrap();
+        assert_eq!(kind, AGREED);
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            json!({"on":"2026-11-06","half_day":"afternoon"})
+        );
+    }
+
+    #[test]
+    fn a_provider_call_off_of_the_agreed_day_is_a_missed_appointment() {
+        let agreed = |on: &str| json!({"kind":AGREED,"data":{"on":on}});
+        let off = |on: &str, by: &str| json!({"kind":CALLED_OFF,"data":{"on":on,"by":by,"cancelled_at":"2026-11-04T06:15:00Z"}});
+        let day = Some(date!(2026 - 11 - 04));
+        let check = |rows: &[Value]| {
+            let (state, incident, _) = assessment(rows, None);
+            (state, incident)
         };
+        for by in ["firm", "client"] {
+            assert_eq!(
+                check(&[agreed("2026-11-04"), off("2026-11-04", by)]),
+                ("proposed", day)
+            );
+            // Out of order: the agreement arrives after the call-off.
+            assert_eq!(
+                check(&[off("2026-11-04", by), agreed("2026-11-04")]),
+                ("proposed", day)
+            );
+        }
+        assert_eq!(
+            check(&[agreed("2026-11-04"), off("2026-11-04", "customer")]),
+            ("closed", None)
+        );
+        // The day called off is the latest agreement's day.
+        assert_eq!(
+            check(&[
+                agreed("2026-11-03"),
+                agreed("2026-11-04"),
+                off("2026-11-04", "firm")
+            ]),
+            ("proposed", day)
+        );
+        assert_eq!(
+            check(&[
+                agreed("2026-11-04"),
+                agreed("2026-11-06"),
+                off("2026-11-04", "firm")
+            ]),
+            ("review", None)
+        );
+        // No agreement, or another day: a finding decides.
+        assert_eq!(check(&[off("2026-11-04", "firm")]), ("review", None));
+        assert_eq!(
+            check(&[agreed("2026-11-05"), off("2026-11-04", "firm")]),
+            ("review", None)
+        );
+        // Who or when missing: review.
+        let mut anonymous = off("2026-11-04", "firm");
+        anonymous["data"].as_object_mut().unwrap().remove("by");
+        assert_eq!(check(&[agreed("2026-11-04"), anonymous]), ("review", None));
+        let mut timeless = off("2026-11-04", "firm");
+        timeless["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("cancelled_at");
+        assert_eq!(check(&[agreed("2026-11-04"), timeless]), ("review", None));
+        // Told two ways, disputed, or beside a visit result: review.
+        assert_eq!(
+            check(&[
+                agreed("2026-11-04"),
+                off("2026-11-04", "firm"),
+                off("2026-11-04", "customer")
+            ]),
+            ("review", None)
+        );
+        let mut disputed = off("2026-11-04", "firm");
+        disputed["data"]["disputed"] = json!(true);
+        assert_eq!(check(&[agreed("2026-11-04"), disputed]), ("review", None));
+        let mut blamed = off("2026-11-04", "firm");
+        blamed["data"]["responsible"] = json!("customer");
+        assert_eq!(check(&[agreed("2026-11-04"), blamed]), ("review", None));
+        assert_eq!(
+            check(&[
+                agreed("2026-11-04"),
+                off("2026-11-04", "firm"),
+                report(FAILED, "firm", false)
+            ]),
+            ("review", None)
+        );
+        assert_eq!(
+            check(&[
+                agreed("2026-11-04"),
+                off("2026-11-04", "firm"),
+                report(DONE, "", false)
+            ]),
+            ("review", None)
+        );
+        // The latest agreement's day is the day a finding can name.
+        let rows = [agreed("2026-11-04"), off("2026-11-05", "firm")];
+        assert_eq!(assessment(&rows, None).2, vec!["2026-11-04".to_owned()]);
+    }
+
+    #[test]
+    fn statuses_map_to_kinds_and_results_must_have_occurred() {
         let kind = |e: Evidence| e.accept(CASE.parse().unwrap(), TODAY).map(|(k, _)| k).ok();
         let slot = json!({"from":"09:30","until":"11:00"});
-        assert_eq!(kind(visit("confirmed", "2026-11-05", slot)), Some(AGREED));
+        assert_eq!(kind(visit("confirmed", "2026-11-05", &slot)), Some(AGREED));
         assert_eq!(
-            kind(visit("completed", "2026-11-04", json!({}))),
+            kind(visit("completed", "2026-11-04", &json!({}))),
             Some(DONE)
         );
         assert_eq!(
             kind(visit(
                 "failed",
                 "2026-11-04",
-                json!({"responsible":"firm","disputed":true})
+                &json!({"responsible":"firm","disputed":true})
             )),
             Some(FAILED)
         );
-        assert_eq!(kind(visit("failed", "2026-11-05", json!({}))), None);
+        assert_eq!(kind(visit("failed", "2026-11-05", &json!({}))), None);
         assert_eq!(
             kind(visit(
                 "confirmed",
                 "2026-11-05",
-                json!({"from":"11:00","until":"09:30"})
+                &json!({"from":"11:00","until":"09:30"})
             )),
             None
         );
         assert_eq!(
-            kind(visit("confirmed", "2026-11-05", json!({"disputed":false}))),
+            kind(visit("confirmed", "2026-11-05", &json!({"disputed":false}))),
             None
         );
         let (_, report) = visit(
             "failed",
             "2026-11-04",
-            json!({"extensions":{"de.fieldlink":{"job":"J-1"}}}),
+            &json!({"extensions":{"de.fieldlink":{"job":"J-1"}}}),
         )
         .accept(CASE.parse().unwrap(), TODAY)
         .unwrap();
@@ -913,7 +1167,7 @@ mod tests {
             kind(visit(
                 "failed",
                 "2026-11-04",
-                json!({"extensions":{"De.x":{}}})
+                &json!({"extensions":{"De.x":{}}})
             )),
             None
         );
@@ -921,7 +1175,7 @@ mod tests {
             kind(visit(
                 "failed",
                 "2026-11-04",
-                json!({"extensions":{"de.x":1}})
+                &json!({"extensions":{"de.x":1}})
             )),
             None
         );

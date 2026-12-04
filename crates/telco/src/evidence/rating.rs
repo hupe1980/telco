@@ -2,7 +2,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use telco_core::{Decimal, Period, PeriodState, PriceBook, Subscription, UsageRecord};
+use telco_core::{Period, PeriodState, PriceBook, Subscription, UsageRecord};
 
 const MAX_MODELS: usize = 64;
 const MAX_BYTES: usize = 64 * 1024;
@@ -187,8 +187,9 @@ fn call(book: &PriceBook, seconds: u64) -> Result<(u32, u32), String> {
         .and_then(|q| u32::try_from(q.units).ok())
         .ok_or_else(refused)?;
     let total = telco_core::totals(book, &rated.charges).map_err(|_| refused())?;
-    let cents = u32::try_from(total.gross * Decimal::ONE_HUNDRED)
-        .map_err(|_| "Centbetrag des Tarifprüffalls außerhalb des Wertebereichs.".to_owned())?;
+    let cents = telco_core::money::minor_units(total.gross)
+        .and_then(|c| u32::try_from(c).ok())
+        .ok_or_else(|| "Centbetrag des Tarifprüffalls außerhalb des Wertebereichs.".to_owned())?;
     Ok((cents, billed))
 }
 

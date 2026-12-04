@@ -1,0 +1,18 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.usage.batch-reconciled.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.usage.batch-reconciled",
+  "description": "A voice batch has its final redacted receipt.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The batch UUID.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id"
+  ]
+}

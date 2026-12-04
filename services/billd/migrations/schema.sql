@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     mandate_reference  text CHECK (mandate_reference IS NULL OR length(mandate_reference) BETWEEN 1 AND 35),
     mandate_signed_on  date,
     iban_masked        text CHECK (iban_masked IS NULL OR iban_masked ~ '^[A-Z]{2}…[A-Z0-9]{4}$'),
-    source_event       uuid NOT NULL
+    source_event       text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS accounts_by_customer ON accounts (customer_id);
 
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS contracts (
     state                    text NOT NULL,
     termination_effective_on date,
     ended_on                 date,
-    source_event             uuid NOT NULL
+    source_event             text NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS subscriptions (
@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     state        text NOT NULL,
     active_from  date,
     ends_on      date,
-    source_event uuid NOT NULL
+    source_event text NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS plan_slices (

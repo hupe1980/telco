@@ -116,7 +116,7 @@ pub async fn begin(
             return Err("Installiertes Preisbuch weicht vom freigegebenen Paket ab.".into());
         }
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     lock(&mut tx).await?;
     let fingerprint = crate::billing::sha256_hex(package);
     let existing: Option<(String, String, Value, Date)> =
@@ -239,7 +239,7 @@ pub async fn finish(
     subscriptions: &BTreeMap<String, Uuid>,
     previous: &[BillCharge],
 ) -> Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     lock(&mut tx).await?;
     let row: Option<(Date, bool)> =
         sqlx::query_as("SELECT first_live,ready FROM migration_cutover WHERE digest=$1 AND package_hash=$2 FOR UPDATE")

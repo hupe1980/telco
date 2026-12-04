@@ -31,9 +31,6 @@ pub const SCHEMA: Schema = Schema {
 };
 pub const OPENAPI: &str = include_str!("../openapi.yaml");
 pub const ROUTES: &[(&str, &str)] = &[
-    ("GET", "/health"),
-    ("GET", "/health/live"),
-    ("GET", "/health/ready"),
     ("GET", "/openapi.yaml"),
     ("GET", "/clock"),
     ("PUT", "/clock"),
@@ -54,6 +51,8 @@ pub struct App {
     pub token: String,
     pub plan: Arc<Plan>,
     pub protected: Option<Arc<evn::Protection>>,
+    /// The `source` of usaged's events: `urn:telco:usaged`, or under `TELCO_SOURCE`.
+    pub source: String,
 }
 impl App {
     pub fn today(&self) -> Date {
@@ -82,7 +81,7 @@ async fn events(
     >,
 ) -> Result<Json<telco_service::feed::Feed>, Problem> {
     Ok(Json(
-        telco_service::feed::page(&s.pool, telco_events::sources::USAGED, &q, &c).await?,
+        telco_service::feed::page(&s.pool, &s.source, &q, &c).await?,
     ))
 }
 pub fn router(s: App, keys: Keys) -> Router {
@@ -96,7 +95,8 @@ pub fn router(s: App, keys: Keys) -> Router {
     if s.clock.is_test() {
         r = r.route("/clock", get(clock).put(set_clock));
     }
-    r.route_layer(middleware::from_fn_with_state(keys, require_key))
+    let router = r
+        .route_layer(middleware::from_fn_with_state(keys, require_key))
         .layer(middleware::map_response(|mut res: Response| async move {
             res.headers_mut().insert(
                 header::CACHE_CONTROL,
@@ -109,15 +109,6 @@ pub fn router(s: App, keys: Keys) -> Router {
             res
         }))
         .route(
-            "/health",
-            get(|| async { Json(json!({"status":"ok","service":"usaged"})) }),
-        )
-        .route("/health/live", get(telco_service::health::live))
-        .route(
-            "/health/ready",
-            get(|State(s): State<App>| async move { telco_service::health::ready(&s.pool).await }),
-        )
-        .route(
             "/openapi.yaml",
             get(|| async { ([(header::CONTENT_TYPE, "application/yaml")], OPENAPI) }),
         )
@@ -129,5 +120,6 @@ pub fn router(s: App, keys: Keys) -> Router {
                 "Diese Methode ist hier nicht verfügbar.",
             )
         })
-        .with_state(s)
+        .with_state(s);
+    telco_service::ops::instrument(router, "usaged")
 }

@@ -169,7 +169,7 @@ const EDGE = {
     ],
     next: null,
   },
-  "/api/contractd/health": {
+  "/api/contractd/status": {
     today: "2026-11-02",
     service: "contractd",
     status: "ok",
@@ -209,6 +209,7 @@ const EDGE = {
     country: "DE",
     consumer: true,
     salutation: "sie",
+    erased_on: null,
   },
   [`/api/contractd/billing-accounts/${A}/contracts`]: [
     {

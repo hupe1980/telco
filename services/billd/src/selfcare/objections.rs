@@ -63,7 +63,7 @@ pub(super) async fn submit(
     if input.line >= lines {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("INSERT INTO bill_objections(id,bill,line,reason,received_on) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING")
         .bind(id).bind(bill).bind(input.line).bind(input.reason.trim()).bind(s.today()).execute(&mut *tx).await?;
     let q = format!("{SELECT} WHERE o.id=$1 AND o.bill=$2 AND o.line=$3 AND o.reason=$4");
@@ -92,7 +92,7 @@ pub(super) async fn answer(
     if !prose(&input.answer) {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let original: Uuid = sqlx::query_scalar("SELECT bill FROM bill_objections WHERE id=$1")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -163,7 +163,7 @@ pub(super) async fn resolve(
     {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query(
         "INSERT INTO bill_objection_resolutions(objection, reference, resolved_on)
         SELECT id,$2,$3 FROM bill_objections WHERE id=$1 ON CONFLICT DO NOTHING",

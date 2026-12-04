@@ -27,7 +27,10 @@ jobs:
       - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: just,zola@0.23.4,cargo-deny
+      # The browser checks below serve this build from loopback, so its links point there.
       - run: just ci
+        env:
+          TELCO_SITE_BASE_URL: http://localhost:1111
       - name: Check playground downloads with the native CLI
         run: |
           npm ci --prefix web/desk

@@ -1,0 +1,32 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.ended.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.contract.ended",
+  "description": "The contract ended.",
+  "type": "object",
+  "properties": {
+    "ended_on": {
+      "description": "Its last day.",
+      "$ref": "#/$defs/Date"
+    },
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "ended_on"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "examples": [
+        "2026-10-05"
+      ]
+    }
+  }
+}

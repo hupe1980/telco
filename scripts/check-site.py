@@ -95,7 +95,7 @@ def check(public):
 
     assets = [
         (path, public / path.relative_to(ROOT))
-        for path in (ROOT / "schemas/events").glob("*.json")
+        for path in (ROOT / "schemas/events/v1").glob("*.json")
     ]
     for name in ("review.json", "tariffs.json"):
         assets.append((ROOT / "samples/assurance" / name, public / "examples/assurance" / name))

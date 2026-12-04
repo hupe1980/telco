@@ -185,8 +185,10 @@ pub fn totals_for(prices: Prices, charges: &[Charge]) -> Result<Totals, Refusal>
                 (net, vat, sum)
             }
             Prices::Net => {
-                let vat = round_line(sum * rate / Decimal::ONE_HUNDRED);
-                (sum, vat, sum + vat)
+                let vat = crate::money::vat_on_net(sum, rate).ok_or_else(|| {
+                    Refusal::new(codes::RATE_OVERFLOW, format!("VAT on net at {rate} %"))
+                })?;
+                (sum, vat, sum.checked_add(vat).ok_or_else(overflow)?)
             }
         };
         by_rate.push(RateTotal {
@@ -220,12 +222,16 @@ fn overflow() -> Refusal {
     Refusal::new(codes::RATE_OVERFLOW, "a total is out of range")
 }
 
+fn vat(rate: Decimal) -> Result<Vat, Refusal> {
+    Vat::standard(Percent::new(rate))
+        .map_err(|e| Refusal::new(codes::RATE_OVERFLOW, format!("VAT rate {rate}: {e}")))
+}
+
 fn extract(gross: Decimal, rate: Decimal) -> Result<(Decimal, Decimal), Refusal> {
     if rate.is_zero() {
         return Ok((gross, Decimal::ZERO));
     }
-    let vat = Vat::standard(Percent::new(rate))
-        .map_err(|e| Refusal::new(codes::RATE_OVERFLOW, format!("VAT rate {rate}: {e}")))?;
+    let vat = vat(rate)?;
     let (net, tax) = split_gross(gross, &vat, AmountScale::EN16931)
         .map_err(|e| Refusal::new(codes::RATE_OVERFLOW, format!("VAT extraction: {e}")))?;
     Ok((net.to_decimal(), tax.to_decimal()))

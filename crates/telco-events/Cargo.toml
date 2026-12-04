@@ -25,7 +25,7 @@ base64     = { workspace = true, optional = true }
 subtle     = { workspace = true, optional = true }
 
 [features]
-# The JSON Schema of every payload (`schema(kind)`), for the committed `schemas/events/`.
+# The JSON Schema of every payload (`schema(kind)`), for the committed `schemas/events/v1/`.
 schema = ["dep:schemars"]
 # Standard Webhooks signing and verification, for a subscriber's endpoint.
 webhook = ["dep:hmac", "dep:sha2", "dep:base64", "dep:subtle"]

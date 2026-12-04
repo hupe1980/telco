@@ -53,6 +53,67 @@ pub fn round_line(amount: Decimal) -> Decimal {
     r
 }
 
+/// An amount as whole cents, exactly, for a payment, a wallet or a ledger that counts
+/// minor units. `None` when the amount has a non-zero digit past the cent or is out of
+/// range: a fraction of a cent is refused, never truncated.
+///
+/// ```
+/// use rust_decimal::Decimal;
+/// use telco_core::money::minor_units;
+///
+/// assert_eq!(minor_units(Decimal::new(-1230, 2)), Some(-1230));
+/// assert_eq!(minor_units(Decimal::new(5, 0)), Some(500));
+/// assert_eq!(minor_units(Decimal::new(10005, 3)), None);
+/// ```
+pub fn minor_units(amount: Decimal) -> Option<i64> {
+    let exact = billing::Amount::<5>::from_decimal(amount).ok()?;
+    billing::AmountScale::EN16931.minor_units(exact).ok()
+}
+
+/// VAT on a net sum at `rate` percent: `round(net × rate / 100)` to the cent, half away
+/// from zero, exactly once. `None` when the net or the rate is out of range.
+///
+/// ```
+/// use rust_decimal::Decimal;
+/// use telco_core::money::vat_on_net;
+///
+/// assert_eq!(vat_on_net(Decimal::new(5039, 2), Decimal::new(19, 0)), Some(Decimal::new(957, 2)));
+/// assert_eq!(vat_on_net(Decimal::new(-5039, 2), Decimal::new(19, 0)), Some(Decimal::new(-957, 2)));
+/// assert_eq!(vat_on_net(Decimal::new(5039, 2), Decimal::ZERO), Some(Decimal::new(0, 2)));
+/// ```
+pub fn vat_on_net(net: Decimal, rate: Decimal) -> Option<Decimal> {
+    let scale = billing::AmountScale::EN16931;
+    if rate.is_zero() {
+        return scale.round(Decimal::ZERO).ok();
+    }
+    let base = billing::Amount::<5>::from_decimal(net).ok()?;
+    let vat = billing::Vat::standard(billing::Percent::new(rate)).ok()?;
+    scale.decimal(vat.tax(base, scale).ok()?).ok()
+}
+
+/// The net of each gross line of one VAT rate, to the cent: together they are exactly
+/// the net that extracting VAT from the lines' sum leaves, each within a cent of its own
+/// exact share (largest remainder). Lines may be negative, as a discount is. `None` when
+/// a line has a fraction of a cent or the rate is out of range.
+///
+/// ```
+/// use rust_decimal::Decimal;
+/// use telco_core::money::gross_line_nets;
+///
+/// let gross = [Decimal::new(4999, 2), Decimal::new(499, 2), Decimal::new(-500, 2)];
+/// let nets = gross_line_nets(&gross, Decimal::new(19, 0)).unwrap();
+/// assert_eq!(nets, [Decimal::new(4201, 2), Decimal::new(419, 2), Decimal::new(-420, 2)]);
+/// ```
+pub fn gross_line_nets(gross: &[Decimal], rate: Decimal) -> Option<Vec<Decimal>> {
+    let scale = billing::AmountScale::EN16931;
+    if rate.is_zero() {
+        return gross.iter().map(|g| scale.round(*g).ok()).collect();
+    }
+    let vat = billing::Vat::standard(billing::Percent::new(rate)).ok()?;
+    let (nets, _) = billing::split_gross_lines(gross, &vat, scale).ok()?;
+    nets.into_iter().map(|n| scale.decimal(n).ok()).collect()
+}
+
 /// German money: `1.234,56 €`, `−30,00 €`.
 ///
 /// ```

@@ -13,6 +13,11 @@ The private scaffold the telco services share (not published). Each service sele
   CloudEvents feed and the event catalogue;
 - `webhook`, `delivery`, `inbox` — Standard Webhooks signing and verification, ordered
   delivery with a cursor and back-off, an inbox that takes each event once;
+- `source`, `provenance`, `roles` — the events' `source` (`TELCO_SOURCE`), their
+  `correlationid`, `causationid`, `authtype` and `authid`, and the open-utility-stack
+  role contracts;
+- `ops`, `health` — the operations listener (`TELCO_OPS_LISTEN`): `/livez`, `/readyz`,
+  `/metrics`;
 - `mcp`, `slots` — stateless MCP at `/mcp`, bounded typesetting.
 
 To embed telco, use the published crates `telco-core`, `telco-events` and `telco-render`.

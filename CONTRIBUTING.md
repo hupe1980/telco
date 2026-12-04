@@ -40,6 +40,8 @@ CI also runs the packaged services in Docker.
   amount in an event's data.
 - **"Today" is the injected clock**, never the database's or the wall's
   (`check-sql-clock`); only `telco-service`'s `clock.rs` reads the wall clock.
+- **Cents come from `telco_core::money::minor_units`**, never `amount × 100` and a cast,
+  which truncates a fraction of a cent (`check-cents`).
 - **Workflows pin actions to a commit SHA** (`check-actions`).
 - **Every legal rule id is in the catalogue** with a primary source (`check-citations`).
 
@@ -50,7 +52,7 @@ Edit the Zola sources in `site/content/`. Site recipes need Zola, rsync and Pyth
 - `just site-serve` previews HTML live from a temporary directory; set `TELCO_SITE_PORT` for a second preview. `just site-assets` refreshes Markdown and schema downloads meanwhile.
 - `just site-check` is the release check: it builds `target/site/` and verifies source links, canonical URLs, search, Markdown downloads, event schemas and the playground module. `python3 scripts/check-site.py` rechecks a built directory.
 - The tariff playground: with a preview running and the Desk's npm dependencies installed, `cargo build -p telco`, then `node scripts/test-playground.mjs [URL]` checks every browser download against the native CLI, including a one-cent failure, keyboard and accessibility. Set `CHROME_PATH` for a system browser.
-- To deploy, `TELCO_SITE_BASE_URL=https://docs.example.org/telco just site` and serve `target/site/` there (default origin `http://localhost:1111`).
+- To deploy, `TELCO_SITE_BASE_URL=https://docs.example.org/telco just site` and serve `target/site/` there (default origin `https://hupe1980.github.io/telco`).
 
 ## Licence
 

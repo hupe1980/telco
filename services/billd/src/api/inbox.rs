@@ -19,6 +19,9 @@ use super::AppState;
 use crate::projection::{self, Applied, ApplyError};
 use crate::source::{Kind, Subject};
 
+/// Who signs billd's inbox deliveries: contractd, with `TELCO_INBOX_SECRETS`.
+const SENDER: &str = "contractd";
+
 pub async fn receive(
     State(s): State<AppState>,
     headers: HeaderMap,
@@ -30,14 +33,17 @@ pub async fn receive(
         &body,
         telco_service::webhook::now_unix(),
     )?;
-    let mut tx = s.pool.begin().await?;
-    if inbox::seen(&mut tx, &event).await? {
+    // Whatever this delivery causes continues the sender's chain.
+    let mut tx = telco_service::provenance::Provenance::delivery(&event, SENDER)
+        .begin(&s.pool)
+        .await?;
+    if inbox::seen(&mut tx, SENDER, &event).await? {
         return Ok(Json(json!({ "outcome": Outcome::Duplicate })));
     }
     let wanted = super::CONSUMES
         .iter()
         .any(|p| telco_events::matches(p, &event.kind));
-    let outcome = match (wanted, Subject::parse(&event.subject)) {
+    let outcome = match (wanted, target(&event)) {
         (true, subject)
             if matches!(
                 event.kind.as_str(),
@@ -51,7 +57,7 @@ pub async fn receive(
             if subject.kind == Kind::Subscription {
                 crate::billing::lock_usage_accounts(&mut tx, std::iter::once(subject.id)).await?;
             }
-            match projection::apply(&mut tx, &s.source, &subject, event.id).await {
+            match projection::apply(&mut tx, &s.source, &subject, &event.id).await {
                 Ok(Applied::Applied) => {
                     if subject.kind == Kind::Subscription
                         && event.kind == telco_events::subscription::PLAN_CHANGED
@@ -74,12 +80,27 @@ pub async fn receive(
         }
         _ => Outcome::Ignored,
     };
-    if !inbox::claim(&mut tx, &event, outcome).await? {
+    if !inbox::claim(&mut tx, SENDER, &event, outcome).await? {
         // Taken concurrently by another instance: its transaction holds the effect.
         return Ok(Json(json!({ "outcome": Outcome::Duplicate })));
     }
     tx.commit().await?;
     Ok(Json(json!({ "outcome": outcome })))
+}
+
+/// What an event is about. An erasure (`erasure@1`) never names the person in its
+/// `subject`: the customer is its data's telco-scheme party; every other event names
+/// its aggregate in `subject`.
+fn target(event: &telco_events::CloudEvent) -> Option<Subject> {
+    if event.kind == telco_service::roles::CUSTOMER_ERASED {
+        let party = &event.data["subject"];
+        if party["kind"] != "party" || party["scheme"] != "telco" {
+            return None;
+        }
+        let id = party["id"].as_str()?;
+        return Subject::parse(&format!("customer/{id}"));
+    }
+    event.subject.as_deref().and_then(Subject::parse)
 }
 
 /// An approval is a pointer. All financial facts come from the immutable source
@@ -98,7 +119,7 @@ async fn issue_compensation(
     let (subscription, case, collection, credits, refused) = if event.kind
         == subscription::OUTAGE_CREDIT_APPROVED
     {
-        if event.source != telco_events::sources::CONTRACTD {
+        if event.source != s.hub.source_of(telco_events::sources::CONTRACTD) {
             return Err(invalid());
         }
         let approval: subscription::OutageCreditApproved = event.data().map_err(|_| invalid())?;

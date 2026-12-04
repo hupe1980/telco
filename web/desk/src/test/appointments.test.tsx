@@ -250,3 +250,53 @@ it("records a failed visit in the shared profile and shows where each report cam
     responsible: "firm",
   });
 });
+
+it("records a call-off with who called it off and shows it on the case", async () => {
+  const path = `/api/contractd/appointment-cases/${visit.id}`;
+  const row = {
+    ...visit,
+    state: "proposed",
+    amount: "12.00",
+    rule: "DE-TKG-58-4-appointment",
+    evidence: [
+      visit.evidence[0],
+      {
+        id: "visit-1/off",
+        type: "de.fieldlink.visit.cancelled",
+        kind: "called-off" as const,
+        source: "urn:fieldlink:nord",
+        actor: "fieldlink",
+        recorded_on: "2026-11-04",
+        data: { on: "2026-11-04", by: "firm", cancelled_at: "2026-11-04T06:15:00Z" },
+      },
+    ],
+  };
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (req: Request) => {
+      const p = new URL(req.url).pathname;
+      if (p === `${path}/evidence`) sent.push(await req.json());
+      return Response.json(p.startsWith(path) ? row : {});
+    }),
+  );
+  open(`/terminfaelle/${visit.id}`);
+  expect(await screen.findByText("Termin abgesagt · 04.11.2026")).toBeVisible();
+  expect(screen.getByText(/Abgesagt durch Ausführende Firma am/)).toHaveTextContent(
+    "Abgesagt durch Ausführende Firma am 04.11.2026, 07:15 Uhr",
+  );
+  await userEvent.selectOptions(screen.getByLabelText("Meldung"), "called-off");
+  await userEvent.type(screen.getByLabelText("Tag der Absage"), "2026-11-04");
+  await userEvent.selectOptions(screen.getByLabelText("Abgesagt durch"), "client");
+  await userEvent.type(screen.getByLabelText("Zeitpunkt der Absage (optional)"), "2026-11-04T07:15");
+  await userEvent.click(screen.getByRole("button", { name: "Nachweis speichern" }));
+  await screen.findByText("Nachweis gespeichert.");
+  expect(sent[0]?.data).toEqual({
+    profile: "appointment@1",
+    client_reference: visit.id,
+    status: "cancelled",
+    on: { date: "2026-11-04", zone: "Europe/Berlin" },
+    cancelled_by: "client",
+    cancelled_at: "2026-11-04T06:15:00.000Z",
+  });
+});

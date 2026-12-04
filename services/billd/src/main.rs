@@ -36,7 +36,11 @@ async fn main() -> ExitCode {
         let listen = vars
             .get("TELCO_LISTEN")
             .map_or("127.0.0.1:9402", String::as_str);
-        return telco_service::health::probe(listen).await;
+        return telco_service::health::probe(
+            listen,
+            vars.get("TELCO_OPS_LISTEN").map(String::as_str),
+        )
+        .await;
     }
     let cfg = match config::from_vars(&vars, |p| std::fs::read_to_string(p)) {
         Ok(c) => c,
@@ -84,13 +88,16 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
     tracing::info!(books = books.list().len(), "price books loaded");
     let journal = ledger::Handle::new(&cfg.accounting_url, cfg.booking_token.clone());
     let keys = Keys(Arc::new(c.keys.clone()));
-    let hub = Arc::new(telco_service::webhooks::Hub::new(
-        billd::api::SOURCE,
-        Vec::new(),
-        c.webhook_key.clone(),
-        keys.clone(),
-        c.environment != telco_service::config::Environment::Production,
-    ));
+    let hub = Arc::new(
+        telco_service::webhooks::Hub::new(
+            billd::api::SOURCE,
+            Vec::new(),
+            c.webhook_key.clone(),
+            keys.clone(),
+            c.environment != telco_service::config::Environment::Production,
+        )
+        .with_source(c.source.as_deref()),
+    );
     tokio::spawn(telco_service::delivery::run(
         pool.clone(),
         hub.clone(),
@@ -145,6 +152,7 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         }
     });
 
+    telco_service::ops::spawn(c.ops_listen, "billd", Some(pool.clone())).await?;
     let listener = tokio::net::TcpListener::bind(c.listen).await?;
     tracing::info!(listen = %c.listen, mcp = c.mcp, "listening");
     axum::serve(listener, app)

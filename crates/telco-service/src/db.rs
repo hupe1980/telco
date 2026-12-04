@@ -129,12 +129,24 @@ CREATE TABLE IF NOT EXISTS events (
     seq           bigserial PRIMARY KEY,
     id            uuid NOT NULL UNIQUE,
     type          text NOT NULL,
-    subject       text NOT NULL,
+    -- telco's own events always name their aggregate; a role contract's subject and
+    -- partition key follow the shared profile's envelope table, and may be absent.
+    subject       text,
+    partitionkey  text,
     business_date date NOT NULL,
     data          jsonb NOT NULL DEFAULT '{}',
     -- The seller's order reference the event belongs to (CloudEvents extension
     -- `orderref`); a service that keeps orders fills it, the others leave it empty.
     orderref      text,
+    -- A shared role contract's URN (`urn:open-utility-stack:erasure:1`) when the event
+    -- carries that profile; telco's own schema for the type when empty.
+    dataschema    text,
+    -- Provenance: the chain, the direct cause and who acted, from the writing
+    -- transaction's settings (`provenance::begin`); empty when it set none (a pass).
+    correlationid text DEFAULT NULLIF(current_setting('telco.correlationid', true), ''),
+    causationid   text DEFAULT NULLIF(current_setting('telco.causationid', true), ''),
+    authtype      text DEFAULT NULLIF(current_setting('telco.authtype', true), ''),
+    authid        text DEFAULT NULLIF(current_setting('telco.authid', true), ''),
     recorded_at   timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 

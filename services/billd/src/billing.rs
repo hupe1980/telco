@@ -767,7 +767,7 @@ pub async fn seal(
     period: Period,
     today: Date,
 ) -> Result<Sealed, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     if let Some(outcome) = existing_or_held(&mut tx, account, period).await? {
         return Ok(outcome);
     }
@@ -1025,7 +1025,7 @@ pub async fn credit_note(
             "a credit note needs a reason",
         ));
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     // One credit note at a time per bill. Bills are history: the runtime role may not
     // lock their rows (that needs UPDATE), so the lock is advisory; the unique `cites`
     // still refuses a second note.
@@ -1175,7 +1175,7 @@ pub async fn record_usage(
             "Die Präfixe voice:, mobile: und online: sind reserviert.",
         ));
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let known = lock_usage_accounts(&mut tx, batch.records.iter().map(|r| r.subscription)).await?;
     let mut receipt = UsageReceipt {
         accepted: 0,

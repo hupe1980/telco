@@ -1,0 +1,77 @@
+[
+  {
+    "why": "a rejection without a reason",
+    "set": {
+      "state": "rejected"
+    }
+  },
+  {
+    "why": "a state TMF622 does not have",
+    "set": {
+      "state": "angenommen"
+    }
+  },
+  {
+    "why": "an item action TMF622 does not have",
+    "set": {
+      "items": [
+        {
+          "id": "1",
+          "action": "create",
+          "state": "inProgress"
+        }
+      ]
+    }
+  },
+  {
+    "why": "an instant with an offset instead of Z",
+    "set": {
+      "at": "2026-11-29T11:15:00+01:00"
+    }
+  },
+  {
+    "why": "an empty item list",
+    "set": {
+      "items": []
+    }
+  },
+  {
+    "why": "a reason code with spaces",
+    "set": {
+      "state": "failed",
+      "reason": {
+        "code": "no supply"
+      }
+    }
+  },
+  {
+    "why": "no client reference",
+    "drop": [
+      "client_reference"
+    ]
+  },
+  {
+    "why": "a reason code outside the profile's list (an EBD answer code belongs in the emitter's extension)",
+    "set": {
+      "state": "rejected",
+      "reason": {
+        "code": "a05"
+      }
+    }
+  },
+  {
+    "why": "an item reason code outside the profile's list",
+    "set": {
+      "items": [
+        {
+          "id": "1",
+          "action": "add",
+          "state": "failed",
+          "reason": {
+            "code": "no-capacity"
+          }
+        }
+      ]
+    }
+  }
+]

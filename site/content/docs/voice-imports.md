@@ -17,7 +17,7 @@ Configure a named `switch` key in usaged. Give each switch a separate principal 
 
 Configure `TELCO_BILLD_URL` and `TELCO_MEDIATION_TOKEN` in usaged. Register that token with the `mediation` role in billd. The switch keeps its own credential.
 
-Set `TELCO_VOICE_PLAN` to a TOML file and restart usaged when publishing a new revision. The local estate uses this deliberately narrow example.
+Set `TELCO_VOICE_PLAN` to a TOML file and restart usaged when publishing a new revision. The local estate uses this example:
 
 ```toml
 version = "example-de-1"

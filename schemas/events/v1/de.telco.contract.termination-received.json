@@ -1,0 +1,44 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.contract.termination-received.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.contract.termination-received",
+  "description": "A termination arrived; the data carries the effective date and the rule that decided it.",
+  "type": "object",
+  "properties": {
+    "basis": {
+      "description": "Why that day: `end-of-initial-term`, `renewed-one-month`, `requested`.",
+      "type": "string"
+    },
+    "effective_on": {
+      "description": "The day the contract ends.",
+      "$ref": "#/$defs/Date"
+    },
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "rule": {
+      "description": "The rule that decided, when one did.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "effective_on",
+    "basis"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "examples": [
+        "2026-10-05"
+      ]
+    }
+  }
+}

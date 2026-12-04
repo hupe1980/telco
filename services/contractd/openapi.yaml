@@ -4,9 +4,9 @@ info:
   version: 0.1.0
   description: >-
     Customers, billing accounts, contracts and subscriptions, their lifecycle passes and the
-    renewal notice. Its events (CloudEvents, source urn:telco:contractd) are delivered in
+    renewal notice. Its events (CloudEvents, source urn:telco:contractd or <TELCO_SOURCE>/contractd) are delivered in
     order to each subscriber, signed per Standard Webhooks, and readable on /events. Every
-    request except /health, /health/live, /health/ready, /openapi.yaml, /event-types and the public /kuendigen pages needs a bearer token. Errors
+    request except /openapi.yaml, /event-types, the signed /inbox and the public /kuendigen pages needs a bearer token. Probes and metrics are on the operations listener. Errors
     are RFC 9457 problems with a stable code, the legal rule when a law refused, and a
     fix. /clock exists only with a test clock; /mcp (read-only tools) only with
     TELCO_MCP=on.
@@ -35,6 +35,32 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    ErasureCommand:
+      type: object
+      additionalProperties: false
+      required: [reference, basis]
+      properties:
+        reference: { type: string, minLength: 1, maxLength: 128, pattern: "^[!-~]([ -~]*[!-~])?$", description: The data subject's request as the operator files it }
+        basis: { type: string, enum: [request, retention-ended, consent-withdrawn, objection, order, other] }
+    Erasure:
+      type: object
+      required: [id, customer, reference, basis, actor, erased_on, erased_at, names, retained, event]
+      properties:
+        id: { type: string, format: uuid }
+        customer: { type: string, format: uuid }
+        reference: { type: string }
+        basis: { type: string, enum: [request, retention-ended, consent-withdrawn, objection, order, other] }
+        actor: { type: string, description: "The operator's key, or inbox:<sender>" }
+        erased_on: { $ref: "#/components/schemas/Date" }
+        erased_at: { type: string, format: date-time }
+        names:
+          type: array
+          description: The references the erasure@1 named (also_known_as)
+          items: { type: object, required: [kind, id], properties: { kind: { type: string }, id: { type: string }, scheme: { type: string } } }
+        retained:
+          type: array
+          items: { type: object, required: [category, basis, until], properties: { category: { type: string }, basis: { type: string }, until: { $ref: "#/components/schemas/Date" } } }
+        event: { type: string, format: uuid, description: The erasure@1 event's id }
     FoundCustomer:
       type: object
       required: [id, name, city, consumer, accounts]
@@ -256,6 +282,7 @@ components:
             - registered
             - agreed
             - failed
+            - called-off
             - done
             - approved
             - review
@@ -544,26 +571,28 @@ components:
       description: >-
         The open-utility-stack appointment@1 profile (urn:open-utility-stack:appointment:1),
         a profile of TMF646 Appointment. confirmed is an agreed visit, completed done work,
-        failed a failed visit; cancelled is refused.
+        failed a failed visit, cancelled a visit called off. Read tolerantly: a member the
+        profile gained later is ignored and never stored.
       type: object
-      additionalProperties: false
       required: [profile, client_reference, status, on]
       properties:
         profile: {const: appointment@1, type: string}
         client_reference: {type: string, format: uuid, description: "The case id from the path; equal to the envelope's subject."}
-        appointment: {type: object, additionalProperties: false, required: [id], properties: {id: {type: string, minLength: 1, maxLength: 128, description: The field system's own id for the visit.}}}
+        appointment: {type: object, required: [id], properties: {id: {type: string, minLength: 1, maxLength: 128, description: The field system's own id for the visit.}}}
         status: {enum: [confirmed, completed, failed, cancelled]}
         on:
           type: object
-          additionalProperties: false
           required: [date, zone]
           properties:
-            date: {type: string, format: date, description: "The day of the visit. A completed or failed visit is not after today."}
+            date: {type: string, format: date, description: "confirmed: the agreed day; completed and failed: the day of the visit; cancelled: the day it was called off. Only a confirmed day may be after today."}
             zone: {const: Europe/Berlin, type: string}
         from: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: "Start of the agreed slot, local time; confirmed only."}
         until: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: "End of the agreed slot, after from; confirmed only."}
+        half_day: {enum: [morning, afternoon], description: "The agreed half of the day where no clock window was agreed; confirmed only, never beside from or until."}
         performer: {type: string, minLength: 1, maxLength: 120, description: The firm that comes or came.}
-        reason: {type: string, minLength: 1, maxLength: 200, description: "Why it failed, in a sentence staff read; not on confirmed."}
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why it failed or was called off, in a sentence staff read; not on confirmed."}
+        cancelled_at: {type: string, format: date-time, pattern: 'Z$', description: "When it was called off, RFC 3339 in UTC; cancelled only. Without it the case goes to review."}
+        cancelled_by: {enum: [firm, client, customer], description: "Who called it off: the firm that was to come, its client (the provider) or the customer; cancelled only. Without it the case goes to review."}
         responsible: {enum: [firm, client, customer, nobody], description: "Whose side a failed visit fell on; not on confirmed."}
         disputed: {type: boolean, description: "The two sides tell it differently; not on confirmed."}
         extensions: {type: object, description: "Sender detail under dotted lowercase names; accepted, not stored.", additionalProperties: {type: object}}
@@ -589,8 +618,11 @@ components:
         on: {type: string, format: date}
         from: {type: string}
         until: {type: string}
+        half_day: {enum: [morning, afternoon]}
         performer: {type: string}
         reason: {type: string}
+        by: {enum: [firm, client, customer], description: "Who called the visit off (cancelled_by); called-off only."}
+        cancelled_at: {type: string, format: date-time, description: "When it was called off; called-off only."}
         responsible: {enum: [customer, firm, client, nobody]}
         disputed: {const: true, type: boolean}
         appointment: {type: string, description: "The sender's visit id."}
@@ -601,7 +633,7 @@ components:
         id: {type: string}
         source: {type: string}
         type: {type: string, description: "The sender's CloudEvents type."}
-        kind: {enum: [agreed, done, failed]}
+        kind: {enum: [agreed, done, failed, called-off]}
         data: {$ref: '#/components/schemas/AppointmentVisit'}
         actor: {type: string}
         recorded_on: {type: string, format: date}
@@ -674,7 +706,7 @@ components:
         confirmed_for: { type: [string, "null"], format: date }
         completed_on: { type: [string, "null"], format: date }
         cancelled_on: { type: [string, "null"], format: date }
-    Health:
+    Status:
       type: object
       required: [service, status, database, clock, today, subscribers]
       properties:
@@ -707,7 +739,6 @@ components:
             - outage.conflict
             - outage.invalid
             - outage.asserted-money
-            - appointment.cancelled
             - appointment.conflict
             - appointment.dataschema
             - appointment.ineligible
@@ -774,25 +805,36 @@ components:
             - ledger.unavailable
             - inbox.unauthenticated
             - inbox.source-unavailable
+            - inbox.conflict
+            - inbox.classification
+            - erasure.contract-active
         detail: { type: string }
         rule: { type: string, description: "Legal rule id, e.g. DE-TKG-56-1-term" }
         fix: { type: string }
         pointer: { type: string, description: "The part of the request the problem is about, as a JSON pointer (/account/iban)" }
     CloudEvent:
       type: object
-      description: A CloudEvents 1.0 envelope; the same on the feed and on a webhook.
-      required: [specversion, id, source, type, subject, time, datacontenttype, sequence, businessdate, data]
+      description: "A CloudEvents 1.0 envelope; the same on the feed and on a webhook. A role contract (de.telco.customer.erased, de.telco.erasure.confirmed, de.telco.order.changed, de.telco.product.changed) carries its open-utility-stack profile as data and the profile's URN as dataschema."
+      required: [specversion, id, source, type, time, datacontenttype, dataschema, dataclassification, dataregulation, datacategory, businessdate, data]
       properties:
         specversion: { type: string, const: "1.0" }
-        id: { type: string, format: uuid, description: De-duplicate on this }
-        source: { type: string, const: "urn:telco:contractd" }
-        type: { type: string, pattern: "^de\\.telco\\.(customer|billing-account|contract|subscription)\\.[a-z-]+$" }
-        subject: { type: string, description: "The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}" }
+        id: { type: string, maxLength: 256, description: "With source, what a subscriber de-duplicates on; telco writes a UUID" }
+        source: { type: string, description: "urn:telco:contractd, or <TELCO_SOURCE>/contractd when the deployment names its tenant" }
+        type: { type: string, pattern: "^de\\.telco\\.(customer|billing-account|contract|subscription|erasure|order|product)\\.[a-z-]+$" }
+        subject: { type: string, description: "telco's own types: the aggregate, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}. Role contracts follow the open-utility-stack envelope table: order@1 the client_reference (the order reference), product-lifecycle@1 the product.id (the contract id), erasure@1 the client_reference when set (never the person), its confirmation the erasure event's id" }
         time: { type: string, format: date-time, description: When telco recorded the fact (UTC) }
         datacontenttype: { type: string, const: application/json }
-        sequence: { type: string, description: The position in the feed (CloudEvents sequence extension) }
+        dataschema: { type: string, format: uri, description: "telco's schema of data with its major (…/schemas/events/v1/<type>.json), or a role contract's URN (urn:open-utility-stack:order:1)" }
+        partitionkey: { type: string, description: "Events with one key are in order. telco's own types: equal to subject. order@1: the client_reference (telco keeps no other order id); product-lifecycle@1: the product.id; erasure@1 and its confirmation: absent" }
+        dataclassification: { type: string, enum: [public, internal, confidential, restricted], description: How widely the event may travel }
+        dataregulation: { type: string, const: GDPR }
+        datacategory: { type: string, enum: [standard, sensitive, special-category] }
         businessdate: { $ref: "#/components/schemas/Date" }
         orderref: { type: string, description: "The seller's order reference, on every event of a contract that came through POST /signups" }
+        correlationid: { type: string, maxLength: 128, description: "The chain: the command's Correlation-Id or a new UUIDv7 per request, or the causing event's correlationid; absent on a scheduled pass's events" }
+        causationid: { type: string, description: "The direct cause: the request's id or the causing event's id" }
+        authtype: { type: string, enum: [api_key, service_account], description: "Who acted; absent on a scheduled pass's events" }
+        authid: { type: string, description: "The key's or the sender's name, never a person's" }
         data: { type: object, description: "Ids, states, dates and rule ids — never a name, an address or an amount" }
     NewCustomer:
       type: object
@@ -1182,16 +1224,19 @@ paths:
   /appointment-cases/{id}/evidence:
     post:
       description: >-
-        Record a visit agreed, done or failed, from the operator or the bound field or
+        Record a visit agreed, done, failed or called off, from the operator or the bound field or
         integration principal, as a CloudEvent whose data is the open-utility-stack
         appointment@1 profile. contractd routes by dataschema, never by type: send your own
         type. The same source and id with the same content is a retry; with other content
         409 appointment.conflict. Refusals, each with a pointer and a fix:
         appointment.dataschema (missing or other dataschema), appointment.subject (subject,
         data.client_reference and the case in the path differ), appointment.zone (on.zone
-        not Europe/Berlin), appointment.cancelled (cancelled is not accepted; support
-        decides on the case whether a cancellation counts as missed), appointment.invalid
-        (anything else the profile forbids, or a visit result dated after today).
+        not Europe/Berlin), appointment.invalid (anything else the profile forbids, or a
+        visit result or call-off dated after today). A cancelled report is stored as kind
+        called-off with by and cancelled_at; called off by the firm or the client on the
+        latest agreed day, it proposes the § 58 Abs. 4 TKG award like a missed visit; by the
+        customer, nothing; without cancelled_by or cancelled_at, or on another day, the case
+        goes to review. Members the profile gained later are ignored and not stored.
         Operators receive case details. Reporting credentials receive only the receipt.
       parameters: [{$ref: '#/components/parameters/id'}]
       requestBody: {required: true, content: {application/cloudevents+json: {schema: {$ref: '#/components/schemas/AppointmentEvidence'}}, application/json: {schema: {$ref: '#/components/schemas/AppointmentEvidence'}}}}
@@ -1243,31 +1288,17 @@ paths:
           description: Current order details
           content: { application/json: { schema: { $ref: "#/components/schemas/CarrierOrder" } } }
         default: { $ref: "#/components/responses/Problem" }
-  /health:
+  /status:
     get:
-      operationId: health
-      security: []
-      description: "The detail for people and the Desk: clock, its business date (today, YYYY-MM-DD), database, subscribers."
+      operationId: status
+      description: "For people and the Desk: the clock, its business date (today, YYYY-MM-DD), the database and each subscriber's delivery backlog. Probes are on the operations listener (/livez, /readyz)."
       responses:
         "200":
           description: Service status and current business date.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Health" }
-  /health/live:
-    get:
-      operationId: healthLive
-      security: []
-      description: "200 while the process serves. A platform restarts on this one only."
-      responses: { "200": { $ref: "#/components/responses/Ok" } }
-  /health/ready:
-    get:
-      operationId: healthReady
-      security: []
-      description: "200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one."
-      responses:
-        "200": { $ref: "#/components/responses/Ok" }
-        "503": { description: "Not ready, with reasons", content: { application/json: { schema: { type: object } } } }
+              schema: { $ref: "#/components/schemas/Status" }
+        default: { $ref: "#/components/responses/Problem" }
   /openapi.yaml:
     get:
       operationId: getOpenApi
@@ -1278,7 +1309,7 @@ paths:
     get:
       operationId: listEventTypes
       security: []
-      description: The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `profile`, `dataschema` and the `route` to send it to.
+      description: The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `profile`, `dataschema` and the `route` to send it to. The role contracts it emits (erasure@1, order@1, product-lifecycle@1) are listed under `emits` with the profile's URN as `dataschema`.
       responses: { "200": { $ref: "#/components/responses/Ok" } }
   /signups:
     post:
@@ -1290,7 +1321,9 @@ paths:
         (Idempotent-Replayed: true); with another request it is 409 signup.conflict.
         probe: true answers in full and starts nothing. A refusal names the field by its
         JSON pointer (`/account/iban`). Every event of the contract carries the
-        order_reference as `orderref`.
+        order_reference as `orderref`. The hand-over's state follows as order@1
+        (de.telco.order.changed, subject and partitionkey the order_reference): acknowledged,
+        inProgress, then completed, partial, failed or cancelled.
       parameters: [{ $ref: "#/components/parameters/idempotency" }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Signup" } } } }
       responses: { "201": { $ref: "#/components/responses/Ok" }, "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
@@ -1345,6 +1378,54 @@ paths:
           application/json:
             schema: { type: object, additionalProperties: false, required: [street, postcode, city, from], properties: { street: { type: string }, postcode: { type: string }, city: { type: string }, country: { type: string }, from: { $ref: "#/components/schemas/Date" } } }
       responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
+  /customers/{id}/erasure:
+    post:
+      operationId: eraseCustomer
+      description: >-
+        Erase a customer (Art. 17 GDPR) whose contracts have all ended or were voided: name,
+        address, the accounts' invoice email, IBAN and mandate, the hand-over's request
+        digest, cancellation declarations' contact and free text and appointment evidence's
+        performer and reason are cleared in one transaction; the ids, dates and terms stay.
+        Emits one de.telco.customer.erased with dataschema urn:open-utility-stack:erasure:1,
+        naming the customer by references only, with what is retained and until when. 201
+        with the record; a repeat answers 200 with the first record and emits nothing; 409
+        erasure.contract-active while a contract is awaiting approval or effective.
+        Operators only.
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/idempotency" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ErasureCommand" } } } }
+      responses:
+        "201": { description: Erased, content: { application/json: { schema: { $ref: "#/components/schemas/Erasure" } } } }
+        "200": { description: Erased before, content: { application/json: { schema: { $ref: "#/components/schemas/Erasure" } } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /inbox:
+    post:
+      operationId: receiveEvent
+      security: []
+      description: >-
+        Another role's event as a signed CloudEvent (Standard Webhooks), from a sender
+        configured with TELCO_CONTRACTD_INBOX_<SENDER>; the sender is whoever's secret
+        verifies, else 401 inbox.unauthenticated. Taken once per (sender, source, id); the
+        same source and id from another sender is 409 inbox.conflict; without a known
+        dataclassification 422 inbox.classification. Routed by dataschema: an
+        urn:open-utility-stack:erasure:1 erases the customers whose signup that sender
+        handed over and whose order_reference the event names (subject or also_known_as),
+        and is answered by a de.telco.erasure.confirmed on the feed (erased, retained,
+        pending with expected_by while a contract runs, then the final answer when it ends,
+        or none-held). Read tolerantly: members the profile gains later are ignored. Other
+        events are taken and ignored.
+      requestBody: { required: true, content: { application/cloudevents+json: { schema: { $ref: "#/components/schemas/Object" } }, application/json: { schema: { $ref: "#/components/schemas/Object" } } } }
+      responses:
+        "200":
+          description: Taken
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                properties:
+                  outcome: { type: string, enum: [applied, ignored, duplicate] }
+                  erasure: { type: string, enum: [erased, retained, pending, none-held] }
+        default: { $ref: "#/components/responses/Problem" }
   /billing-accounts/{id}/contracts:
     get:
       operationId: listAccountContracts
@@ -1529,7 +1610,7 @@ paths:
       - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
     get:
       operationId: listWebhookDeliveries
-      description: "The latest delivery attempts, newest first: sequence, type, time, status or error kind, milliseconds. Kept 30 days."
+      description: "The latest delivery attempts, newest first: feed position (`seq`), type, time, status or error kind, milliseconds. Kept 30 days."
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -1539,7 +1620,7 @@ paths:
     post:
       parameters: [{ $ref: "#/components/parameters/idempotency" }]
       operationId: replayWebhook
-      description: "Moves the webhook back to after a sequence (0 for the beginning) and resumes it: everything since is delivered again, in order."
+      description: "Moves the webhook back to after a feed position (an attempt's `seq`, 0 for the beginning) and resumes it: everything since is delivered again, in order."
       requestBody:
         required: true
         content:

@@ -71,7 +71,7 @@ pub(super) async fn register(
             "Carrier-Schlüssel oder Auftragskennungen sind ungültig.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let (state, consumer, start): (String, bool, Date) = sqlx::query_as(
         "SELECT s.state, c.consumer, c.start_on FROM subscriptions s
          JOIN contracts c ON c.id = s.contract_id WHERE s.id = $1 FOR UPDATE OF s",
@@ -224,7 +224,7 @@ pub(super) async fn receive(
         )
     })?;
     let (customer, reference, receipt) = decode(&bytes)?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let mut order: Order = sqlx::query_as(
         "SELECT * FROM carrier_orders
          WHERE carrier = $1 AND customer_number = $2 AND reference = $3 FOR UPDATE",

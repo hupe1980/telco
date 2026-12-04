@@ -11,7 +11,7 @@ export const MIN_QUERY = 2;
 function CustomerResult({ customer }: { customer: CustomerPage["items"][number] }) {
   const identity = (
     <span className="grid min-w-0">
-      <span className="font-medium">{customer.name}</span>
+      <span className="font-medium">{customer.name || "Gelöschter Kunde"}</span>
       <span className="text-sm text-muted">
         {customer.city} · {customer.consumer ? "Verbraucher" : "Geschäftskunde"}
       </span>
@@ -46,7 +46,7 @@ function CustomerResult({ customer }: { customer: CustomerPage["items"][number] 
             key={account.id}
             to="/konten/$account"
             params={{ account: account.id }}
-            aria-label={`${customer.name}, Konto ${account.number}`}
+            aria-label={`${customer.name || "Gelöschter Kunde"}, Konto ${account.number}`}
             className={`${number} text-accent hover:border-accent`}
           >
             {account.number} <span aria-hidden="true">→</span>

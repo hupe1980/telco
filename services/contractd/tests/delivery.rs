@@ -104,7 +104,7 @@ async fn unreadable_delivery_status_degrades_an_otherwise_healthy_service() {
         .execute(&c.owner)
         .await
         .unwrap();
-    let (_, health) = c.raw("GET", "/health", None, None).await;
+    let (_, health) = c.call("GET", "/status", None).await;
     assert_eq!(health["database"], "ok");
     assert_eq!(health["status"], "degraded");
     c.finish().await;
@@ -115,24 +115,24 @@ async fn a_failing_subscriber_keeps_its_place_and_gets_everything_in_order_later
     let (r, url) = receiver().await;
     let c = ctx!(date!(2026 - 10 - 01), vec![subscriber("billd", &url, &[])]);
     r.status.store(503, Ordering::SeqCst);
-    c.signup().await; // three facts: customer, account, contract
+    c.signup().await; // customer, account, contract and the contract's product-lifecycle@1
     let d = drain(&c).await;
     assert_eq!(
         (d.delivered, d.behind.clone()),
         (0, vec!["billd".to_owned()])
     );
-    let (_, health) = c.raw("GET", "/health", None, None).await;
+    let (_, health) = c.call("GET", "/status", None).await;
     assert_eq!(health["status"], "behind", "{health}");
     let sub = &health["subscribers"][0];
     assert_eq!(
         (sub["pending"].clone(), sub["last_error"].clone()),
-        (json!(3), json!("status 503"))
+        (json!(4), json!("status 503"))
     );
     assert!(!health.to_string().contains(SECRET));
-    // It recovers: everything arrives, in sequence order, and the cursor reaches the end.
+    // It recovers: everything arrives, in feed order, and the cursor reaches the end.
     r.status.store(200, Ordering::SeqCst);
     let d = drain(&c).await;
-    assert_eq!((d.delivered, d.behind.len()), (3, 0));
+    assert_eq!((d.delivered, d.behind.len()), (4, 0));
     let got = r.got.lock().unwrap().clone();
     let types: Vec<&str> = got.iter().map(|e| e["type"].as_str().unwrap()).collect();
     assert_eq!(
@@ -140,16 +140,14 @@ async fn a_failing_subscriber_keeps_its_place_and_gets_everything_in_order_later
         [
             "de.telco.customer.created",
             "de.telco.billing-account.created",
-            "de.telco.contract.created"
+            "de.telco.contract.created",
+            "de.telco.product.changed"
         ]
     );
-    let seqs: Vec<i64> = got
-        .iter()
-        .map(|e| e["sequence"].as_str().unwrap().parse().unwrap())
-        .collect();
-    assert!(seqs.windows(2).all(|w| w[0] < w[1]), "{seqs:?}");
+    let ids: Vec<&str> = got.iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "{ids:?}");
     assert!(got.iter().all(|e| e["source"] == "urn:telco:contractd"));
-    let (_, health) = c.raw("GET", "/health", None, None).await;
+    let (_, health) = c.call("GET", "/status", None).await;
     assert_eq!(health["status"], "ok", "{health}");
     // Nothing is sent twice once taken.
     assert_eq!(drain(&c).await.delivered, 0);
@@ -180,7 +178,7 @@ async fn gone_pauses_a_filter_still_advances_and_one_sender_at_a_time() {
         .map(|e| e["type"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(got, ["de.telco.contract.created"]);
-    let (_, health) = c.raw("GET", "/health", None, None).await;
+    let (_, health) = c.call("GET", "/status", None).await;
     let subs = health["subscribers"].as_array().unwrap();
     let only = subs
         .iter()
@@ -254,9 +252,9 @@ async fn setting_the_clock_delivers_before_it_answers() {
     let v = c.set_today(date!(2026 - 10 - 02)).await;
     assert_eq!(
         (v["delivered"].clone(), v["behind"].clone()),
-        (json!(3), json!([]))
+        (json!(4), json!([]))
     );
-    assert_eq!(r.got.lock().unwrap().len(), 3);
+    assert_eq!(r.got.lock().unwrap().len(), 4);
     r.status.store(500, Ordering::SeqCst);
     c.signup().await;
     let v = c.set_today(date!(2026 - 10 - 03)).await;

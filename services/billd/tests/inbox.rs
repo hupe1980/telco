@@ -40,7 +40,9 @@ fn envelope(id: uuid::Uuid, kind: &str, subject: &str) -> Value {
     json!({
         "specversion": "1.0", "id": id, "source": "urn:telco:crm", "type": kind,
         "subject": subject, "time": "2026-10-05T06:00:00Z", "datacontenttype": "application/json",
-        "sequence": "1", "businessdate": "2026-10-05", "data": {}
+        "dataschema": format!("https://hupe1980.github.io/telco/schemas/events/v1/{kind}.json"),
+        "partitionkey": subject, "dataclassification": "confidential", "dataregulation": "GDPR",
+        "datacategory": "standard", "businessdate": "2026-10-05", "data": {}
     })
 }
 
@@ -248,6 +250,64 @@ fn crm_resources(s: &StandIn) {
     }));
 }
 
+/// The customer is erased at the source: the projection follows, the sealed bill stays.
+async fn erased_at_the_source(
+    c: &common::Ctx,
+    billd: &Router,
+    crm: &StandIn,
+    now: i64,
+    bill: &Value,
+) {
+    crm.resources.lock().unwrap().insert(
+        format!("/customers/{CUSTOMER}"),
+        json!({
+            "id": CUSTOMER, "name": null, "street": null, "postcode": null, "city": null,
+            "country": "DE", "consumer": true, "salutation": "du", "erased_on": "2026-11-01"
+        }),
+    );
+    // The stack's erasure@1 envelope: the request's reference, never the person, and no
+    // partition key; the customer is the data's telco-scheme party.
+    let mut erased = envelope(
+        uuid::Uuid::now_v7(),
+        "de.telco.customer.erased",
+        "DSAR-2026-0173",
+    );
+    erased.as_object_mut().unwrap().remove("partitionkey");
+    erased["dataschema"] = json!("urn:open-utility-stack:erasure:1");
+    erased["data"] = json!({
+        "profile": "erasure@1", "client_reference": "DSAR-2026-0173", "basis": "request",
+        "subject": { "kind": "party", "id": CUSTOMER, "scheme": "telco" },
+        "erased_at": "2026-11-01T09:00:00Z"
+    });
+    let journal = c.ledger.head().await.expect("the journal's head");
+    let (_, v) = send(billd, delivery(&erased, common::SECRET, now)).await;
+    assert_eq!(v["outcome"], "applied", "{v}");
+    let (name, street, iban, email): (String, String, Option<String>, Option<String>) =
+        sqlx::query_as(
+            "SELECT name, street, iban_masked, invoice_email FROM accounts WHERE id = $1::uuid",
+        )
+        .bind(ACCOUNT)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        (name.as_str(), street.as_str(), iban, email),
+        ("", "", None, None)
+    );
+    let (_, kept) = c
+        .call("GET", &format!("/billing-accounts/{ACCOUNT}/bills"), None)
+        .await;
+    assert_eq!(
+        kept[0]["content"], bill["content"],
+        "a sealed bill is retained"
+    );
+    assert_eq!(
+        format!("{:?}", c.ledger.head().await.expect("the journal's head")),
+        format!("{journal:?}"),
+        "the ledger's journal is unchanged"
+    );
+}
+
 #[tokio::test]
 async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
     let c = ctx!(date!(2026 - 10 - 01));
@@ -292,7 +352,7 @@ async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
     );
     let (_, v) = send(&billd, delivery(&moved, common::SECRET, now)).await;
     assert_eq!(v["outcome"], "applied");
-    let (street, salutation, by): (String, String, uuid::Uuid) =
+    let (street, salutation, by): (String, String, String) =
         sqlx::query_as("SELECT street, salutation, source_event FROM accounts WHERE id = $1::uuid")
             .bind(ACCOUNT)
             .fetch_one(&c.pool)
@@ -303,7 +363,7 @@ async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
         ("Neuer Weg 9", "du")
     );
     assert_eq!(
-        by.to_string(),
+        by,
         moved["id"].as_str().unwrap(),
         "the row names the event that wrote it"
     );
@@ -339,6 +399,8 @@ async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
     .await
     .unwrap();
     assert!(!dump.contains("0532013000"), "a full IBAN reached billd");
+
+    erased_at_the_source(&c, &billd, &crm, now, bill).await;
     c.finish().await;
 }
 
@@ -425,6 +487,7 @@ async fn forged_stale_or_unsigned_deliveries_are_refused_and_nothing_is_recorded
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines, reason = "one delivery story, step by step")]
 async fn redeliveries_hostile_subjects_unknown_types_gone_and_unavailable_sources() {
     let c = ctx!(date!(2026 - 10 - 01));
     let (billd, crm) = with_stand_in(&c, vec![Secret::parse(common::SECRET).unwrap()]).await;
@@ -476,6 +539,36 @@ async fn redeliveries_hostile_subjects_unknown_types_gone_and_unavailable_source
     let e = envelope(uuid::Uuid::now_v7(), "de.esales.order.captured", &subject);
     let (_, v) = send(&billd, delivery(&e, common::SECRET, now)).await;
     assert_eq!(v["outcome"], "ignored");
+    // An id need not be a UUID: CloudEvents allows any string, and the inbox keys on
+    // (sender, source, id). The same id again is a duplicate.
+    let mut e = envelope(uuid::Uuid::now_v7(), "de.esales.order.captured", &subject);
+    e["id"] = json!("esales-2026-12-04-000017");
+    let (s, v) = send(&billd, delivery(&e, common::SECRET, now)).await;
+    assert_eq!(
+        (s, v["outcome"].clone()),
+        (StatusCode::OK, json!("ignored"))
+    );
+    let (_, v) = send(&billd, delivery(&e, common::SECRET, now)).await;
+    assert_eq!(v["outcome"], "duplicate");
+    // Without a classification an event is refused before anything is recorded.
+    let before = inbox_rows(&c).await;
+    for class in [Value::Null, json!("secret")] {
+        let mut e = envelope(
+            uuid::Uuid::now_v7(),
+            "de.telco.subscription.restricted",
+            &subject,
+        );
+        e["dataclassification"] = class;
+        let (s, v) = send(&billd, delivery(&e, common::SECRET, now)).await;
+        assert_eq!(
+            (s, v["code"].clone()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!("inbox.classification")
+            )
+        );
+    }
+    assert_eq!(inbox_rows(&c).await, before);
     // The source no longer knows the subscription: gone, recorded, nothing changed.
     let unknown = uuid::Uuid::now_v7();
     let e = envelope(

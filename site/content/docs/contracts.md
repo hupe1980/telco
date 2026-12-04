@@ -7,11 +7,10 @@ weight = 85
 topic = "Operate the services"
 +++
 
-A contract's dates are law. German law fixes how long a consumer may be bound, how
-long the notice may be, what happens when nobody cancels, and which dates every bill
-must print. `telco_core::contract` computes all of them from the terms. The functions are
-pure, with the receipt date as a parameter, and every result that a law decided names
-its rule.
+German law fixes how long a consumer may be bound, the notice period, what happens when
+nobody cancels, and which dates every bill prints. `telco_core::contract` computes them
+from the terms. The functions are pure, take the receipt date as a parameter, and every
+result a law decided names its rule.
 
 ## Terms
 
@@ -64,10 +63,6 @@ assert_eq!((t.effective, t.rule), (date!(2028 - 10 - 10), Some("DE-TKG-56-3-rene
 let t = termination(&terms, date!(2028 - 08 - 15), Some(date!(2028 - 12 - 31)));
 assert!(t.requested_later);
 ```
-
-The functions are checked against a table of more than 30 cases worked out by hand,
-covering month ends, 29 February, late notices, contracts that do not renew, indefinite
-contracts and business contracts. Property tests add thousands of random dates.
 
 ## The bill's contract block (TK-TransparenzV § 4)
 

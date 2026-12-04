@@ -7,7 +7,7 @@ weight = 104
 topic = "Operate the services"
 +++
 
-A legacy invoice and its telco equivalent can have the same total even when two charges differ. In the worked November invoice, €3 moves between the base charge and the router. The gross total stays at €30.35. Use the shadow run to find those changes before deciding whether to switch systems.
+The shadow run re-bills closed legacy cycles and compares them line by line: in the worked November invoice, €3 moves between the base charge and the router while the gross total stays at €30.35.
 
 ## Run the example
 
@@ -20,11 +20,11 @@ telco migration verify samples/migration/package.json shadow.json
 telco migration reconcile samples/migration/package.json samples/migration/register.json > control.json
 ```
 
-Open **Umstieg** in the Desk and select `shadow.json`. The report is processed in the browser. Select an account and period to see the old and calculated net, VAT and gross amounts, then inspect individual lines. A missing legacy invoice has its own status. A missing mapping needs investigation even if the invoice total agrees.
+Open **Umstieg** in the Desk and select `shadow.json`; it is processed in the browser. An account and period show old and calculated net, VAT and gross and the individual lines. A missing legacy invoice has its own status; a missing mapping needs investigation even when the total agrees. [Desk: review a shadow run](@/docs/desk.md#review-a-migration-shadow-run)
 
 ## Check the invoice population
 
-Ask finance for the issued-invoice register from the legacy billing system, using the same cutoff, cohort and months as the migration snapshot. Export it separately. Generating it from the migration package would repeat any omissions in that package.
+Ask finance for the legacy issued-invoice register with the snapshot's cutoff, cohort and months, exported separately from the package so it cannot repeat the package's omissions.
 
 Open `control.json` alongside `shadow.json` in **Umstieg**. November’s source register has one invoice for €30.35 and December’s has one for €29.97. Both headers agree with the snapshot. The €3 November line differences still need their own review. [Sample shadow report](../../examples/migration-report.json) · [Sample register](../../examples/migration-register.json) · [Sample control](../../examples/migration-control.json)
 
@@ -34,13 +34,13 @@ Open `control.json` alongside `shadow.json` in **Umstieg**. November’s source 
 | 1 | The result identifies affected months and counts. Use `telco migration reconcile package.json register.json --details > findings.json` in the restricted working directory to locate the account and invoice keys. |
 | 2 | The input was refused. Check its format, source, snapshot, periods and duplicate identifiers. |
 
-Monthly totals can agree despite offsetting errors. Reconciliation checks each account-period individually. A zero invoice requires an issued document with zero amounts. If both exports omit an account outside the declared cohort, only the source owner can identify that omission.
+Reconciliation checks each account-period, so offsetting errors do not cancel. A zero invoice needs an issued document with zero amounts. An account both exports omit can only be found by the source owner.
 
 ## Prepare an operator export
 
-Use opaque source IDs for customers, accounts and subscriptions. Include the original dated tariff assignments, the usage from the period billed in arrears and the charges already billed in advance. The rating engine uses these prior charges when composing corrections. Keep the exact input bytes, including the tariff files, in the operator’s restricted working directory. The report contains account references and financial data. [Package format](@/docs/migration-format.md) · [Synthetic package](../../examples/migration-package.json)
+Use opaque source IDs for customers, accounts and subscriptions. Include the original dated tariff assignments, the usage billed in arrears and the charges already billed in advance (used for corrections). Keep the exact input bytes, including tariff files, in a restricted working directory; the report holds account references and financial data. [Package format](@/docs/migration-format.md) · [Synthetic package](../../examples/migration-package.json)
 
-`validate` checks cross-record references, date ranges, monetary controls and tariff hashes. A failure returns a nonzero exit code and JSON diagnostics. Use the record type, source identifier and field to locate the source problem. For an invalid JSON document or a value of the wrong type, start with the reported line and column.
+`validate` checks cross-record references, date ranges, monetary controls and tariff hashes, and on failure exits nonzero with JSON diagnostics naming record type, source ID and field (or line and column for malformed JSON).
 
 ## Review the differences
 
@@ -49,8 +49,8 @@ Use opaque source IDs for customers, accounts and subscriptions. Include the ori
 - **Corrections** depend on what was already billed. A second cycle can expose a wrong prior charge even when the current plan price agrees.
 - **Residual** is the invoice gross difference less the sum of reported line differences. Investigate a nonzero residual before relying on the comparison.
 
-The CLI includes the snapshot’s SHA-256 and compiled tariff hashes in the report. `verify` recalculates the comparison using the exact package and checks the saved report against it. Preserve the original generated report when recording review notes separately. Successful verification establishes reproducibility. The operator still needs to establish the provenance of the original export.
+The report carries the snapshot’s SHA-256 and the compiled tariff hashes. `verify` recalculates the comparison from the package and checks the saved report against it; keep review notes separate from the original report. Verification proves reproducibility, not the provenance of the export.
 
 ## From rehearsal to cutover
 
-The rehearsal commands issue no invoices, post no balances and reserve no numbers. Once the operator has reviewed the differences, the deployment tool accepts a separate approval for a named destination. [Cut over to the first live invoice](@/docs/cutover.md)
+Rehearsal issues no invoices, posts no balances and reserves no numbers. After review, the deployment tool takes a separate approval for a named destination. [Cut over to the first live invoice](@/docs/cutover.md)

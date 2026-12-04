@@ -1,0 +1,42 @@
+[
+  {
+    "for": "producer",
+    "why": "a name in the erasure: the event names the person only by reference",
+    "set": {
+      "name": "Erika Mustermann"
+    }
+  },
+  {
+    "why": "a subject with an e-mail address in a free field",
+    "set": {
+      "subject": {
+        "kind": "party",
+        "id": "x",
+        "email": "erika@example.org"
+      }
+    }
+  },
+  {
+    "why": "a basis outside the list",
+    "set": {
+      "basis": "because"
+    }
+  },
+  {
+    "why": "an erasure time with an offset",
+    "set": {
+      "erased_at": "2026-11-29T10:30:00+01:00"
+    }
+  },
+  {
+    "why": "a retention without its norm",
+    "set": {
+      "retained": [
+        {
+          "category": "invoices",
+          "until": "2036-12-31"
+        }
+      ]
+    }
+  }
+]

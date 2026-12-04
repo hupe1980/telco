@@ -13,11 +13,13 @@
 //! let page = r#"{"specversion":"1.0","id":"0193a4e2-7c1a-7000-8000-000000000001",
 //!   "source":"urn:telco:billd","type":"de.telco.bill.sealed","subject":"bill/42",
 //!   "time":"2026-11-01T05:00:00Z","datacontenttype":"application/json",
-//!   "sequence":"17","businessdate":"2026-11-01","data":{"number":"RE-2026-000042"}}"#;
+//!   "dataschema":"https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json",
+//!   "partitionkey":"bill/42","dataclassification":"confidential","dataregulation":"GDPR",
+//!   "datacategory":"standard","businessdate":"2026-11-01","data":{"number":"RE-2026-000042"}}"#;
 //! let event: CloudEvent = serde_json::from_str(page)?;
 //! assert_eq!(event.kind, bill::SEALED);
 //! assert!(matches("de.telco.bill.*", &event.kind));
-//! assert_eq!(event.sequence()?, 17);
+//! assert_eq!(event.partitionkey.as_deref(), Some("bill/42"));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -29,17 +31,18 @@
 //! - Data carries ids, states, dates and rule ids — never a name, an address, an amount
 //!   or an identifier value.
 //!
-//! [`matches()`] is the one subscription-pattern matcher: `*` is any run of characters.
+//! In [`matches()`], `*` is any run of characters.
 //!
 //! # The contract with subscribers
 //!
-//! Events leave telco: integrations read the feed, and webhooks will push the same
-//! envelopes. So from the first release a type is a promise:
-//! - a type is never renamed or removed; a fact that changes meaning gets a new type,
-//!   and the old one is emitted beside it until a release note retires it;
+//! - a type is never renamed or removed; a fact that changes meaning gets a new type;
 //! - `data` only gains optional fields;
 //! - every event is a [`CloudEvent`] 1.0 envelope, the same on the feed and on a
-//!   webhook, so a subscriber de-duplicates on `id` and orders by `sequence`.
+//!   webhook: a subscriber de-duplicates on `source` and `id`, events with the same
+//!   `partitionkey` come in order, and a feed reader pages with the feed's `next`;
+//! - every event carries its classification (`dataclassification`, `dataregulation`,
+//!   `datacategory`) from the catalogue: telco's data names a customer's account,
+//!   contract or bill by id, so every type is `confidential` personal data under GDPR.
 
 #[cfg(feature = "webhook")]
 pub mod webhook;
@@ -942,10 +945,49 @@ pub struct Type {
     pub meaning: &'static str,
 }
 
-/// Where the JSON Schema of `kind`'s data is published.
+impl Type {
+    /// The classification every event of this type carries. Each type's data names a
+    /// customer's account, contract, subscription or bill by id, which is pseudonymous
+    /// personal data, so every type is `confidential`, `GDPR`, `standard`; an emitter may
+    /// raise it for one event, never lower it.
+    #[must_use]
+    pub const fn classification(&self) -> (Classification, &'static str, Category) {
+        (Classification::Confidential, "GDPR", Category::Standard)
+    }
+}
+
+/// Where the JSON Schema of `kind`'s data is published: one path per major version.
 #[must_use]
 pub fn dataschema(kind: &str) -> String {
-    format!("https://hupe1980.github.io/telco/schemas/events/{kind}.json")
+    format!("https://hupe1980.github.io/telco/schemas/events/v1/{kind}.json")
+}
+
+/// The `dataclassification` extension: how widely an event may travel.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Classification {
+    /// Anyone.
+    Public,
+    /// Inside the organisation.
+    Internal,
+    /// Named recipients with a need; personal data at least.
+    Confidential,
+    /// The narrowest circle.
+    Restricted,
+}
+
+/// The `datacategory` extension: what kind of personal data an event holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    /// Ordinary personal data.
+    Standard,
+    /// Data whose disclosure harms the person (bank details, location).
+    Sensitive,
+    /// Art. 9 GDPR data.
+    SpecialCategory,
 }
 
 /// The catalogue entry of `name`.
@@ -970,41 +1012,70 @@ pub fn emitted_by(source: &str) -> impl Iterator<Item = &'static Type> + '_ {
 pub struct CloudEvent {
     /// Always `"1.0"`.
     pub specversion: String,
-    /// What a subscriber de-duplicates on.
-    pub id: uuid::Uuid,
+    /// With `source`, what a subscriber de-duplicates on; telco writes a UUID, a reader
+    /// accepts any string of at most 256 characters.
+    pub id: String,
     /// The emitting service, one of [`sources`].
     pub source: String,
     /// A type from this catalogue.
     #[serde(rename = "type")]
     pub kind: String,
-    /// The aggregate: `bill/{id}`, `contract/{id}`, `billing-account/{id}`.
-    pub subject: String,
+    /// The aggregate: `bill/{id}`, `contract/{id}`, `billing-account/{id}`. telco's own
+    /// types always set it; a role contract sets what the shared profile's envelope table
+    /// says (`product.id`, a `client_reference`, or nothing on `erasure@1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
     /// When telco recorded the fact, RFC 3339 in UTC.
     pub time: String,
     /// Always `application/json`.
     pub datacontenttype: String,
-    /// The JSON Schema of `data` (`https://hupe1980.github.io/telco/schemas/events/<type>.json`).
+    /// The schema of `data`: telco's own (`…/schemas/events/v1/<type>.json`), or a shared
+    /// profile's URN for a role contract (`urn:open-utility-stack:erasure:1`).
+    pub dataschema: String,
+    /// The key events arrive in order by: on telco's own types the aggregate, equal to
+    /// `subject`; on a role contract what the shared profile says, absent on `erasure@1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dataschema: Option<String>,
-    /// The `sequence` extension: the event's position in the feed, as a string.
-    pub sequence: String,
+    pub partitionkey: Option<String>,
+    /// How widely the event may travel; a reader refuses an event without one.
+    pub dataclassification: Classification,
+    /// `GDPR` when the event holds personal data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataregulation: Option<String>,
+    /// The kind of personal data, present whenever `dataregulation` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datacategory: Option<Category>,
     /// Extension: the business day the fact belongs to (the clock's today, which on a
-    /// test clock is not the wall-clock day of `time`).
+    /// test clock is not the wall-clock day of `time`). telco always sends it; a reader
+    /// takes another platform's event without it (empty).
+    #[serde(default)]
     pub businessdate: String,
     /// Extension: the seller's order reference, on every event of a contract that came
     /// through the signup call — so a shop matches them without a lookup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orderref: Option<String>,
+    /// Extension: the chain the event belongs to — a command's `Correlation-Id`
+    /// or request id, or the `correlationid` of the event that caused it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correlationid: Option<String>,
+    /// Extension: the direct cause — the request's id, or the causing event's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub causationid: Option<String>,
+    /// Extension (auth context): `api_key` for a command, `service_account` for an
+    /// inbound delivery; absent on a scheduled pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authtype: Option<String>,
+    /// Extension (auth context): the key's or the sender's name, never a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authid: Option<String>,
     /// Ids, states, dates and rule ids; never a name, an address or an amount.
     pub data: serde_json::Value,
 }
 
-/// Builds the envelope of a stored event.
+/// Builds the envelope of a stored event, with the type's classification from the
+/// catalogue, so no emitter can leave it out.
 #[must_use]
-#[allow(clippy::too_many_arguments, reason = "one argument per stored column")]
 pub fn envelope(
     source: &str,
-    seq: i64,
     id: uuid::Uuid,
     kind: String,
     subject: String,
@@ -1014,23 +1085,33 @@ pub fn envelope(
 ) -> CloudEvent {
     use time::format_description::well_known::Rfc3339;
     let utc = recorded_at.to_offset(time::UtcOffset::UTC);
-    let schema = describe(&kind).map(|t| dataschema(t.name));
+    let (class, regulation, category) = describe(&kind).map_or(
+        (Classification::Confidential, "GDPR", Category::Standard),
+        Type::classification,
+    );
     CloudEvent {
         specversion: "1.0".to_owned(),
-        id,
+        id: id.to_string(),
         source: source.to_owned(),
+        dataschema: dataschema(&kind),
         kind,
-        subject,
+        partitionkey: Some(subject.clone()),
+        subject: Some(subject),
         time: utc
             .format(&Rfc3339)
             .unwrap_or_else(|_| format!("{}T00:00:00Z", utc.date())),
         datacontenttype: "application/json".to_owned(),
-        dataschema: schema,
-        sequence: seq.to_string(),
+        dataclassification: class,
+        dataregulation: Some(regulation.to_owned()),
+        datacategory: Some(category),
         businessdate: business_date
             .format(DATE)
             .unwrap_or_else(|_| business_date.to_string()),
         orderref: None,
+        correlationid: None,
+        causationid: None,
+        authtype: None,
+        authid: None,
         data,
     }
 }
@@ -1046,7 +1127,9 @@ impl CloudEvent {
     /// use telco_events::{CloudEvent, Event, bill};
     /// # let page = r#"{"specversion":"1.0","id":"0193a4e2-7c1a-7000-8000-000000000001",
     /// #   "source":"urn:telco:billd","type":"de.telco.bill.sealed","subject":"bill/0193a4e2-7c1a-7000-8000-000000000002",
-    /// #   "time":"2026-11-01T05:00:00Z","datacontenttype":"application/json","sequence":"17","businessdate":"2026-11-01",
+    /// #   "time":"2026-11-01T05:00:00Z","datacontenttype":"application/json","businessdate":"2026-11-01",
+    /// #   "dataschema":"https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json",
+    /// #   "partitionkey":"bill/0193a4e2-7c1a-7000-8000-000000000002","dataclassification":"confidential",
     /// #   "data":{"id":"0193a4e2-7c1a-7000-8000-000000000002","number":"RE-2026-000042","kind":"invoice",
     /// #   "billing_account":"0193a4e2-7c1a-7000-8000-000000000003"}}"#;
     /// let event: CloudEvent = serde_json::from_str(page)?;
@@ -1069,14 +1152,6 @@ impl CloudEvent {
             kind: self.kind.clone(),
             reason: e.to_string(),
         })
-    }
-
-    /// The feed position from the `sequence` extension, for the next page's `after`.
-    ///
-    /// # Errors
-    /// When `sequence` is not a decimal integer (never for an event telco wrote).
-    pub fn sequence(&self) -> Result<i64, std::num::ParseIntError> {
-        self.sequence.parse()
     }
 }
 
@@ -1161,7 +1236,6 @@ mod tests {
         let at = time::macros::datetime!(2026-10-05 08:30:00 +02:00);
         let e = envelope(
             sources::BILLD,
-            7,
             id,
             bill::SEALED.to_owned(),
             "bill/1".to_owned(),
@@ -1174,7 +1248,21 @@ mod tests {
         assert_eq!(v["type"], "de.telco.bill.sealed");
         assert_eq!(v["source"], sources::BILLD);
         assert_eq!(v["time"], "2026-10-05T06:30:00Z");
-        assert_eq!(v["sequence"], "7");
+        assert!(v.get("sequence").is_none());
+        assert_eq!(v["partitionkey"], "bill/1");
+        assert_eq!(v["subject"], "bill/1");
+        assert_eq!(
+            (
+                &v["dataclassification"],
+                &v["dataregulation"],
+                &v["datacategory"]
+            ),
+            (&"confidential".into(), &"GDPR".into(), &"standard".into())
+        );
+        assert_eq!(
+            v["dataschema"],
+            "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json"
+        );
         assert_eq!(v["businessdate"], "2026-10-05");
         assert!(is_pattern("de.telco.bill.*") && !is_pattern("de.telco.%") && !is_pattern(""));
         let back: CloudEvent = serde_json::from_value(v).unwrap();

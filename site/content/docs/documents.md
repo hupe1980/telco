@@ -7,11 +7,10 @@ weight = 89
 topic = "Operate the services"
 +++
 
-A sealed bill is data. The customer receives a **document**: who sends it and to whom,
-every line with the reason it is there, what changed since last month, the contract dates
-the law requires, how to pay, and the right to object. telco builds that document **at
-the seal** and stores it inside the sealed, hashed content. Every format renders that one
-frozen view:
+telco builds the customer document **at the seal** — sender and recipient, every line
+with its reason, what changed since last month, the required contract dates, how to pay
+and the right to object — and stores it in the sealed, hashed content. Every format
+renders that one frozen view:
 
 | Format | For | What |
 |---|---|---|
@@ -20,8 +19,7 @@ frozen view:
 | ZUGFeRD | Business customers | The EN 16931 invoice (CII) embedded in that PDF |
 | XRechnung | Public buyers (a Leitweg-ID on the account) | The EN 16931 invoice as UBL |
 
-A customer who moves after the seal still sees the old address on the old bill; only the
-next bill shows the new one.
+A move after the seal changes only the next bill's address.
 
 ## What every bill carries
 
@@ -64,9 +62,8 @@ assert_eq!(refusal.rule, Some("DE-TKG-62-1-content"));
 
 ## Building a document
 
-`document::bill` takes the sealed charges and totals plus what the seal reads from the
-account, and writes every sentence — renderers place strings, they never format a number
-or compute a date:
+`document::bill` takes the sealed charges and totals plus the account data and writes
+every sentence; renderers never format a number or compute a date:
 
 ```rust
 use std::collections::BTreeMap;
@@ -137,32 +134,29 @@ assert!(girocode.starts_with("BCD\n002\n1\nSCT\nBYLADEM1001\nStadtwerke Musterst
 
 ## What changed
 
-From the second bill on, the document opens with one deterministic sentence against the
-previous invoice: the difference and at most three causes by size, the rest counted —
-„Diese Rechnung ist 15,00 € höher als Ihre letzte Rechnung RE-2026-000002: „Glasfaser
-2000“ statt „Glasfaser 1000“ (59,99 € statt 49,99 €, +10,00 €) und …". A line of the
-same item that only changed its name (a plan change, the next promotion month) is one
-cause, not a gone and a new line. Causes and rest always add up to the difference.
+From the second bill on, the document opens with one sentence against the previous
+invoice: the difference and at most three causes by size, the rest counted — „Diese
+Rechnung ist 15,00 € höher als Ihre letzte Rechnung RE-2026-000002: „Glasfaser 2000“
+statt „Glasfaser 1000“ (59,99 € statt 49,99 €, +10,00 €) und …". A renamed line of the
+same item is one cause. Causes and rest add up to the difference.
 
 ## Credit notes are „Stornorechnungen"
 
-A credit note cancels a bill. Its title is „Stornorechnung", it names the cancelled
-bill's number and date, and it is numbered `ST-2026-000001`. telco never prints
-„Gutschrift": in German VAT law that word means a self-billed invoice (§ 14 Abs. 2 Satz 5
-UStG). As an e-invoice it is type 381 with positive amounts and BT-25.
+A credit note is titled „Stornorechnung", names the cancelled bill's number and date and
+is numbered `ST-2026-000001`. It is never „Gutschrift", which means a self-billed invoice
+(§ 14 Abs. 2 Satz 5 UStG). As an e-invoice it is type 381 with positive amounts and BT-25.
 
 ## E-invoices are validated before a number is spent
 
-For a business account, the seal builds the e-invoice and validates it — as XRechnung
-when the account has a Leitweg-ID, else as EN 16931 — **before** the bill number is
-allocated. A bill that would not validate (an XRechnung without the buyer's invoice
-email, for instance) is held with the failed rules in a `de.telco.bill.held` event, and no
-number is consumed.
+For a business account, the seal validates the e-invoice (XRechnung with a Leitweg-ID,
+otherwise EN 16931) **before** allocating the bill number. A bill that fails (an
+XRechnung without the buyer's invoice email, for instance) is held with the failed rules
+in a `de.telco.bill.held` event, and no number is consumed.
 
 ## The renewal notice
 
 Before a consumer contract renews tacitly, § 56 Abs. 3 TKG requires a notice on a durable
-medium. `document::renewal_notice` opens with the one action that matters:
+medium. `document::renewal_notice` opens with the last day to cancel:
 
 ```rust
 use telco_core::contract::{Salutation, Terms};
@@ -196,37 +190,33 @@ page escaped and the PDF as data, never as markup.
 
 ## Page one
 
-The page answers „was muss ich tun, und warum so viel?" before the customer asks:
 
 [![A first bill: the amount, the date to pay, a box that explains why it is higher, and Warum? opened on the first line](../../screenshots/bill-light.thumb.png)](../../screenshots/bill-light.png)
 [![The same bill in dark mode](../../screenshots/bill-dark.thumb.png)](../../screenshots/bill-dark.png)
 [![The same bill on a 375 px phone](../../screenshots/bill-phone.thumb.png)](../../screenshots/bill-phone.png)
 [![Page one of the PDF: sender, recipient, bill facts, the lines with their reasons](../../screenshots/bill-pdf.thumb.png)](../../screenshots/bill-pdf.png)
 
-- **The amount and the one thing to do** come first — „Bitte überweisen Sie bis
-  Montag, 19. Oktober — am schnellsten mit dem GiroCode unten.", or for a direct debit
-  the day it is collected and „Sie müssen nichts tun." Links lead to the payment details,
+- **The amount and the action** come first: „Bitte überweisen Sie bis Montag,
+  19. Oktober — am schnellsten mit dem GiroCode unten.", or for a direct debit the
+  collection day and „Sie müssen nichts tun." Links lead to the payment details,
   „Fälligkeit in den Kalender" and „Stimmt etwas nicht?".
-- **The first bill explains itself**: a box names why it is higher (27 von 31 Tagen,
-  einmalig: Bereitstellung, Aktionsrabatt) and what follows — „Ab November zahlen Sie
-  voraussichtlich 29,97 € im Monat." The estimate is next month's advance charges as
-  composed on the seal day, frozen with the document.
-- **„Warum?" shows the month** as a strip of days with the billed ones marked, and
-  says it in words for screen readers.
-- **What changed is a waterfall**: the previous bill, each cause, the rest, this bill —
-  bars that add up, with the diff sentence as their text.
-- **The contract is a line** from its start to the end of the minimum term, the last
-  day to cancel marked where it falls.
-- **The calendar entry is in the page** (an iCalendar `data:` link with the due or
-  debit date and a reminder the day before): saving it sends nothing to anyone.
+- **The first bill** names why it is higher (27 von 31 Tagen, einmalig: Bereitstellung,
+  Aktionsrabatt) and the expected monthly amount — next month's advance charges as
+  composed on the seal day.
+- **„Warum?"** shows the month as a strip of days with the billed ones marked, with a
+  text equivalent.
+- **What changed** is a waterfall: previous bill, each cause, the rest, this bill.
+- **The contract** is a line from start to end of the minimum term, with the last day to
+  cancel marked.
+- **The calendar entry** is an iCalendar `data:` link with the due or debit date and a
+  reminder the day before.
 
-Light and dark follow the system; at 320 px the page is one column; it needs no
-script. Every graphic has a text equivalent, and the PDF still carries every legal
-field.
+Light and dark follow the system; at 320 px the page is one column; it needs no script.
+Every graphic has a text equivalent, and the PDF carries every legal field.
 
 **The live bill**: `GET /billing-accounts/{id}/open-bill/html` renders the open month
-as the same page, marked „Vorschau — noch keine Rechnung", without a number, a payment
-request or a GiroCode, and never stores it.
+as the same page, marked „Vorschau — noch keine Rechnung", without number, payment
+request or GiroCode; it is not stored.
 
 In billd: `GET /bills/{id}/html`, `/pdf` and `/xml`; in contractd:
 `GET /contracts/{id}/renewal-notice/html` and `/pdf` ([services](@/docs/services.md)).

@@ -24,6 +24,8 @@ fn main() -> ExitCode {
         Some("check-sql-clock") => check_sql_clock(&root.join("services")).and_then(|a| {
             check_sql_clock(&root.join("crates/telco-service")).map(|b| format!("{a}\n{b}"))
         }),
+        Some("check-cents") => check_cents(&root.join("crates"))
+            .and_then(|a| check_cents(&root.join("services")).map(|b| format!("{a}\n{b}"))),
         Some("docs-md") => {
             let output = std::env::args_os()
                 .nth(2)
@@ -33,7 +35,7 @@ fn main() -> ExitCode {
         Some("check-actions") => check_actions(&root.join(".github/workflows")),
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-pointers|check-citations|check-purity|check-sql-clock|check-actions|docs-md>"
+                "usage: cargo xtask <check-pointers|check-citations|check-purity|check-sql-clock|check-cents|check-actions|docs-md>"
             );
             return ExitCode::from(2);
         }
@@ -382,6 +384,51 @@ pub fn check_sql_clock(dir: &Path) -> Result<String, Vec<String>> {
     }
 }
 
+/// Cents by hand: an amount times 100, then an integer cast, truncates a fraction of a
+/// cent without a word. Compared with all whitespace removed, so a chain split across
+/// lines is caught too.
+const HAND_CENTS: [&str; 4] = [
+    "*Decimal::ONE_HUNDRED",
+    "checked_mul(Decimal::ONE_HUNDRED)",
+    "checked_mul(100.into())",
+    "*dec!(100)",
+];
+
+/// Amounts become cents only through `telco_core::money::minor_units`, which refuses a
+/// fraction of a cent instead of truncating it.
+pub fn check_cents(dir: &Path) -> Result<String, Vec<String>> {
+    let mut files = Vec::new();
+    collect_ext(dir, &["rs"], &mut files);
+    let mut problems = Vec::new();
+    for f in &files {
+        let Ok(text) = std::fs::read_to_string(f) else {
+            continue;
+        };
+        let code: String = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .flat_map(str::chars)
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        for token in HAND_CENTS {
+            if code.contains(token) {
+                problems.push(format!(
+                    "{}: `{token}` makes cents by hand; use telco_core::money::minor_units",
+                    f.display()
+                ));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(format!(
+            "🪙 cents: {} files convert amounts through minor_units",
+            files.len()
+        ))
+    } else {
+        Err(problems)
+    }
+}
+
 /// Write a Markdown twin of every docs page at `docs/<page>.md` and
 /// `llms.txt` listing them, so a coding agent reads the docs without HTML.
 pub fn docs_md(site: &Path, public: &Path) -> Result<String, Vec<String>> {
@@ -535,6 +582,24 @@ mod tests {
         assert!(problems.iter().any(|p| p.contains("now()")));
         assert!(problems.iter().any(|p| p.contains("current_date")));
         assert!(!problems.iter().any(|p| p.contains("clock_timestamp")));
+    }
+
+    #[test]
+    fn cents_guard_fails_on_its_fixture() {
+        let problems = check_cents(&fixtures().join("cents")).unwrap_err();
+        assert!(problems.iter().any(|p| p.contains("*Decimal::ONE_HUNDRED")));
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("checked_mul(100.into())"))
+        );
+        assert_eq!(problems.len(), 2, "{problems:?}");
+    }
+
+    #[test]
+    fn cents_guard_passes_the_crates_and_services() {
+        assert!(check_cents(&repo_root().join("crates")).is_ok());
+        assert!(check_cents(&repo_root().join("services")).is_ok());
     }
 
     #[test]

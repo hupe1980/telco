@@ -8,7 +8,9 @@
 
 pub mod api;
 pub mod config;
+pub mod erasure;
 pub mod letters;
+pub mod lifecycle;
 pub mod mail;
 pub mod mcp;
 pub mod migration;
@@ -28,19 +30,23 @@ pub const SCHEMA: telco_service::db::Schema = telco_service::db::Schema {
         telco_service::delivery::SQL,
         telco_service::webhooks::SQL,
         telco_service::idempotency::SQL,
+        telco_service::inbox::SQL,
     ],
     history: &[
         "agent_plan_changes",
         "migration_receipts",
-        "migration_mandates",
+        // migration_mandates and appointment_evidence: append-only by their triggers,
+        // which let an erasure remove the mandate reference and the field's free text.
         "outage_cases",
         "outage_observations",
         "outage_claims",
         "outage_reviews",
         "outage_awards",
         "appointment_cases",
-        "appointment_evidence",
         "appointment_decisions",
         "appointment_awards",
+        "erasures",
+        "erasure_requests",
+        "erasure_answers",
     ],
 };

@@ -71,7 +71,7 @@ pub(crate) async fn import(
         .chain_update(&bytes)
         .finalize()
         .to_vec();
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,19))")
         .bind(id.to_string())
         .execute(&mut *tx)
@@ -194,7 +194,7 @@ async fn handoff(s: &App, id: Uuid, source: &str, rows: &Value) -> Result<Vec<Ou
 }
 
 async fn deliver(s: &App, id: Uuid) -> Result<Value, Problem> {
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let pending:Option<(String,time::Date,String,Value,Value)>=sqlx::query_as(
         "SELECT b.source,b.received_on,b.plan,p.classified,p.outcomes FROM voice_pending p JOIN voice_batches b ON b.id=p.batch WHERE p.batch=$1 FOR UPDATE OF p"
     ).bind(id).fetch_optional(&mut *tx).await?;

@@ -61,6 +61,8 @@ fn every_problem_code_is_described() {
         "letters.rs",
         "mcp.rs",
         "signup.rs",
+        "erasure.rs",
+        "api/erasure.rs",
     ] {
         text.push_str(&std::fs::read_to_string(src.join(f)).unwrap());
     }
@@ -72,6 +74,7 @@ fn every_problem_code_is_described() {
     text.push_str(include_str!(
         "../../../crates/telco-service/src/idempotency.rs"
     ));
+    text.push_str(include_str!("../../../crates/telco-service/src/inbox.rs"));
     let prefixes = [
         "auth.",
         "carrier.",
@@ -86,6 +89,8 @@ fn every_problem_code_is_described() {
         "identifier.",
         "account.",
         "letter.",
+        "erasure.",
+        "inbox.",
     ];
     let mut codes: BTreeSet<String> = BTreeSet::new();
     for piece in text.split('"').skip(1).step_by(2) {
@@ -125,6 +130,7 @@ async fn every_route_in_the_table_is_routed() {
         .connect_lazy_with(PgConnectOptions::new().host("127.0.0.1").port(1));
     let state = AppState {
         accounting: None,
+        inbox: Arc::new(Vec::new()),
         pool,
         clock: Arc::new(TestClock::new(date!(2026 - 10 - 01))),
         lead_days: 30,

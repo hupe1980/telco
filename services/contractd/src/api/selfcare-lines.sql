@@ -9,11 +9,13 @@ SELECT jsonb_build_object(
                           THEN a.evidence->-1->'data'->>'on' END,
       'next_step',CASE WHEN a.approved_on IS NOT NULL THEN 'Gutschrift im Rechnungskonto prüfen.'
                        WHEN a.evidence->-1->>'kind'='agreed' THEN 'Vereinbarten Termin wahrnehmen.'
-                       WHEN a.evidence->-1->>'kind'='failed' THEN 'Terminservice prüft den ausgefallenen Besuch.' END,
+                       WHEN a.evidence->-1->>'kind'='failed' THEN 'Terminservice prüft den ausgefallenen Besuch.'
+                       WHEN a.evidence->-1->>'kind'='called-off' THEN 'Terminservice prüft den abgesagten Termin.' END,
       'status',CASE WHEN a.approved_on IS NOT NULL THEN 'approved'
                     WHEN a.decision IS NOT NULL THEN 'review'
                     WHEN a.evidence->-1->>'kind'='done' THEN 'done'
                     WHEN a.evidence->-1->>'kind'='failed' THEN 'failed'
+                    WHEN a.evidence->-1->>'kind'='called-off' THEN 'called-off'
                     WHEN a.evidence->-1->>'kind'='agreed' THEN 'agreed'
                     ELSE 'registered' END
     ) ORDER BY a.registered_on DESC,a.id) FROM appointment_details a WHERE a.subscription=s.id AND a.account=$1

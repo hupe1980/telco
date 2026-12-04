@@ -1,0 +1,13 @@
+[
+  { "why": "a state TMF637 does not have", "set": { "state": "beliefert" } },
+  { "why": "no product id", "set": { "product": { "number": "V-1" } } },
+  { "why": "an effective date without a zone", "set": { "effective": { "date": "2027-01-01" } } },
+  { "why": "an impossible date", "set": { "effective": { "date": "2027-02-30", "zone": "Europe/Berlin" } } },
+  { "why": "a client reference with a trailing space", "set": { "client_reference": "ORD-1 " } },
+  { "for": "producer", "why": "a field outside the profile, not under extensions", "set": { "malo_id": "51238696781" } },
+  { "why": "an extension namespace in capitals", "set": { "extensions": { "MAKO": {} } } },
+  { "why": "created with a previous state", "set": { "state": "created", "previous_state": "active" } },
+  { "why": "the wrong profile", "set": { "profile": "product-lifecycle@2" } },
+  { "why": "a pendingTerminate that does not say who terminated", "set": { "state": "pendingTerminate", "previous_state": "active" } },
+  { "why": "a pendingTerminate with a code outside the profile's list", "set": { "state": "pendingTerminate", "previous_state": "active", "reason": { "code": "kuendigung" } } }
+]

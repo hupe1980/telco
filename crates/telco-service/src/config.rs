@@ -63,6 +63,10 @@ impl ClockConfig {
 pub struct Common {
     /// Listen address.
     pub listen: SocketAddr,
+    /// The operations listener (`TELCO_OPS_LISTEN`, by default the public port + 100).
+    pub ops_listen: SocketAddr,
+    /// The tenant's prefix of every service's `source` (`TELCO_SOURCE`).
+    pub source: Option<String>,
     /// Runtime database URL (the DML-only role).
     pub database_url: String,
     /// Owner database URL used to apply the schema; none means "do not migrate".
@@ -89,6 +93,8 @@ impl fmt::Debug for Common {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Common")
             .field("listen", &self.listen)
+            .field("ops_listen", &self.ops_listen)
+            .field("source", &self.source)
             .field("database_url", &redact_url(&self.database_url))
             .field(
                 "migration_url",
@@ -185,6 +191,21 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 default_listen
             }),
         };
+        let ops_listen = crate::ops::address(listen, self.get("TELCO_OPS_LISTEN").as_deref())
+            .unwrap_or_else(|finding| {
+                self.findings.push(finding);
+                listen
+            });
+        let source = self.get("TELCO_SOURCE");
+        if source
+            .as_deref()
+            .is_some_and(|s| !crate::source::is_valid(s))
+        {
+            self.findings.push(
+                "TELCO_SOURCE is an absolute URI without a trailing slash, such as https://estate.example/tenants/swm/telco"
+                    .to_owned(),
+            );
+        }
         let database_url = self.get("TELCO_DATABASE_URL").unwrap_or_else(|| {
             self.findings
                 .push("TELCO_DATABASE_URL is required".to_owned());
@@ -229,6 +250,8 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
         let operator = self.operator();
         Some(Common {
             listen,
+            ops_listen,
+            source,
             database_url,
             migration_url: self.get("TELCO_MIGRATION_URL"),
             runtime_role,
@@ -513,6 +536,62 @@ mod tests {
         assert!(!c.mcp);
         assert!(read(&with(&[("TELCO_MCP", "on")]), "").unwrap().mcp);
         assert!(read(&with(&[("TELCO_MCP", "yes")]), "").is_err());
+    }
+
+    #[test]
+    fn a_key_named_like_a_person_is_refused_naming_the_entry() {
+        let f = read(
+            &with(&[(
+                "TELCO_API_KEYS",
+                "desk operator 0123456789abcdef-token; Anna operator 0123456789abcdef-anna",
+            )]),
+            "",
+        )
+        .unwrap_err();
+        assert!(
+            f.iter()
+                .any(|m| m.starts_with("TELCO_API_KEYS entry 2:") && m.contains("[a-z][a-z0-9-]")),
+            "{f:?}"
+        );
+        let c = read(
+            &with(&[("TELCO_API_KEYS", "support operator 0123456789abcdef-supp")]),
+            "",
+        )
+        .unwrap();
+        assert_eq!(c.keys[0].name, "support");
+    }
+
+    #[test]
+    fn the_source_and_the_operations_listener_are_checked_at_start() {
+        let c = read(&BASE, "").unwrap();
+        assert_eq!(c.ops_listen.port(), 9502);
+        assert_eq!(c.source, None);
+        let c = read(
+            &with(&[
+                ("TELCO_SOURCE", "https://estate.example/tenants/swm/telco"),
+                ("TELCO_LISTEN", "0.0.0.0:8080"),
+                ("TELCO_OPS_LISTEN", "127.0.0.1:9090"),
+            ]),
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            c.source.as_deref(),
+            Some("https://estate.example/tenants/swm/telco")
+        );
+        assert_eq!(c.ops_listen, "127.0.0.1:9090".parse().unwrap());
+        for (k, v, want) in [
+            (
+                "TELCO_SOURCE",
+                "https://estate.example/tenants/swm/",
+                "TELCO_SOURCE",
+            ),
+            ("TELCO_SOURCE", "tenants/swm", "TELCO_SOURCE"),
+            ("TELCO_OPS_LISTEN", "127.0.0.1:9402", "must differ"),
+        ] {
+            let f = read(&with(&[(k, v)]), "").unwrap_err();
+            assert!(f.iter().any(|m| m.contains(want)), "{v}: {f:?}");
+        }
     }
 
     #[test]

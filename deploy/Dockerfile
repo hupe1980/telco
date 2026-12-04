@@ -5,7 +5,9 @@
 #
 # Distroless and non-root: no shell, no package manager, no curl. Configuration is the
 # environment only (TELCO_*). `contractd healthcheck` / `billd healthcheck` is the health
-# probe, since the image has no curl.
+# probe, since the image has no curl: it asks the operations listener's /readyz
+# (TELCO_OPS_LISTEN, by default the public port + 100), which also serves /livez and
+# /metrics.
 
 # Base images are pinned by digest, so two builds of one tag build on the same bytes.
 ARG RUST_VERSION=1.94
@@ -32,4 +34,4 @@ COPY pricebooks/ pricebooks/
 COPY samples/voice/numbering.toml samples/voice/numbering.toml
 COPY deploy/operator.example.toml deploy/operator.example.toml
 USER nonroot
-EXPOSE 9401 9402 9403 9404 9405 9406
+EXPOSE 9401 9402 9403 9404 9405 9406 9501 9502 9503 9504 9505 9506

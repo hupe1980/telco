@@ -15,7 +15,7 @@ assert(executablePath, "Set CHROME_PATH or run npx playwright-core install chrom
 const browser = await chromium.launch({ executablePath });
 try {
   const page = await browser.newPage();
-  const health = await page.request.get(new URL("/api/contractd/health", url).href);
+  const health = await page.request.get(new URL("/api/contractd/status", url).href);
   assert(health.ok(), "Start the estate with just dev or set TELCO_DESK to its Desk URL.");
   await page.addInitScript({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   await page.goto(url);

@@ -75,7 +75,7 @@ pub(super) async fn dispatch(
             "Ungültiger Versandnachweis.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("INSERT INTO invoice_dispatches(bill,dispatched_on,reference) VALUES($1,$2,$3) ON CONFLICT DO NOTHING")
         .bind(bill).bind(proof.dispatched_on).bind(&proof.reference).execute(&mut *tx).await?;
     let same: bool = sqlx::query_scalar(
@@ -200,7 +200,7 @@ pub(crate) async fn sweep(s: &AppState) -> Result<u64, Problem> {
     let mut deleted = 0;
     let today = s.today();
     loop {
-        let mut tx = s.pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(&s.pool).await?;
         let rows:Vec<(String,Uuid)>=sqlx::query_as(
           "SELECT u.usage_id,u.bill_id FROM usage u JOIN invoice_dispatches d ON d.bill=u.bill_id
            WHERE u.usage_id LIKE 'voice:%' AND (d.dispatched_on + interval '6 months')::date < $1

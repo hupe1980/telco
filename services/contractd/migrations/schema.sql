@@ -7,16 +7,23 @@
 CREATE EXTENSION IF NOT EXISTS btree_gist SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
+-- An erased customer keeps its id, country, kind and form of address; name and address
+-- are gone (erased_on says when, the erasures table why).
 CREATE TABLE IF NOT EXISTS customers (
     id          uuid PRIMARY KEY,
-    name        text NOT NULL CHECK (length(trim(name)) > 0),
-    street      text NOT NULL,
-    postcode    text NOT NULL,
-    city        text NOT NULL,
+    name        text CHECK (length(trim(name)) > 0),
+    street      text,
+    postcode    text,
+    city        text,
     country     text NOT NULL DEFAULT 'DE' CHECK (country ~ '^[A-Z]{2}$'),
     consumer    boolean NOT NULL,
     salutation  text NOT NULL CHECK (salutation IN ('sie', 'du')),
-    created_on  date NOT NULL
+    created_on  date NOT NULL,
+    erased_on   date,
+    CHECK (erased_on IS NOT NULL
+           OR (name IS NOT NULL AND street IS NOT NULL AND postcode IS NOT NULL AND city IS NOT NULL)),
+    CHECK (erased_on IS NULL
+           OR (name IS NULL AND street IS NULL AND postcode IS NULL AND city IS NULL))
 );
 
 -- The customer number printed on bills is `KD-` and the account's `number`.
@@ -104,7 +111,7 @@ CREATE TABLE IF NOT EXISTS identifiers (
 -- contractd emits only its own aggregates' types.
 ALTER TABLE events DROP CONSTRAINT IF EXISTS events_type_owned;
 ALTER TABLE events ADD CONSTRAINT events_type_owned
-    CHECK (type ~ '^de\.telco\.(customer|billing-account|contract|subscription)\.[a-z-]+$');
+    CHECK (type ~ '^de\.telco\.(customer|billing-account|contract|subscription|erasure|order|product)\.[a-z-]+$');
 
 -- Listeners learn of new events when the inserting transaction commits.
 CREATE OR REPLACE FUNCTION events_notify() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -115,7 +122,8 @@ END;
 $$;
 -- Every event of a contract that came through the signup call names the order: the
 -- signup's transaction says so (SET LOCAL telco.orderref, so even the customer's
--- event carries it), later events find it through their subject.
+-- event carries it), later events find it through their subject; an order@1 or a
+-- product-lifecycle@1 names it in its data's client_reference.
 CREATE OR REPLACE FUNCTION events_orderref() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     subject_id uuid;
@@ -130,6 +138,9 @@ BEGIN
                 JOIN contracts c ON c.id = s.contract_id WHERE s.id = subject_id;
         END IF;
     END IF;
+    IF NEW.orderref IS NULL AND NEW.type IN ('de.telco.order.changed', 'de.telco.product.changed') THEN
+        NEW.orderref := NEW.data ->> 'client_reference';
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -137,9 +148,12 @@ DROP TRIGGER IF EXISTS events_orderref ON events;
 CREATE TRIGGER events_orderref BEFORE INSERT ON events
     FOR EACH ROW EXECUTE FUNCTION events_orderref();
 
+-- `sender` is the key that handed the order over: only it may later ask, by
+-- erasure@1, to erase the customer. An erasure clears `request`.
 CREATE TABLE IF NOT EXISTS signups (
     order_reference text PRIMARY KEY,
-    request         bytea NOT NULL,
+    sender          text NOT NULL,
+    request         bytea,
     answer          jsonb NOT NULL,
     created_on      date NOT NULL
 );
@@ -180,7 +194,7 @@ CREATE TABLE IF NOT EXISTS appointment_evidence (
     source text NOT NULL,
     message_id text NOT NULL,
     -- What the case decides by; the sender's own CloudEvents type is provenance only.
-    kind text NOT NULL CHECK (kind IN ('agreed','done','failed')),
+    kind text NOT NULL CHECK (kind IN ('agreed','done','failed','called-off')),
     event_type text NOT NULL,
     data jsonb NOT NULL,
     recorded_on date NOT NULL,
@@ -222,9 +236,27 @@ CREATE OR REPLACE VIEW appointment_details AS
 DROP TRIGGER IF EXISTS appointment_cases_append_only ON appointment_cases;
 CREATE TRIGGER appointment_cases_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON appointment_cases
     FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+-- Evidence is append-only, except that an erasure removes the field system's free text
+-- (`performer`, `reason`) and nothing else.
+CREATE OR REPLACE FUNCTION appointment_evidence_erasure() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND current_setting('telco.erasure', true) = 'on'
+       AND (NEW.seq, NEW.case_id, NEW.actor, NEW.source, NEW.message_id, NEW.kind, NEW.event_type, NEW.recorded_on)
+           IS NOT DISTINCT FROM
+           (OLD.seq, OLD.case_id, OLD.actor, OLD.source, OLD.message_id, OLD.kind, OLD.event_type, OLD.recorded_on)
+       AND NEW.data = OLD.data - 'performer' - 'reason' THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION '%.%: rows are append-only', TG_TABLE_SCHEMA, TG_TABLE_NAME
+        USING ERRCODE = 'insufficient_privilege';
+END;
+$$;
 DROP TRIGGER IF EXISTS appointment_evidence_append_only ON appointment_evidence;
-CREATE TRIGGER appointment_evidence_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON appointment_evidence
+CREATE TRIGGER appointment_evidence_append_only BEFORE TRUNCATE ON appointment_evidence
     FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+DROP TRIGGER IF EXISTS appointment_evidence_rows ON appointment_evidence;
+CREATE TRIGGER appointment_evidence_rows BEFORE UPDATE OR DELETE ON appointment_evidence
+    FOR EACH ROW EXECUTE FUNCTION appointment_evidence_erasure();
 DROP TRIGGER IF EXISTS appointment_decisions_append_only ON appointment_decisions;
 CREATE TRIGGER appointment_decisions_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON appointment_decisions
     FOR EACH STATEMENT EXECUTE FUNCTION append_only();
@@ -245,10 +277,28 @@ CREATE TABLE IF NOT EXISTS migration_receipts (
 CREATE TABLE IF NOT EXISTS migration_mandates (
     source_id text PRIMARY KEY,
     account uuid NOT NULL REFERENCES billing_accounts(id),
-    reference text NOT NULL UNIQUE CHECK (length(reference) BETWEEN 1 AND 35),
+    reference text UNIQUE CHECK (length(reference) BETWEEN 1 AND 35),
     signed_on date NOT NULL,
     sequence text NOT NULL CHECK (sequence IN ('FRST','RCUR','FNAL','OOFF'))
 );
+-- Append-only, except that an erasure removes the mandate reference.
+CREATE OR REPLACE FUNCTION migration_mandates_erasure() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND current_setting('telco.erasure', true) = 'on' AND NEW.reference IS NULL
+       AND (NEW.source_id, NEW.account, NEW.signed_on, NEW.sequence)
+           IS NOT DISTINCT FROM (OLD.source_id, OLD.account, OLD.signed_on, OLD.sequence) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION '%.%: rows are append-only', TG_TABLE_SCHEMA, TG_TABLE_NAME
+        USING ERRCODE = 'insufficient_privilege';
+END;
+$$;
+DROP TRIGGER IF EXISTS migration_mandates_append_only ON migration_mandates;
+CREATE TRIGGER migration_mandates_append_only BEFORE TRUNCATE ON migration_mandates
+    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+DROP TRIGGER IF EXISTS migration_mandates_rows ON migration_mandates;
+CREATE TRIGGER migration_mandates_rows BEFORE UPDATE OR DELETE ON migration_mandates
+    FOR EACH ROW EXECUTE FUNCTION migration_mandates_erasure();
 
 CREATE TABLE IF NOT EXISTS agent_plan_changes (
     id uuid PRIMARY KEY, command jsonb NOT NULL, receipt jsonb NOT NULL
@@ -347,6 +397,16 @@ CREATE TRIGGER selective_block_requests_append_only BEFORE UPDATE OR DELETE OR T
 
 CREATE OR REPLACE FUNCTION protect_declaration() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    -- An erasure blanks the declaration's contact and free text, in it and in its receipt.
+    IF current_setting('telco.erasure', true) = 'on'
+       AND NEW.declaration = OLD.declaration || '{"name":"","email":"","contract":"","reason":""}'::jsonb
+       AND (NEW.id, NEW.received_at, NEW.received_on, NEW.decision, NEW.contract_id, NEW.decided_on,
+            NEW.delivery_attempts, NEW.next_attempt, NEW.delivered_at, NEW.delivery_reference)
+           IS NOT DISTINCT FROM
+           (OLD.id, OLD.received_at, OLD.received_on, OLD.decision, OLD.contract_id, OLD.decided_on,
+            OLD.delivery_attempts, OLD.next_attempt, OLD.delivered_at, OLD.delivery_reference) THEN
+        RETURN NEW;
+    END IF;
     IF (NEW.id, NEW.declaration, NEW.received_at, NEW.received_on, NEW.receipt) IS DISTINCT FROM
        (OLD.id, OLD.declaration, OLD.received_at, OLD.received_on, OLD.receipt)
        OR (OLD.decision IS NOT NULL AND (NEW.decision, NEW.contract_id, NEW.decided_on)
@@ -485,4 +545,53 @@ CREATE TRIGGER outage_reviews_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON
     FOR EACH STATEMENT EXECUTE FUNCTION append_only();
 DROP TRIGGER IF EXISTS outage_awards_append_only ON outage_awards;
 CREATE TRIGGER outage_awards_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON outage_awards
+    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+
+-- Erasure (Art. 17 GDPR): one record per erased customer, never changed. `names` are the
+-- references the erasure@1 event named, `retained` what stays and until when.
+CREATE TABLE IF NOT EXISTS erasures (
+    id          uuid PRIMARY KEY,
+    customer    uuid NOT NULL UNIQUE REFERENCES customers(id),
+    reference   text NOT NULL CHECK (reference ~ '^[!-~]([ -~]*[!-~])?$' AND length(reference) <= 128),
+    basis       text NOT NULL CHECK (basis IN ('request','retention-ended','consent-withdrawn','objection','order','other')),
+    actor       text NOT NULL,
+    erased_on   date NOT NULL,
+    erased_at   timestamptz NOT NULL DEFAULT clock_timestamp(),
+    names       jsonb NOT NULL,
+    retained    jsonb NOT NULL,
+    event       uuid NOT NULL
+);
+DROP TRIGGER IF EXISTS erasures_append_only ON erasures;
+CREATE TRIGGER erasures_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON erasures
+    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+
+-- Another role's erasure@1, as taken at the inbox: the customers its references matched
+-- among the sender's own hand-overs (none: none-held), and each answer sent. A request
+-- answered `pending` gets its final answer when the last running contract ends.
+CREATE TABLE IF NOT EXISTS erasure_requests (
+    id          uuid PRIMARY KEY,
+    sender      text NOT NULL,
+    source      text NOT NULL,
+    event_id    text NOT NULL,
+    subject     jsonb NOT NULL,
+    basis       text NOT NULL CHECK (basis IN ('request','retention-ended','consent-withdrawn','objection','order','other')),
+    reference   text,            -- the request's client_reference; NULL when it named none
+    customers   uuid[] NOT NULL,
+    received_on date NOT NULL,
+    UNIQUE (sender, source, event_id)
+);
+CREATE INDEX IF NOT EXISTS erasure_requests_customers ON erasure_requests USING gin (customers);
+CREATE TABLE IF NOT EXISTS erasure_answers (
+    request     uuid NOT NULL REFERENCES erasure_requests(id),
+    outcome     text NOT NULL CHECK (outcome IN ('erased','retained','pending','none-held')),
+    expected_by date CHECK ((outcome = 'pending') = (expected_by IS NOT NULL)),
+    answered_on date NOT NULL,
+    event       uuid NOT NULL,
+    PRIMARY KEY (request, outcome)
+);
+DROP TRIGGER IF EXISTS erasure_requests_append_only ON erasure_requests;
+CREATE TRIGGER erasure_requests_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON erasure_requests
+    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+DROP TRIGGER IF EXISTS erasure_answers_append_only ON erasure_answers;
+CREATE TRIGGER erasure_answers_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON erasure_answers
     FOR EACH STATEMENT EXECUTE FUNCTION append_only();

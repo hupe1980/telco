@@ -24,7 +24,7 @@ telco evidence tariff-check tariffs.json
 telco evidence prepare review.json tariffs.json --out review-pack
 ```
 
-Open `review-pack/report.html` to inspect the findings. The sample leaves the legacy clock comparison open. A supplier can close it by providing a reference for the responsible measurement source and the dates it covered. Prepare revisions in a fresh directory and retain the previous manifest digest.
+Open `review-pack/report.html` to inspect the findings. Prepare revisions in a fresh directory and keep the previous manifest digest.
 
 ## Read the findings
 
@@ -48,7 +48,7 @@ gpg --local-user "$OPERATOR_SIGNING_KEY" --detach-sign \
   --output review-pack/manifest.sig review-pack/manifest.json
 ```
 
-Run verification on the reviewer’s workstation with GnuPG installed. The reviewer obtains a binary public keyring and the full primary fingerprint through an independent trusted channel. Confirm the key’s current authorization, expiry and revocation status there. Supply that keyring from outside the pack. Verification uses the local `gpgv` executable, checks the complete file inventory and regenerates the report from the signed inputs. [GnuPG verification semantics](https://www.gnupg.org/documentation/manuals/gnupg/gpgv.html)
+Verify on the reviewer’s workstation with GnuPG. Obtain the binary public keyring and full primary fingerprint, and the key's authorization, expiry and revocation status, through an independent trusted channel, never from the pack. Verification runs `gpgv`, checks the complete file inventory and regenerates the report from the signed inputs. [GnuPG verification semantics](https://www.gnupg.org/documentation/manuals/gnupg/gpgv.html)
 
 ```sh
 telco evidence verify review-pack --keyring reviewer.gpg --fingerprint "$APPROVED_PRIMARY_FPR"
@@ -60,4 +60,4 @@ telco evidence verify review-pack --keyring reviewer.gpg --fingerprint "$APPROVE
 | 1 | Open evidence gaps or a failed tariff case | Use the German findings to assign follow-up. An authenticated pack can have gaps. |
 | 2 | Input, package or verification refused | Correct the input or obtain the original files and trusted signing information. |
 
-Preparation reports `integrity: unsigned`. For a received pack, open the HTML after verification reports `integrity: verified`. The separate `coverage` field identifies any outstanding findings. The manifest digest identifies the exact revision. Archive the verifier executable and its SHA-256 separately with the review tooling. Future reviewers need the same report and rating logic for byte-for-byte replay.
+Preparation reports `integrity: unsigned`; open a received pack's HTML only after verification reports `integrity: verified`. `coverage` lists outstanding findings, and the manifest digest identifies the revision. Archive the verifier executable and its SHA-256 with the review tooling for byte-for-byte replay.

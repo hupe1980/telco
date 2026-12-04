@@ -20,8 +20,6 @@ use uuid::Uuid;
 pub const OPENAPI: &str = include_str!("../openapi.yaml");
 pub const PREFIX: &str = "/api/v1/portal";
 pub const ROUTES: &[(&str, &str)] = &[
-    ("GET", "/health/live"),
-    ("GET", "/health/ready"),
     ("GET", "/api/v1/portal/openapi.yaml"),
     ("GET", "/api/v1/portal/overview"),
     ("GET", "/api/v1/portal/mailbox"),
@@ -113,10 +111,6 @@ pub fn router(app: App) -> Router {
     let mut router = Router::new();
     for &(method, path) in ROUTES {
         router = match path {
-            "/health/live" => router.route(path, get(telco_service::health::live)),
-            "/health/ready" => {
-                router.route(path, get(|| async { Json(json!({"status":"ready"})) }))
-            }
             "/api/v1/portal/openapi.yaml" => router.route(
                 path,
                 get(|| async { ([(header::CONTENT_TYPE, "application/yaml")], OPENAPI) }),
@@ -133,7 +127,7 @@ pub fn router(app: App) -> Router {
             ),
         };
     }
-    router
+    let router = router
         .fallback(|| async { missing() })
         .method_not_allowed_fallback(|| async {
             Problem::new(
@@ -157,7 +151,8 @@ pub fn router(app: App) -> Router {
             );
             res
         }))
-        .with_state(app)
+        .with_state(app);
+    telco_service::ops::instrument(router, "portald")
 }
 fn missing() -> Problem {
     Problem::new(

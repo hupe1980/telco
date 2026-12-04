@@ -357,7 +357,17 @@ async fn every_route_but_the_open_ones_needs_the_token() {
             assert_eq!(v["code"], "auth.missing");
         }
     }
-    let (s, h) = c.raw("GET", "/health", None, None).await;
+    // The status is behind the token; the probes are not on the public port at all.
+    let (s, _) = c.raw("GET", "/status", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    for probe in ["/health", "/livez", "/readyz", "/metrics"] {
+        assert_eq!(
+            c.raw("GET", probe, None, None).await.0,
+            StatusCode::NOT_FOUND,
+            "{probe}"
+        );
+    }
+    let (s, h) = c.call("GET", "/status", None).await;
     assert_eq!(h["today"], telco_core::period::iso(c.today()));
     assert_eq!((s, h["database"].clone()), (StatusCode::OK, json!("ok")));
     c.finish().await;
@@ -426,7 +436,9 @@ async fn the_feed_is_ordered_complete_and_free_of_personal_data() {
             "de.telco.customer.created",
             "de.telco.billing-account.created",
             "de.telco.contract.created",
+            "de.telco.product.changed",
             "de.telco.contract.approved",
+            "de.telco.product.changed",
             "de.telco.subscription.created",
             "de.telco.subscription.identifier-assigned",
         ]
@@ -453,14 +465,15 @@ async fn the_feed_is_ordered_complete_and_free_of_personal_data() {
     assert!(first["subject"].as_str().unwrap().starts_with("customer/"));
     assert!(first["time"].as_str().unwrap().ends_with('Z'));
     assert_eq!(first["businessdate"], "2026-10-01");
-    let sequences: Vec<i64> = feed["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["sequence"].as_str().unwrap().parse().unwrap())
-        .collect();
-    assert!(sequences.windows(2).all(|w| w[0] < w[1]));
-    assert_eq!(sequences.last().copied(), Some(next));
+    // In recording order: telco's ids are UUIDv7, so their text sorts by time; the page's
+    // `next` is the cursor, and the envelope carries no feed position.
+    let events = feed["events"].as_array().unwrap();
+    let ids: Vec<&str> = events.iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "{ids:?}");
+    assert!(next > 0);
+    assert!(events.iter().all(|e| e.get("sequence").is_none()
+        && e["partitionkey"] == e["subject"]
+        && e["dataclassification"] == "confidential"));
 
     // A subscriber asks for the types it cares about.
     let (s, only) = c

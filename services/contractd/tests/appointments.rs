@@ -228,17 +228,8 @@ async fn a_profiled_failed_visit_proposes_the_award_and_foreign_envelopes_are_re
         problem(post(event(foreign, "f", "failed", &json!({"on":"2026-11-04"}))).await),
         "appointment.subject"
     );
-    let cancelled = post(event(id, "c", "cancelled", &json!({"on":"2026-11-04"}))).await;
-    assert_eq!(cancelled.1["pointer"], "/data/status");
-    assert_eq!(problem(cancelled), "appointment.cancelled");
-    let unknown = post(event(
-        id,
-        "u",
-        "failed",
-        &json!({"on":"2026-11-04","firm":"Alt"}),
-    ))
-    .await;
-    assert_eq!(problem(unknown), "appointment.invalid");
+    let late = post(event(id, "l", "failed", &json!({"on":"2026-11-05"}))).await;
+    assert_eq!(problem(late), "appointment.invalid");
     assert_eq!(c.call("GET", &base, None).await.1["evidence"], json!([]));
 
     let confirmed = event(
@@ -271,6 +262,91 @@ async fn a_profiled_failed_visit_proposes_the_award_and_foreign_envelopes_are_re
     c.finish().await;
 }
 
+/// A case with a visit agreed for 2026-11-04 and then called off as `facts` tell it.
+async fn called_off(c: &common::Ctx, facts: &Value) -> (Uuid, Value) {
+    let id = binding(c, None).await;
+    let endpoint = format!("/appointment-cases/{id}/evidence");
+    let agreed = &json!({"on":"2026-11-04","half_day":"morning"});
+    for body in [
+        event(id, &format!("{id}/agreed"), "confirmed", agreed),
+        event(id, &format!("{id}/off"), "cancelled", facts),
+    ] {
+        let (status, body) = c.call("POST", &endpoint, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let case = c
+        .call("GET", &format!("/appointment-cases/{id}"), None)
+        .await
+        .1;
+    (id, case)
+}
+
+/// A call-off of the agreed day by the provider's side is a missed appointment; by the
+/// customer it is nothing to compensate; without who called it off, a finding decides.
+#[tokio::test]
+async fn a_call_off_of_the_agreed_day_is_assessed_by_who_called_it_off() {
+    let Some(c) = common::ctx(date!(2026 - 11 - 04)).await else {
+        return;
+    };
+    let (provider, proposed) = called_off(
+        &c,
+        &json!({"on":"2026-11-04","cancelled_at":"2026-11-04T06:15:00Z","cancelled_by":"firm",
+                "reason":"Monteur erkrankt.","assigned_crew":"B-2"}),
+    )
+    .await;
+    assert_eq!(proposed["state"], "proposed", "{proposed}");
+    assert_eq!(proposed["amount"], "12.00");
+    assert_eq!(proposed["rule"], "DE-TKG-58-4-appointment");
+    assert_eq!(proposed["decision_dates"], json!(["2026-11-04"]));
+    assert_eq!(proposed["evidence"][1]["kind"], "called-off");
+    assert_eq!(
+        proposed["evidence"][1]["data"],
+        json!({"on":"2026-11-04","reason":"Monteur erkrankt.","by":"firm",
+               "cancelled_at":"2026-11-04T06:15:00Z"}),
+        "an unknown member is not stored"
+    );
+    let approval = format!("/appointment-cases/{provider}/approval");
+    assert_eq!(c.call("POST", &approval, None).await.0, StatusCode::OK);
+    let (_, award) = c
+        .call("GET", &format!("/appointment-cases/{provider}/award"), None)
+        .await;
+    assert_eq!(award["amount"], "12.00");
+    assert_eq!(award["approved_on"], "2026-11-04");
+
+    let (customer, closed) = called_off(
+        &c,
+        &json!({"on":"2026-11-03","cancelled_at":"2026-11-03T17:00:00Z","cancelled_by":"customer"}),
+    )
+    .await;
+    assert_eq!(closed["state"], "closed", "{closed}");
+    assert_eq!(closed["amount"], Value::Null);
+    let approval = format!("/appointment-cases/{customer}/approval");
+    assert_eq!(
+        c.call("POST", &approval, None).await.0,
+        StatusCode::CONFLICT
+    );
+
+    let (unknown, review) = called_off(
+        &c,
+        &json!({"on":"2026-11-04","cancelled_at":"2026-11-04T06:15:00Z"}),
+    )
+    .await;
+    assert_eq!(review["state"], "review", "{review}");
+    assert_eq!(review["amount"], Value::Null);
+    assert_eq!(review["decision_dates"], json!(["2026-11-04"]));
+    let (status, decided) = c
+        .call(
+            "POST",
+            &format!("/appointment-cases/{unknown}/decision"),
+            Some(json!({"provider_responsible":true,"reason":"Absage durch die Firma am Besuchstag belegt."})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(decided["state"], "proposed");
+    assert_eq!(decided["amount"], "12.00");
+    c.finish().await;
+}
+
 #[tokio::test]
 async fn the_catalogue_lists_the_profile() {
     let Some(c) = common::ctx(date!(2026 - 11 - 04)).await else {
@@ -279,9 +355,16 @@ async fn the_catalogue_lists_the_profile() {
     let (status, types) = c.call("GET", "/event-types", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        types["consumes"],
-        json!([{"profile":"appointment@1","dataschema":"urn:open-utility-stack:appointment:1",
-            "meaning":contractd::api::CONSUMES[0].meaning,"route":"POST /appointment-cases/{id}/evidence"}])
+        types["consumes"][0],
+        json!({"profile":"appointment@1","dataschema":"urn:open-utility-stack:appointment:1",
+            "meaning":contractd::api::CONSUMES[0].meaning,"route":"POST /appointment-cases/{id}/evidence"})
+    );
+    assert_eq!(
+        (
+            types["consumes"][1]["profile"].clone(),
+            types["consumes"][1]["route"].clone()
+        ),
+        (json!("erasure@1"), json!("POST /inbox"))
     );
     c.finish().await;
 }

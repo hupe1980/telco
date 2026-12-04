@@ -67,6 +67,9 @@ pub struct Target {
     pub base: String,
     /// The API token.
     pub token: String,
+    /// The deployment's `TELCO_SOURCE`, when it sets one: the target's events then
+    /// carry `<source>/<service>` instead of `urn:telco:<service>`.
+    pub source: Option<String>,
 }
 
 impl Target {
@@ -166,12 +169,16 @@ fn missing(v: &Value, fields: &[&str]) -> Vec<String> {
         .collect()
 }
 
-async fn common_checks(r: &mut Report, h: &Http, source: &str) {
-    let a = h.send("GET", "/health", None, false).await;
+async fn common_checks(r: &mut Report, h: &Http, catalogue: &str) {
+    let source = telco_service::source::of(h.target.source.as_deref(), catalogue);
+    let a = h.send("GET", "/livez", None, false).await;
     r.check(
-        "GET /health",
-        a.status == 200,
-        format!("expected 200, got {}", a.status),
+        "GET /livez is not on the public port",
+        a.status == 404,
+        format!(
+            "expected 404 (probes belong on the operations listener), got {}",
+            a.status
+        ),
     );
     let a = h.send("GET", "/openapi.yaml", None, false).await;
     r.check(
@@ -218,7 +225,7 @@ pub async fn contractd(target: Target, ids: Option<[String; 4]>) -> Report {
         target,
     };
     let mut r = Report::default();
-    common_checks(&mut r, &h, "urn:telco:contractd").await;
+    common_checks(&mut r, &h, telco_events::sources::CONTRACTD).await;
     let unknown = uuid::Uuid::now_v7();
     let a = h
         .send("GET", &format!("/contracts/{unknown}"), None, true)
@@ -325,16 +332,27 @@ async fn check_feed(h: &Http, r: &mut Report) {
         "id",
         "source",
         "type",
-        "subject",
         "time",
         "datacontenttype",
-        "sequence",
+        "dataschema",
+        "dataclassification",
         "businessdate",
         "data",
     ];
+    // telco's own types always name their aggregate; a role contract (a shared
+    // profile's URN in `dataschema`) sets subject and partitionkey as its profile says.
+    let own = |e: &Value| {
+        !e["dataschema"]
+            .as_str()
+            .is_some_and(|d| d.starts_with("urn:open-utility-stack:"))
+    };
     let bad: Vec<String> = events
         .iter()
-        .filter(|e| !missing(e, &envelope_fields).is_empty() || e["specversion"] != "1.0")
+        .filter(|e| {
+            !missing(e, &envelope_fields).is_empty()
+                || (own(e) && !missing(e, &["subject", "partitionkey"]).is_empty())
+                || e["specversion"] != "1.0"
+        })
         .map(|e| e["type"].as_str().unwrap_or("?").to_owned())
         .collect();
     r.check(
@@ -342,14 +360,23 @@ async fn check_feed(h: &Http, r: &mut Report) {
         a.status == 200 && !events.is_empty() && bad.is_empty(),
         format!("status {}, not envelopes: {bad:?}", a.status),
     );
-    let seqs: Vec<i64> = events
+    let source =
+        telco_service::source::of(h.target.source.as_deref(), telco_events::sources::CONTRACTD);
+    let foreign: Vec<&str> = events
         .iter()
-        .filter_map(|e| e["sequence"].as_str()?.parse().ok())
+        .filter_map(|e| e["source"].as_str())
+        .filter(|s| *s != source)
         .collect();
     r.check(
-        "GET /events: in sequence order",
-        seqs.windows(2).all(|w| w[0] < w[1]),
-        format!("{seqs:?}"),
+        "GET /events: every event's source is the deployment's",
+        foreign.is_empty(),
+        format!("expected {source}, found {foreign:?}"),
+    );
+    let times: Vec<&str> = events.iter().filter_map(|e| e["time"].as_str()).collect();
+    r.check(
+        "GET /events: in feed order",
+        times.windows(2).all(|w| w[0] <= w[1]),
+        format!("{times:?}"),
     );
     for t in [
         "de.telco.customer.created",
@@ -432,7 +459,7 @@ pub async fn billd(target: Target, secret: &str) -> Report {
         target,
     };
     let mut r = Report::default();
-    common_checks(&mut r, &h, "urn:telco:billd").await;
+    common_checks(&mut r, &h, telco_events::sources::BILLD).await;
     let a = h.send("GET", "/event-types", None, false).await;
     let consumes: Vec<String> = a.body["consumes"]
         .as_array()
@@ -463,14 +490,7 @@ pub async fn billd(target: Target, secret: &str) -> Report {
     let Ok(forged) = Secret::parse("conformance-forged-secret-0123456789") else {
         unreachable!("a 35-byte secret is valid")
     };
-    let event = |kind: &str| {
-        json!({
-            "specversion": "1.0", "id": uuid::Uuid::now_v7(), "source": "urn:telco:conformance",
-            "type": kind, "subject": format!("contract/{}", uuid::Uuid::now_v7()),
-            "time": "2026-10-01T00:00:00Z", "datacontenttype": "application/json",
-            "sequence": "1", "businessdate": "2026-10-01", "data": {}
-        })
-    };
+    let event = inbound;
     let deliver = |e: &Value, s: &Secret| {
         let body = e.to_string();
         let id = e["id"].as_str().unwrap_or_default().to_owned();
@@ -523,4 +543,17 @@ pub async fn billd(target: Target, secret: &str) -> Report {
         format!("expected 200 duplicate, got {s2} {b2}"),
     );
     r
+}
+
+/// A minimal inbound event of `kind`, classified as telco's inbox requires.
+fn inbound(kind: &str) -> Value {
+    let subject = format!("contract/{}", uuid::Uuid::now_v7());
+    json!({
+        "specversion": "1.0", "id": uuid::Uuid::now_v7(), "source": "urn:telco:conformance",
+        "type": kind, "subject": subject, "partitionkey": subject,
+        "time": "2026-10-01T00:00:00Z", "datacontenttype": "application/json",
+        "dataschema": format!("https://hupe1980.github.io/telco/schemas/events/v1/{kind}.json"),
+        "dataclassification": "confidential", "dataregulation": "GDPR", "datacategory": "standard",
+        "businessdate": "2026-10-01", "data": {}
+    })
 }

@@ -15,6 +15,10 @@
 //! A rate request with a candidate name returns a checked golden-test file.
 //! Every answer is `{"ok": …}` or `{"refused": {code, message, at, fix, rule}}`.
 
+// Also in the manifest; stated here so a reader of the crate sees it. The three C ABI
+// exports allow it one by one.
+#![deny(unsafe_code)]
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use telco_core::{Limits, PriceBook, Refusal, compile_with_limits, refusal::codes};

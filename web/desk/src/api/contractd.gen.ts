@@ -939,7 +939,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Record a visit agreed, done or failed, from the operator or the bound field or integration principal, as a CloudEvent whose data is the open-utility-stack appointment@1 profile. contractd routes by dataschema, never by type: send your own type. The same source and id with the same content is a retry; with other content 409 appointment.conflict. Refusals, each with a pointer and a fix: appointment.dataschema (missing or other dataschema), appointment.subject (subject, data.client_reference and the case in the path differ), appointment.zone (on.zone not Europe/Berlin), appointment.cancelled (cancelled is not accepted; support decides on the case whether a cancellation counts as missed), appointment.invalid (anything else the profile forbids, or a visit result dated after today). Operators receive case details. Reporting credentials receive only the receipt. */
+        /** @description Record a visit agreed, done, failed or called off, from the operator or the bound field or integration principal, as a CloudEvent whose data is the open-utility-stack appointment@1 profile. contractd routes by dataschema, never by type: send your own type. The same source and id with the same content is a retry; with other content 409 appointment.conflict. Refusals, each with a pointer and a fix: appointment.dataschema (missing or other dataschema), appointment.subject (subject, data.client_reference and the case in the path differ), appointment.zone (on.zone not Europe/Berlin), appointment.invalid (anything else the profile forbids, or a visit result or call-off dated after today). A cancelled report is stored as kind called-off with by and cancelled_at; called off by the firm or the client on the latest agreed day, it proposes the § 58 Abs. 4 TKG award like a missed visit; by the customer, nothing; without cancelled_by or cancelled_at, or on another day, the case goes to review. Members the profile gained later are ignored and not stored. Operators receive case details. Reporting credentials receive only the receipt. */
         post: {
             parameters: {
                 query?: never;
@@ -1203,49 +1203,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health": {
+    "/status": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description The detail for people and the Desk: clock, its business date (today, YYYY-MM-DD), database, subscribers. */
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 200 while the process serves. A platform restarts on this one only. */
-        get: operations["healthLive"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one. */
-        get: operations["healthReady"];
+        /** @description For people and the Desk: the clock, its business date (today, YYYY-MM-DD), the database and each subscriber's delivery backlog. Probes are on the operations listener (/livez, /readyz). */
+        get: operations["status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1278,7 +1244,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `profile`, `dataschema` and the `route` to send it to. */
+        /** @description The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `profile`, `dataschema` and the `route` to send it to. The role contracts it emits (erasure@1, order@1, product-lifecycle@1) are listed under `emits` with the profile's URN as `dataschema`. */
         get: operations["listEventTypes"];
         put?: never;
         post?: never;
@@ -1297,7 +1263,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description One call for a sold contract: customer, billing account, contract (with the § 54 Abs. 3 approval when given) and its subscriptions, in one transaction. The same order_reference with the same request answers the first answer again (Idempotent-Replayed: true); with another request it is 409 signup.conflict. probe: true answers in full and starts nothing. A refusal names the field by its JSON pointer (`/account/iban`). Every event of the contract carries the order_reference as `orderref`. */
+        /** @description One call for a sold contract: customer, billing account, contract (with the § 54 Abs. 3 approval when given) and its subscriptions, in one transaction. The same order_reference with the same request answers the first answer again (Idempotent-Replayed: true); with another request it is 409 signup.conflict. probe: true answers in full and starts nothing. A refusal names the field by its JSON pointer (`/account/iban`). Every event of the contract carries the order_reference as `orderref`. The hand-over's state follows as order@1 (de.telco.order.changed, subject and partitionkey the order_reference): acknowledged, inProgress, then completed, partial, failed or cancelled. */
         post: operations["signup"];
         delete?: never;
         options?: never;
@@ -1381,6 +1347,40 @@ export interface paths {
         put?: never;
         /** @description The customer moves from `from` (today or earlier). Records a dated fact and de.telco.customer.moved; bills sealed before keep the old address. */
         post: operations["moveCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/{id}/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Erase a customer (Art. 17 GDPR) whose contracts have all ended or were voided: name, address, the accounts' invoice email, IBAN and mandate, the hand-over's request digest, cancellation declarations' contact and free text and appointment evidence's performer and reason are cleared in one transaction; the ids, dates and terms stay. Emits one de.telco.customer.erased with dataschema urn:open-utility-stack:erasure:1, naming the customer by references only, with what is retained and until when. 201 with the record; a repeat answers 200 with the first record and emits nothing; 409 erasure.contract-active while a contract is awaiting approval or effective. Operators only. */
+        post: operations["eraseCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Another role's event as a signed CloudEvent (Standard Webhooks), from a sender configured with TELCO_CONTRACTD_INBOX_<SENDER>; the sender is whoever's secret verifies, else 401 inbox.unauthenticated. Taken once per (sender, source, id); the same source and id from another sender is 409 inbox.conflict; without a known dataclassification 422 inbox.classification. Routed by dataschema: an urn:open-utility-stack:erasure:1 erases the customers whose signup that sender handed over and whose order_reference the event names (subject or also_known_as), and is answered by a de.telco.erasure.confirmed on the feed (erased, retained, pending with expected_by while a contract runs, then the final answer when it ends, or none-held). Read tolerantly: members the profile gains later are ignored. Other events are taken and ignored. */
+        post: operations["receiveEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1761,7 +1761,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The latest delivery attempts, newest first: sequence, type, time, status or error kind, milliseconds. Kept 30 days. */
+        /** @description The latest delivery attempts, newest first: feed position (`seq`), type, time, status or error kind, milliseconds. Kept 30 days. */
         get: operations["listWebhookDeliveries"];
         put?: never;
         post?: never;
@@ -1782,7 +1782,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Moves the webhook back to after a sequence (0 for the beginning) and resumes it: everything since is delivered again, in order. */
+        /** @description Moves the webhook back to after a feed position (an attempt's `seq`, 0 for the beginning) and resumes it: everything since is delivered again, in order. */
         post: operations["replayWebhook"];
         delete?: never;
         options?: never;
@@ -1829,6 +1829,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ErasureCommand: {
+            /** @description The data subject's request as the operator files it */
+            reference: string;
+            /** @enum {string} */
+            basis: "request" | "retention-ended" | "consent-withdrawn" | "objection" | "order" | "other";
+        };
+        Erasure: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            customer: string;
+            reference: string;
+            /** @enum {string} */
+            basis: "request" | "retention-ended" | "consent-withdrawn" | "objection" | "order" | "other";
+            /** @description The operator's key, or inbox:<sender> */
+            actor: string;
+            erased_on: components["schemas"]["Date"];
+            /** Format: date-time */
+            erased_at: string;
+            /** @description The references the erasure@1 named (also_known_as) */
+            names: {
+                kind: string;
+                id: string;
+                scheme?: string;
+            }[];
+            retained: {
+                category: string;
+                basis: string;
+                until: components["schemas"]["Date"];
+            }[];
+            /**
+             * Format: uuid
+             * @description The erasure@1 event's id
+             */
+            event: string;
+        };
         FoundCustomer: {
             /** Format: uuid */
             id: string;
@@ -2070,7 +2106,7 @@ export interface components {
             appointment_on: string | null;
             approved_cents: number | null;
             /** @enum {string} */
-            status: "registered" | "agreed" | "failed" | "done" | "approved" | "review";
+            status: "registered" | "agreed" | "failed" | "called-off" | "done" | "approved" | "review";
             source?: string;
             next_step?: string | null;
             /** Format: date */
@@ -2320,7 +2356,7 @@ export interface components {
             monthly_fee: string;
             tariff_reference: string;
         };
-        /** @description The open-utility-stack appointment@1 profile (urn:open-utility-stack:appointment:1), a profile of TMF646 Appointment. confirmed is an agreed visit, completed done work, failed a failed visit; cancelled is refused. */
+        /** @description The open-utility-stack appointment@1 profile (urn:open-utility-stack:appointment:1), a profile of TMF646 Appointment. confirmed is an agreed visit, completed done work, failed a failed visit, cancelled a visit called off. Read tolerantly: a member the profile gained later is ignored and never stored. */
         Appointment: {
             /** @constant */
             profile: "appointment@1";
@@ -2338,7 +2374,7 @@ export interface components {
             on: {
                 /**
                  * Format: date
-                 * @description The day of the visit. A completed or failed visit is not after today.
+                 * @description confirmed: the agreed day; completed and failed: the day of the visit; cancelled: the day it was called off. Only a confirmed day may be after today.
                  */
                 date: string;
                 /** @constant */
@@ -2348,10 +2384,25 @@ export interface components {
             from?: string;
             /** @description End of the agreed slot, after from; confirmed only. */
             until?: string;
+            /**
+             * @description The agreed half of the day where no clock window was agreed; confirmed only, never beside from or until.
+             * @enum {unknown}
+             */
+            half_day?: "morning" | "afternoon";
             /** @description The firm that comes or came. */
             performer?: string;
-            /** @description Why it failed, in a sentence staff read; not on confirmed. */
+            /** @description Why it failed or was called off, in a sentence staff read; not on confirmed. */
             reason?: string;
+            /**
+             * Format: date-time
+             * @description When it was called off, RFC 3339 in UTC; cancelled only. Without it the case goes to review.
+             */
+            cancelled_at?: string;
+            /**
+             * @description Who called it off: the firm that was to come, its client (the provider) or the customer; cancelled only. Without it the case goes to review.
+             * @enum {unknown}
+             */
+            cancelled_by?: "firm" | "client" | "customer";
             /**
              * @description Whose side a failed visit fell on; not on confirmed.
              * @enum {unknown}
@@ -2389,8 +2440,20 @@ export interface components {
             on: string;
             from?: string;
             until?: string;
+            /** @enum {unknown} */
+            half_day?: "morning" | "afternoon";
             performer?: string;
             reason?: string;
+            /**
+             * @description Who called the visit off (cancelled_by); called-off only.
+             * @enum {unknown}
+             */
+            by?: "firm" | "client" | "customer";
+            /**
+             * Format: date-time
+             * @description When it was called off; called-off only.
+             */
+            cancelled_at?: string;
             /** @enum {unknown} */
             responsible?: "customer" | "firm" | "client" | "nobody";
             /** @constant */
@@ -2404,7 +2467,7 @@ export interface components {
             /** @description The sender's CloudEvents type. */
             type: string;
             /** @enum {unknown} */
-            kind: "agreed" | "done" | "failed";
+            kind: "agreed" | "done" | "failed" | "called-off";
             data: components["schemas"]["AppointmentVisit"];
             actor: string;
             /** Format: date */
@@ -2490,7 +2553,7 @@ export interface components {
             /** Format: date */
             cancelled_on: string | null;
         };
-        Health: {
+        Status: {
             /** @constant */
             service: "contractd";
             /** @enum {string} */
@@ -2513,7 +2576,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "outage.conflict" | "outage.invalid" | "outage.asserted-money" | "appointment.cancelled" | "appointment.conflict" | "appointment.dataschema" | "appointment.ineligible" | "appointment.invalid" | "appointment.sender" | "appointment.subject" | "appointment.zone" | "carrier.binding" | "carrier.conflict" | "carrier.message" | "auth.missing" | "agent.command-conflict" | "agent.switch-stale" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "signup.conflict" | "input.invalid" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "selfcare.intake-limit" | "selfcare.invalid" | "selfcare.conflict" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "inbox.source-unavailable";
+            code: "outage.conflict" | "outage.invalid" | "outage.asserted-money" | "appointment.conflict" | "appointment.dataschema" | "appointment.ineligible" | "appointment.invalid" | "appointment.sender" | "appointment.subject" | "appointment.zone" | "carrier.binding" | "carrier.conflict" | "carrier.message" | "auth.missing" | "agent.command-conflict" | "agent.switch-stale" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "signup.conflict" | "input.invalid" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "selfcare.intake-limit" | "selfcare.invalid" | "selfcare.conflict" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "inbox.source-unavailable" | "inbox.conflict" | "inbox.classification" | "erasure.contract-active";
             detail: string;
             /** @description Legal rule id, e.g. DE-TKG-56-1-term */
             rule?: string;
@@ -2521,20 +2584,17 @@ export interface components {
             /** @description The part of the request the problem is about, as a JSON pointer (/account/iban) */
             pointer?: string;
         };
-        /** @description A CloudEvents 1.0 envelope; the same on the feed and on a webhook. */
+        /** @description A CloudEvents 1.0 envelope; the same on the feed and on a webhook. A role contract (de.telco.customer.erased, de.telco.erasure.confirmed, de.telco.order.changed, de.telco.product.changed) carries its open-utility-stack profile as data and the profile's URN as dataschema. */
         CloudEvent: {
             /** @constant */
             specversion: "1.0";
-            /**
-             * Format: uuid
-             * @description De-duplicate on this
-             */
+            /** @description With source, what a subscriber de-duplicates on; telco writes a UUID */
             id: string;
-            /** @constant */
-            source: "urn:telco:contractd";
+            /** @description urn:telco:contractd, or <TELCO_SOURCE>/contractd when the deployment names its tenant */
+            source: string;
             type: string;
-            /** @description The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id} */
-            subject: string;
+            /** @description telco's own types: the aggregate, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}. Role contracts follow the open-utility-stack envelope table: order@1 the client_reference (the order reference), product-lifecycle@1 the product.id (the contract id), erasure@1 the client_reference when set (never the person), its confirmation the erasure event's id */
+            subject?: string;
             /**
              * Format: date-time
              * @description When telco recorded the fact (UTC)
@@ -2542,11 +2602,36 @@ export interface components {
             time: string;
             /** @constant */
             datacontenttype: "application/json";
-            /** @description The position in the feed (CloudEvents sequence extension) */
-            sequence: string;
+            /**
+             * Format: uri
+             * @description telco's schema of data with its major (…/schemas/events/v1/<type>.json), or a role contract's URN (urn:open-utility-stack:order:1)
+             */
+            dataschema: string;
+            /** @description Events with one key are in order. telco's own types: equal to subject. order@1: the client_reference (telco keeps no other order id); product-lifecycle@1: the product.id; erasure@1 and its confirmation: absent */
+            partitionkey?: string;
+            /**
+             * @description How widely the event may travel
+             * @enum {string}
+             */
+            dataclassification: "public" | "internal" | "confidential" | "restricted";
+            /** @constant */
+            dataregulation: "GDPR";
+            /** @enum {string} */
+            datacategory: "standard" | "sensitive" | "special-category";
             businessdate: components["schemas"]["Date"];
             /** @description The seller's order reference, on every event of a contract that came through POST /signups */
             orderref?: string;
+            /** @description The chain: the command's Correlation-Id or a new UUIDv7 per request, or the causing event's correlationid; absent on a scheduled pass's events */
+            correlationid?: string;
+            /** @description The direct cause: the request's id or the causing event's id */
+            causationid?: string;
+            /**
+             * @description Who acted; absent on a scheduled pass's events
+             * @enum {string}
+             */
+            authtype?: "api_key" | "service_account";
+            /** @description The key's or the sender's name, never a person's */
+            authid?: string;
             /** @description Ids, states, dates and rule ids — never a name, an address or an amount */
             data: Record<string, never>;
         };
@@ -2772,7 +2857,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    health: {
+    status: {
         parameters: {
             query?: never;
             header?: never;
@@ -2787,42 +2872,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Health"];
+                    "application/json": components["schemas"]["Status"];
                 };
             };
-        };
-    };
-    healthLive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-        };
-    };
-    healthReady: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-            /** @description Not ready, with reasons */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
+            default: components["responses"]["Problem"];
         };
     };
     getOpenApi: {
@@ -3001,6 +3054,76 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["Ok"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    eraseCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description On any POST: a retry with the same key gets the first answer again (with Idempotent-Replayed: true), never a second effect. Per caller, bound to the method, path and body, kept 24 hours; 5xx answers are not kept. */
+                "Idempotency-Key"?: components["parameters"]["idempotency"];
+            };
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErasureCommand"];
+            };
+        };
+        responses: {
+            /** @description Erased before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            /** @description Erased */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    receiveEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/cloudevents+json": components["schemas"]["Object"];
+                "application/json": components["schemas"]["Object"];
+            };
+        };
+        responses: {
+            /** @description Taken */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "applied" | "ignored" | "duplicate";
+                        /** @enum {string} */
+                        erasure?: "erased" | "retained" | "pending" | "none-held";
+                    };
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

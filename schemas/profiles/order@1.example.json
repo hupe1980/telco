@@ -1,0 +1,18 @@
+{
+  "profile": "order@1",
+  "client_reference": "ORD-2026-000417",
+  "order": { "id": "b2e9a1f0-3c7d-4e8a-9f61-0d5c2a7b8e44" },
+  "state": "inProgress",
+  "items": [
+    {
+      "id": "1",
+      "action": "add",
+      "state": "inProgress",
+      "product": { "id": "4f6d0e2a-6c1b-4f0e-9d8a-2b7c1d9e3a10" }
+    }
+  ],
+  "at": "2026-11-29T10:15:00Z",
+  "extensions": {
+    "de.mako": { "type": "de.mako.vertrag.bestellung.angenommen", "vertrags_nr": "V-100417", "widerrufsfrist": "2026-12-13" }
+  }
+}

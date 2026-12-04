@@ -1036,57 +1036,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description The detail for people and the Desk: clock, database, subscribers. */
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 200 while the process serves. A platform restarts on this one only. */
-        get: operations["healthLive"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one. */
-        get: operations["healthReady"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/openapi.yaml": {
         parameters: {
             query?: never;
@@ -1130,7 +1079,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Contract facts arrive here as one CloudEvents 1.0 envelope (structured mode, application/cloudevents+json), signed per Standard Webhooks (webhook-id = the event id, webhook-timestamp, webhook-signature v1). billd reads the subject's current state from its source and replaces its projection. A redelivery answers `duplicate`; 401 for a bad signature, 503 when the source cannot be read (deliver again later). */
+        /** @description Contract facts arrive here as one CloudEvents 1.0 envelope (structured mode, application/cloudevents+json), signed per Standard Webhooks (webhook-id = the event id, webhook-timestamp, webhook-signature v1). billd reads the subject's current state from its source and replaces its projection; an erasure@1 (de.telco.customer.erased) names no person in its subject, so billd takes the customer from data.subject (kind party, scheme telco). A redelivery answers `duplicate`; 401 for a bad signature, 503 when the source cannot be read (deliver again later). */
         post: operations["receiveEvent"];
         delete?: never;
         options?: never;
@@ -1939,7 +1888,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The latest delivery attempts, newest first: sequence, type, time, status or error kind, milliseconds. Kept 30 days. */
+        /** @description The latest delivery attempts, newest first: feed position (`seq`), type, time, status or error kind, milliseconds. Kept 30 days. */
         get: operations["listWebhookDeliveries"];
         put?: never;
         post?: never;
@@ -1960,7 +1909,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Moves the webhook back to after a sequence (0 for the beginning) and resumes it: everything since is delivered again, in order. */
+        /** @description Moves the webhook back to after a feed position (an attempt's `seq`, 0 for the beginning) and resumes it: everything since is delivered again, in order. */
         post: operations["replayWebhook"];
         delete?: never;
         options?: never;
@@ -3011,16 +2960,13 @@ export interface components {
         CloudEvent: {
             /** @constant */
             specversion: "1.0";
-            /**
-             * Format: uuid
-             * @description De-duplicate on this
-             */
+            /** @description With source, what a subscriber de-duplicates on; telco writes a UUID */
             id: string;
-            /** @constant */
-            source: "urn:telco:billd";
+            /** @description urn:telco:billd, or <TELCO_SOURCE>/billd when the deployment names its tenant */
+            source: string;
             type: string;
-            /** @description The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id} */
-            subject: string;
+            /** @description The aggregate: bill/{id}, contract/{id}, billing-account/{id}, subscription/{id}, customer/{id}; billd's own events always carry it */
+            subject?: string;
             /**
              * Format: date-time
              * @description When telco recorded the fact (UTC)
@@ -3028,11 +2974,36 @@ export interface components {
             time: string;
             /** @constant */
             datacontenttype: "application/json";
-            /** @description The position in the feed (CloudEvents sequence extension) */
-            sequence: string;
+            /**
+             * Format: uri
+             * @description telco's schema of data with its major (…/schemas/events/v1/<type>.json), or a role contract's URN (urn:open-utility-stack:order:1)
+             */
+            dataschema: string;
+            /** @description The aggregate, equal to subject; events with one key are in order; billd's own events always carry it */
+            partitionkey?: string;
+            /**
+             * @description How widely the event may travel
+             * @enum {string}
+             */
+            dataclassification: "public" | "internal" | "confidential" | "restricted";
+            /** @constant */
+            dataregulation: "GDPR";
+            /** @enum {string} */
+            datacategory: "standard" | "sensitive" | "special-category";
             businessdate: components["schemas"]["Date"];
             /** @description The seller's order reference, on every event of a contract that came through POST /signups */
             orderref?: string;
+            /** @description The chain: the command's Correlation-Id or a new UUIDv7 per request, or the causing event's correlationid; absent on a scheduled pass's events */
+            correlationid?: string;
+            /** @description The direct cause: the request's id or the causing event's id */
+            causationid?: string;
+            /**
+             * @description Who acted; absent on a scheduled pass's events
+             * @enum {string}
+             */
+            authtype?: "api_key" | "service_account";
+            /** @description The key's or the sender's name, never a person's */
+            authid?: string;
             /** @description Ids, states, dates and rule ids — never a name, an address or an amount */
             data: Record<string, never>;
         };
@@ -3994,51 +3965,6 @@ export interface operations {
                 };
             };
             default: components["responses"]["Problem"];
-        };
-    };
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-        };
-    };
-    healthLive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-        };
-    };
-    healthReady: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-            /** @description Not ready, with reasons */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
         };
     };
     getOpenApi: {

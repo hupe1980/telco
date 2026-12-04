@@ -202,7 +202,7 @@ enum EventsCommand {
     Schema {
         /// A type (`de.telco.bill.sealed` or `bill.sealed`).
         r#type: Option<String>,
-        /// Write every schema to this directory (`schemas/events`).
+        /// Write every schema to this directory (`schemas/events/v1`).
         #[arg(long)]
         out: Option<PathBuf>,
     },

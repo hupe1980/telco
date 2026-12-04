@@ -1,0 +1,28 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.plan-changed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.subscription.plan-changed",
+  "description": "The plan changes from a date.",
+  "type": "object",
+  "properties": {
+    "book_version": {
+      "description": "The price-book version it is billed from.",
+      "type": "string"
+    },
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "plan": {
+      "description": "The new plan id.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "plan",
+    "book_version"
+  ]
+}

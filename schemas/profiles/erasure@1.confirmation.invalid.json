@@ -1,0 +1,38 @@
+[
+  {
+    "why": "retained without saying what and why",
+    "set": {
+      "outcome": "retained"
+    }
+  },
+  {
+    "why": "a retention list on a full erasure",
+    "set": {
+      "retained": [
+        {
+          "category": "visit evidence",
+          "basis": "§ 634a BGB",
+          "until": "2031-11-29"
+        }
+      ]
+    }
+  },
+  {
+    "why": "an outcome outside the list",
+    "set": {
+      "outcome": "done"
+    }
+  },
+  {
+    "why": "pending without a date for the final answer",
+    "set": {
+      "outcome": "pending"
+    }
+  },
+  {
+    "why": "a date for a final answer on a final answer",
+    "set": {
+      "expected_by": "2026-12-15"
+    }
+  }
+]

@@ -148,13 +148,14 @@ impl TestDb {
 
 /// Every event in the pool's schema reads back strictly as its payload type: the proof
 /// that what a service emitted is what its published schema says. Test harnesses call it
-/// when a test finishes, so every event every test emits is checked.
+/// when a test finishes, so every event every test emits is checked. Role-contract events
+/// (a profile's URN as `dataschema`) are the profile's, checked against it instead.
 ///
 /// # Panics
 /// Naming each event whose data does not fit its type.
 pub async fn assert_events_are_typed(pool: &sqlx::PgPool) {
     let rows: Vec<(i64, String, serde_json::Value)> =
-        sqlx::query_as("SELECT seq, type, data FROM events ORDER BY seq")
+        sqlx::query_as("SELECT seq, type, data FROM events WHERE dataschema IS NULL ORDER BY seq")
             .fetch_all(pool)
             .await
             .expect("the events table");
@@ -183,13 +184,25 @@ pub fn hub(
     source: &'static str,
     configured: Vec<crate::delivery::Subscriber>,
 ) -> std::sync::Arc<crate::webhooks::Hub> {
-    std::sync::Arc::new(crate::webhooks::Hub::new(
-        source,
-        configured,
-        crate::webhooks::WebhookKey::parse(WEBHOOK_KEY).ok(),
-        keys("unused-the-hub-matches-by-name"),
-        true,
-    ))
+    hub_at(source, configured, None)
+}
+
+/// [`hub`] under a tenant's `TELCO_SOURCE`.
+pub fn hub_at(
+    source: &'static str,
+    configured: Vec<crate::delivery::Subscriber>,
+    tenant: Option<&str>,
+) -> std::sync::Arc<crate::webhooks::Hub> {
+    std::sync::Arc::new(
+        crate::webhooks::Hub::new(
+            source,
+            configured,
+            crate::webhooks::WebhookKey::parse(WEBHOOK_KEY).ok(),
+            keys("unused-the-hub-matches-by-name"),
+            true,
+        )
+        .with_source(tenant),
+    )
 }
 
 /// The integration key of the test estate: `crm`, events `de.telco.contract.*` only.

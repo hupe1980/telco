@@ -80,9 +80,6 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/prepaid/wallets/{id}/disputes/{case_id}"),
     ("GET", "/prepaid/wallets/{id}/agent-evidence"),
     ("GET", "/prepaid/wallets/{id}/html"),
-    ("GET", "/health"),
-    ("GET", "/health/ready"),
-    ("GET", "/health/live"),
     ("GET", "/openapi.yaml"),
     ("POST", "/prepaid/wallets"),
     ("GET", "/prepaid/wallets/{id}"),
@@ -134,18 +131,9 @@ pub fn router(s: App, keys: Keys) -> Router {
     if s.clock.is_test() {
         protected = protected.route("/clock", get(get_clock).put(set_clock));
     }
-    protected
+    let router = protected
         .route_layer(middleware::from_fn_with_state(keys, require_key))
         .layer(middleware::map_response(private_cache))
-        .route("/health/live", get(telco_service::health::live))
-        .route(
-            "/health",
-            get(|State(s):State<App>| async move { Json(serde_json::json!({"status":"ok","service":"accountingd","clock":if s.clock.is_test() {"test"} else {"system"}})) }),
-        )
-        .route(
-            "/health/ready",
-            get(|State(s): State<App>| async move { telco_service::health::ready(&s.pool).await }),
-        )
         .route(
             "/openapi.yaml",
             get(|| async {
@@ -156,7 +144,8 @@ pub fn router(s: App, keys: Keys) -> Router {
             }),
         )
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
-        .with_state(s)
+        .with_state(s);
+    telco_service::ops::instrument(router, "accountingd")
 }
 
 async fn private_cache(mut response: axum::response::Response) -> axum::response::Response {
@@ -252,7 +241,7 @@ fn empty_draft(d: &Draft) -> bool {
 }
 
 async fn write_lock(pool: &PgPool) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(9404001)")
         .execute(&mut *tx)
         .await?;
@@ -281,7 +270,7 @@ pub async fn flush(s: &App) -> Result<(), Problem> {
 
 async fn flush_journal(pool: &PgPool, journal: &ledger::Handle) -> Result<(), Problem> {
     loop {
-        let mut tx = pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(pool).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(9404002)")
             .execute(&mut *tx)
             .await?;

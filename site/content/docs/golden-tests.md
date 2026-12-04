@@ -34,11 +34,9 @@ totals = { gross = "32.44", vat = "5.18", net = "27.26" }
       line 5: expected „Anrufe in Mobilfunknetze (13 Min.)“ 2,48 €, got „Anrufe in Mobilfunknetze (13 Min.)“ 2,47 €
 ```
 
-Tests do not change the book hash: adding a test never changes what a charge cites.
-
-Write a test for every promise the product team made: the first month of a mid-month
-start, the month a promotion ends, a contract that ends on the 15th, the flat and what
-is outside it.
+Tests do not change the book hash. Write one for every promise the product makes: a
+mid-month start, the month a promotion ends, an ending on the 15th, the flat and what is
+outside it.
 
 From code, `run_golden(&book)` returns one result per test:
 
@@ -77,25 +75,23 @@ Choose **Download TOML**. Save `mobile-over-allowance.toml` under `pricebooks/ex
 telco price check pricebooks/example-mobile
 ```
 
-The CLI lists the case by name. Change its expected gross to `"13.00"` and run again to see the one-cent difference. Restore the reviewed amount before committing.
-
-The file includes contract dates, usage IDs, quantities, ordered lines and totals. Use synthetic records. The comment identifies the compiled tariff hash. If you changed a tariff file in the browser, make the same edit in the local book. The playground checks the new case before download and shows any failing tests already in the book.
+The file holds contract dates, usage IDs, quantities, ordered lines and totals, with the compiled tariff hash in a comment. Use synthetic records. If you edited a tariff file in the browser, make the same edit in the local book.
 
 ## Turn a sealed invoice into a regression test
 
-In the Desk, open an invoice and download **Tarifprüffall (JSON)**. The same case is available by invoice number or UUID with an operator credential. For the local demo:
+In the Desk, open an invoice and download **Tarifprüffall (JSON)**, or export it by invoice number or UUID with an operator credential:
 
 ```sh
 telco --edge http://localhost:9400 export RE-2026-000002 > invoice.replay.json
 telco price test invoice.replay.json --book pricebooks/example-fibre
 ```
 
-For an example that runs entirely offline from a checkout:
+Offline, from a checkout:
 
 ```sh
 telco price test samples/replay/fibre.json --book pricebooks/example-fibre
 ```
 
-The example includes a 61-second call, its rounding and the previous month’s charges. billd captures these inputs when it seals the invoice. Later plan changes leave the case intact. For a fixed-line invoice, the complete replay expires when its first underlying call record is purged. The export then returns 410; the original invoice and its line-level explanation remain available. The verifier checks each compiled tariff hash before comparing charges, explanations, invoice lines, VAT and totals. Supply one `--book DIR` for each referenced version. A mismatch exits with a failure and names the first differing JSON field, such as `/totals/gross`, together with its expected and calculated values.
+billd captures the inputs (here a 61-second call, its rounding and the previous month’s charges) at the seal; later plan changes leave the case intact. For a fixed-line invoice the export returns 410 once its first call record is purged; the invoice and its explanations remain. The verifier checks each compiled tariff hash, then compares charges, explanations, lines, VAT and totals. Supply one `--book DIR` per referenced version. A mismatch fails and names the first differing JSON field, such as `/totals/gross`, with both values.
 
-Rating cases contain operational identifiers and usage history. Keep production cases with other operator records. Customer addresses, payment details and document files are excluded. An invoice and a final bill have a case. For a credit note, download the case from the original invoice it cites.
+Invoices and final bills have a case; for a credit note, use the invoice it cites. A case holds operational identifiers and usage history but no addresses, payment details or documents. Keep production cases with other operator records.

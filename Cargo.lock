@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "accountingd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "doubleentry",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "agentd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "agentplane",
  "async-trait",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "billd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accountingd",
  "axum",
@@ -385,9 +385,9 @@ dependencies = [
 
 [[package]]
 name = "billing"
-version = "0.17.0"
+version = "0.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4422249c8d367ec4d5f0dcb46991240224cc6a2095900e6533642951ed2a0d6a"
+checksum = "aa795db457c5ab573cd3b90e686f7979901e0f0dc498f204e43cf77c13fd2a14"
 dependencies = [
  "rust_decimal",
 ]
@@ -637,7 +637,7 @@ dependencies = [
 
 [[package]]
 name = "chargingd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -871,7 +871,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "contractd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1173,9 +1173,9 @@ checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "doubleentry"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cd36668422f8b76d6cdb186906a64fa71e42f3d81d3429476bfd39b905aea13"
+checksum = "3933c51b64c158ce0968257964d70c2e9b4c51639562e369217537430369e837"
 dependencies = [
  "document-features",
  "getrandom 0.4.3",
@@ -1236,9 +1236,9 @@ dependencies = [
 
 [[package]]
 name = "en16931"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a42397294e79781901a608277205c34d43014b558dea9bb1841ad027d40392a3"
+checksum = "e7738cb2bb4d461f94e185c646bb3c19a3b9f69d54da012c3bb84ce76fa2f1fc"
 dependencies = [
  "rust_decimal",
  "thiserror",
@@ -1246,9 +1246,9 @@ dependencies = [
 
 [[package]]
 name = "en16931-formats"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a11e052234d5af41f8ba05701ab831cfe4dfd03826867f567315384f22f0cef9"
+checksum = "fabbe3d7532241e7c18421e109abde634a9bc5aa11d3a8f7a990c19005112176"
 dependencies = [
  "en16931",
  "flate2",
@@ -3170,9 +3170,9 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -3232,7 +3232,7 @@ dependencies = [
 
 [[package]]
 name = "portald"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "reqwest",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "telco"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "clap",
@@ -4806,11 +4806,12 @@ dependencies = [
 
 [[package]]
 name = "telco-conformance"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "reqwest",
  "serde_json",
+ "telco-events",
  "telco-service",
  "tokio",
  "uuid",
@@ -4818,7 +4819,7 @@ dependencies = [
 
 [[package]]
 name = "telco-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "billing",
  "proptest",
@@ -4834,7 +4835,7 @@ dependencies = [
 
 [[package]]
 name = "telco-cutover"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accountingd",
  "axum",
@@ -4859,7 +4860,7 @@ dependencies = [
 
 [[package]]
 name = "telco-events"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "hmac",
@@ -4874,7 +4875,7 @@ dependencies = [
 
 [[package]]
 name = "telco-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "en16931",
  "en16931-formats",
@@ -4895,7 +4896,7 @@ dependencies = [
 
 [[package]]
 name = "telco-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -4909,6 +4910,7 @@ dependencies = [
  "sha2 0.11.1",
  "sqlx",
  "subtle",
+ "telco",
  "telco-core",
  "telco-events",
  "time",
@@ -4921,7 +4923,7 @@ dependencies = [
 
 [[package]]
 name = "telco-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5809,7 +5811,7 @@ dependencies = [
 
 [[package]]
 name = "usaged"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "csv",

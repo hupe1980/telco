@@ -2,7 +2,6 @@
 pub(super) mod online;
 
 use axum::{Extension, Json, extract::State};
-use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -167,7 +166,7 @@ pub(super) async fn get(
     if matches!(caller.role,Role::Customer(id) if id!=account) {
         return Err(missing());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let today = s.today();
     prepaid_control::refresh_wallet(&mut tx, account, today)
         .await
@@ -412,9 +411,7 @@ pub(super) async fn fund(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(conflict)?;
-    let cents = (amount * rust_decimal::Decimal::ONE_HUNDRED)
-        .to_i64()
-        .ok_or_else(invalid)?;
+    let cents = telco_core::money::minor_units(amount).ok_or_else(invalid)?;
     w.available_cents.checked_add(cents).ok_or_else(invalid)?;
     m.delta = cents;
     m.transfer("Liabilities:Unapplied", LIABILITY, cents);

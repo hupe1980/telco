@@ -6,7 +6,7 @@ weight = 99
 topic = "Operate the services"
 +++
 
-The customer portal reads one account's subscriptions, service observations and receipts from contractd. Its customer credential determines the account. A missing observation means the service has no status to display. A selective block request, an arrears warning and a confirmed network restriction have separate identities.
+The customer portal reads one account's subscriptions, service observations and receipts from contractd; the customer credential determines the account. Without an observation the service has no status to display. A selective block request, an arrears warning and a confirmed network restriction have separate identities.
 
 ## Confirm a selective block
 
@@ -41,11 +41,11 @@ A managed case joins the fault desk’s report to a subscriber’s claim, a supp
 
 Set `TELCO_SOURCE_TOKEN` on billd to its contractd `billing-source` credential. billd posts through its existing accounting `booking` credential. For journal confirmation, set `TELCO_ACCOUNTINGD_URL` and `TELCO_ACCOUNTINGD_TOKEN` (or `TELCO_ACCOUNTINGD_TOKEN_FILE`) on contractd, using a dedicated accountingd `outage-receipt` credential. If the posting is pending, the detail returns `booking_status: "pending"`. If accounting is unreachable or its receipt disagrees with the award, the customer can recover the claim and approval with `booking_status: "unavailable"`.
 
-Date-only observations support operators that handle compensation in their own case system. When transferring an incident, reconcile any settlement already reported before approval. The managed case takes its financial state from its review and journal. The [contractd API](../../schemas/contract.openapi.yaml) defines the operator commands.
+Operators that handle compensation in their own case system send date-only observations instead. The [contractd API](../../schemas/contract.openapi.yaml) defines the operator commands.
 
 ## Show arrears status
 
-For arrears, submit the current status (`warned`, `restricted` or `lifted`), the notice reference, the overdue amount after payments and the portion of it still disputed, both in cents. The disputed portion cannot exceed the overdue amount. The financial owner applies the relevant exclusions when deciding whether a restriction is permissible. This observation displays the decision to the customer. [TKG § 61](https://www.gesetze-im-internet.de/tkg_2021/__61.html)
+For arrears, submit the current status (`warned`, `restricted` or `lifted`), the notice reference, the overdue amount after payments and the portion of it still disputed, both in cents. The disputed portion cannot exceed the overdue amount. The financial owner decides whether a restriction is permissible; this observation shows that decision to the customer. [TKG § 61](https://www.gesetze-im-internet.de/tkg_2021/__61.html)
 
 ## Process public cancellations
 

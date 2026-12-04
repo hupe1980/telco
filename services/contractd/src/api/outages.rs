@@ -253,7 +253,7 @@ async fn load(db: &mut PgConnection, id: Uuid) -> Result<Case, Problem> {
         .ok_or_else(missing)
 }
 async fn lock(s: &AppState, id: Uuid) -> Result<Transaction<'_, Postgres>, Problem> {
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT s.id FROM subscriptions s JOIN outage_cases c ON s.id=c.subscription WHERE c.id=$1 FOR UPDATE OF s")
       .bind(id).fetch_optional(&mut *tx).await?.ok_or_else(missing)?;
     Ok(tx)

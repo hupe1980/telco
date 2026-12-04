@@ -66,6 +66,10 @@ export function nextMonth(iso: string): string {
 const EVENTS: Record<string, string> = {
   "de.telco.customer.created": "Kunde angelegt",
   "de.telco.customer.moved": "Umgezogen",
+  "de.telco.customer.erased": "Kunde gelöscht",
+  "de.telco.erasure.confirmed": "Löschanfrage beantwortet",
+  "de.telco.order.changed": "Auftragsstand gemeldet",
+  "de.telco.product.changed": "Vertragsstand gemeldet",
   "de.telco.billing-account.created": "Kundenkonto angelegt",
   "de.telco.billing-account.changed": "Kundenkonto geändert",
   "de.telco.contract.created": "Vertrag angelegt",

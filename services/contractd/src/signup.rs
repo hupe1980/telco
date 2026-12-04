@@ -197,10 +197,13 @@ fn digest(s: &Signup) -> String {
 /// # Errors
 /// A [`Problem`] with a `pointer` to the part that was refused; `409 signup.conflict`
 /// when the order reference was already used for another request.
+/// Takes a sold contract from `sender`, the key that hands it over: only that sender
+/// may later ask by `erasure@1` to erase the customer.
 pub async fn signup(
     pool: &PgPool,
     today: Date,
     issuer: &telco_core::document::Issuer,
+    sender: &str,
     s: Signup,
 ) -> Result<Outcome, Problem> {
     if !valid_reference(&s.order_reference) {
@@ -236,19 +239,20 @@ pub async fn signup(
         .collect::<Result<Vec<_>, _>>()?;
     let request_digest = digest(&s);
 
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     // One signup per order at a time; a concurrent duplicate waits, then replays.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 7401))")
         .bind(&s.order_reference)
         .execute(&mut *tx)
         .await?;
-    let earlier: Option<(Vec<u8>, Value)> =
+    let earlier: Option<(Option<Vec<u8>>, Value)> =
         sqlx::query_as("SELECT request, answer FROM signups WHERE order_reference = $1")
             .bind(&s.order_reference)
             .fetch_optional(&mut *tx)
             .await?;
     if let Some((request, answer)) = earlier {
-        return if request == request_digest.as_bytes() {
+        // An erased customer's hand-over keeps no digest: a replay is a conflict.
+        return if request.as_deref() == Some(request_digest.as_bytes()) {
             Ok(Outcome {
                 answer,
                 replayed: true,
@@ -272,13 +276,20 @@ pub async fn signup(
     if s.probe {
         tx.rollback().await?;
     } else {
-        sqlx::query("INSERT INTO signups (order_reference, request, answer, created_on) VALUES ($1, $2, $3, $4)")
+        sqlx::query("INSERT INTO signups (order_reference, sender, request, answer, created_on) VALUES ($1, $2, $3, $4, $5)")
             .bind(&s.order_reference)
+            .bind(sender)
             .bind(request_digest.as_bytes())
             .bind(&answer)
             .bind(today)
             .execute(&mut *tx)
             .await?;
+        if let Some(contract) = answer["contract"]["id"]
+            .as_str()
+            .and_then(|c| c.parse().ok())
+        {
+            crate::lifecycle::order(&mut tx, today, contract).await?;
+        }
         tx.commit().await?;
         tracing::info!(order = %s.order_reference, "signup taken");
     }

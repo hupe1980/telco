@@ -563,27 +563,6 @@ components:
           format: date
       additionalProperties: false
 paths:
-  /health:
-    get:
-      summary: health
-      responses:
-        '200':
-          description: health
-      security: []
-  /health/live:
-    get:
-      summary: health/live
-      responses:
-        '200':
-          description: health/live
-      security: []
-  /health/ready:
-    get:
-      summary: health/ready
-      responses:
-        '200':
-          description: health/ready
-      security: []
   /openapi.yaml:
     get:
       summary: openapi.yaml

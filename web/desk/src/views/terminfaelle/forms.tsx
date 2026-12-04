@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { cloneElement, type ReactElement, useId, useRef, useState } from "react";
 import { contractd, ok } from "../../api/client";
 import type { components } from "../../api/contractd.gen";
+import { berlinInstants } from "../../lib/berlin-time";
 import { date } from "../../lib/format";
 import { Button, Card, Page, Problem } from "../../ui/bits";
 
@@ -13,15 +14,36 @@ export const names: Record<Kind, string> = {
   agreed: "Termin vereinbart",
   failed: "Besuch ausgefallen",
   done: "Arbeit erledigt",
+  "called-off": "Termin abgesagt",
 };
 // The appointment@1 status for each kind the Desk records.
-const statuses = { agreed: "confirmed", failed: "failed", done: "completed" } as const;
+const statuses = {
+  agreed: "confirmed",
+  failed: "failed",
+  done: "completed",
+  "called-off": "cancelled",
+} as const;
 export const parties = {
   customer: "Kunde",
   firm: "Ausführende Firma",
   client: "Auftraggeber",
   nobody: "Weder Anbieter noch Kunde",
 };
+// Who called a visit off (`cancelled_by`): the firm and its client are the provider's side.
+export const cancellers = {
+  client: "Anbieter",
+  firm: "Ausführende Firma",
+  customer: "Kunde",
+};
+const calledOffAt = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+/** „04.11.2026, 07:15" in Berlin from a UTC instant. */
+export function calledOff(instant: string) {
+  return calledOffAt.format(new Date(instant));
+}
 const input = "w-full min-w-0 rounded-lg border border-line bg-raise px-3 py-2 text-ink";
 const uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
@@ -148,6 +170,8 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
   const mutation = useMutation({
     mutationFn: (form: FormData) => {
       const responsible = value(form, "responsible") as keyof typeof parties | "";
+      const by = value(form, "by") as keyof typeof cancellers | "";
+      const at = berlinInstants(value(form, "at"))[0]?.instant;
       const data: Evidence["data"] = {
         profile: "appointment@1",
         client_reference: id,
@@ -165,6 +189,12 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
                 ? {
                     ...(form.has("disputed") ? { disputed: true } : {}),
                     ...(responsible ? { responsible } : {}),
+                  }
+                : {}),
+              ...(kind === "called-off"
+                ? {
+                    ...(by ? { cancelled_by: by } : {}),
+                    ...(at ? { cancelled_at: at } : {}),
                   }
                 : {}),
             }),
@@ -212,7 +242,7 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
           </select>
         </Control>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Control label="Besuchstag">
+          <Control label={kind === "called-off" ? "Tag der Absage" : "Besuchstag"}>
             <input name="on" type="date" required className={input} />
           </Control>
           <Control label="Ausführende Firma (optional)">
@@ -232,6 +262,29 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
           <Control label="Vermerk (optional)">
             <textarea name="reason" maxLength={200} className={input} />
           </Control>
+        )}
+        {kind === "called-off" && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Control label="Abgesagt durch">
+                <select name="by" className={input}>
+                  <option value="">Unbekannt</option>
+                  {Object.entries(cancellers).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </Control>
+              <Control label="Zeitpunkt der Absage (optional)">
+                <input type="datetime-local" name="at" className={input} />
+              </Control>
+            </div>
+            <p className="text-sm text-muted">
+              Eine Absage durch Anbieter oder ausführende Firma am zuletzt vereinbarten Besuchstag gilt als
+              versäumter Termin (§ 58 Abs. 4 TKG). Fehlen Absender oder Zeitpunkt, ist der Fall zu prüfen.
+            </p>
+          </>
         )}
         {kind === "failed" && (
           <>
@@ -300,6 +353,12 @@ export function DecisionForm({ item, update }: { item: Case; update: (item: Case
             Der Bericht nennt weder den Anbieter noch den Kunden als Verursacher. Prüfen Sie anhand der
             Nachweise, wer den vereinbarten Termin versäumt hat und ob der Kunde das Versäumnis zu vertreten
             hat.
+          </p>
+        )}
+        {item.evidence.some((report) => report.kind === "called-off") && (
+          <p className="text-sm">
+            Der Termin wurde abgesagt. Prüfen Sie, wer ihn abgesagt hat, wann und ob die Absage den zuletzt
+            vereinbarten Besuchstag betrifft. Hat der Kunde abgesagt, entsteht kein Anspruch.
           </p>
         )}
         <Control label="Ergebnis der Prüfung">

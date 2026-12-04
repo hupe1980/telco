@@ -27,7 +27,7 @@
       ],
       "properties": {
         "id": {
-          "description": "The field-service system's own id for the appointment.",
+          "description": "The field-service system's own id: it may name the job for `confirmed` and `cancelled` and the visit for `completed` and `failed`. Never a link between statuses; `client_reference` is.",
           "type": "string",
           "pattern": "\\S",
           "maxLength": 128
@@ -35,7 +35,7 @@
       }
     },
     "status": {
-      "description": "TMF646 AppointmentStatusType.",
+      "description": "TMF646 AppointmentStatusType. A later `confirmed` for the same `client_reference` replaces the earlier one; consumers order by the CloudEvents `sequence` (CE-9), which an emitter that can send more than one `confirmed` must set.",
       "enum": [
         "confirmed",
         "completed",
@@ -44,16 +44,23 @@
       ]
     },
     "on": {
-      "description": "The day of the visit.",
+      "description": "Per status: `confirmed` the agreed day; `completed` and `failed` the day of the visit; `cancelled` the day it was called off (the day that was called off is the latest `confirmed`'s `on`).",
       "$ref": "urn:open-utility-stack:common:time:1#/$defs/ZonedDate"
     },
     "from": {
-      "description": "Start of the agreed slot, local time.",
+      "description": "Start of the agreed slot: a local time in `on.zone`.",
       "$ref": "urn:open-utility-stack:common:time:1#/$defs/LocalTime"
     },
     "until": {
-      "description": "End of the agreed slot, local time.",
+      "description": "End of the agreed slot: a local time in `on.zone`.",
       "$ref": "urn:open-utility-stack:common:time:1#/$defs/LocalTime"
+    },
+    "half_day": {
+      "description": "The agreed half of the day, where no clock window was agreed: `morning` before noon, `afternoon` after, in `on.zone`. Never beside `from` or `until`.",
+      "enum": [
+        "morning",
+        "afternoon"
+      ]
     },
     "performer": {
       "description": "The firm that comes or came.",
@@ -66,6 +73,18 @@
       "type": "string",
       "pattern": "\\S",
       "maxLength": 200
+    },
+    "cancelled_at": {
+      "description": "When it was called off. Set on `cancelled` whenever the emitter knows it: a receiver decides by it whether the call-off came late (§ 58 TKG).",
+      "$ref": "urn:open-utility-stack:common:time:1#/$defs/Instant"
+    },
+    "cancelled_by": {
+      "description": "Who called it off, where the sender knows.",
+      "enum": [
+        "firm",
+        "client",
+        "customer"
+      ]
     },
     "responsible": {
       "description": "Whose side a failed visit fell on, where the sender says.",
@@ -131,6 +150,61 @@
             {
               "required": [
                 "until"
+              ]
+            },
+            {
+              "required": [
+                "half_day"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "half_day"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "from"
+              ]
+            },
+            {
+              "required": [
+                "until"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "not": {
+              "const": "cancelled"
+            }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "cancelled_at"
+              ]
+            },
+            {
+              "required": [
+                "cancelled_by"
               ]
             }
           ]

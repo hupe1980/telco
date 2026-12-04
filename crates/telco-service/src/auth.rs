@@ -250,6 +250,7 @@ pub const OPERATOR_ONLY: &[(&str, &str)] = &[
     ("POST", "/appointment-cases"),
     ("POST", "/appointment-cases/{id}/decision"),
     ("POST", "/appointment-cases/{id}/approval"),
+    ("POST", "/customers/{id}/erasure"),
 ];
 
 fn allows_prepaid(role: Role, method: &Method, route: &str) -> bool {
@@ -633,6 +634,7 @@ pub async fn require_key(State(keys): State<Keys>, mut req: Request, next: Next)
         .into_response();
     }
     tracing::debug!(caller = %caller.name, role = caller.role.as_str(), %route, "request");
+    crate::provenance::authenticate(&caller.name);
     req.extensions_mut().insert(caller);
     next.run(req).await
 }
@@ -695,5 +697,15 @@ mod tests {
         ));
         assert!(!forbidden(Role::Integration, &Method::POST, "/customers"));
         assert!(!forbidden(Role::Operator, &Method::PUT, "/clock"));
+        assert!(forbidden(
+            Role::Integration,
+            &Method::POST,
+            "/customers/{id}/erasure"
+        ));
+        assert!(!forbidden(
+            Role::Operator,
+            &Method::POST,
+            "/customers/{id}/erasure"
+        ));
     }
 }

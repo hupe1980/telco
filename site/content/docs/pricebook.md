@@ -11,9 +11,7 @@ A price book is a directory. `book.toml` holds the header, the tax table and the
 usage kinds; plans and golden tests may live in any `*.toml` below it — by
 convention `plans/` and `tests/`. Keys are English, labels are German because they
 are printed on the bill. **Unknown keys are refused**, with the nearest valid key as
-a suggestion, so a typo never silently drops a price.
-
-Amounts are strings (`"49.99"`): a float never exists, not even while parsing.
+a suggestion. Amounts are strings (`"49.99"`), never floats.
 
 ## The header and the tax table
 

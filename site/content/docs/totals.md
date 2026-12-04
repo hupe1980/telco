@@ -1,6 +1,6 @@
 +++
 title = "Lines, totals and VAT"
-description = "How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals so the bill matches what the customer was promised."
+description = "How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals."
 weight = 40
 
 [extra]
@@ -14,11 +14,11 @@ topic = "Understand the billing core"
   Takt are one line of 3,17 €.
 - **Gross books** (consumer brands): line amounts include VAT. Per rate, VAT is
   extracted from the gross sum once — `tax = round(gross × r / (100 + r))`, `net =
-  gross − tax` — so 59,97 € stays 59,97 € and holds 9,58 € VAT and 50,39 € net. A
-  net-based calculation would print 59,96 € or 59,98 €: a one-cent gap on every
-  consumer bill.
-- **Net books** (business brands): VAT is computed once per rate on the net sum, as
-  EN 16931 does for an e-invoice.
+  gross − tax` — so 59,97 € stays 59,97 € and holds 9,58 € VAT and 50,39 € net.
+- **Net books** (business brands): VAT is computed once per rate on the net sum,
+  `tax = round(net × r / 100)`, exactly, as EN 16931 does for an e-invoice.
+- **Cents are exact.** `telco_core::money::minor_units` converts an amount to whole
+  cents and refuses a fraction of a cent.
 
 In both, `net + vat == gross` exactly.
 
@@ -59,5 +59,4 @@ The extraction is `billing::split_gross` from the
 ## Which charges become lines
 
 Every charge becomes one line, except included usage (in a flat) and usage fully
-covered by an allowance. Their charges remain in the result with their traces, so
-nothing disappears from the evidence.
+covered by an allowance; their charges stay in the result with their traces.

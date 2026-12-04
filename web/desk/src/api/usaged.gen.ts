@@ -21,57 +21,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Service identity and process status. */
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 200 while the process serves. A platform restarts on this one only. */
-        get: operations["healthLive"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/health/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 200 when the database answers; 503 with fixed reason words (`database: unavailable`) otherwise. A platform routes on this one. */
-        get: operations["healthReady"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/openapi.yaml": {
         parameters: {
             query?: never;
@@ -260,21 +209,40 @@ export interface components {
             }[];
         };
         UsageEvent: {
-            /** Format: uuid */
+            /** @description With source, what a subscriber de-duplicates on; telco writes a UUID */
             id: string;
             /** @constant */
             type: "de.telco.usage.batch-reconciled";
-            /** @constant */
-            source: "urn:telco:usaged";
+            /** @description urn:telco:usaged, or <TELCO_SOURCE>/usaged when the deployment names its tenant */
+            source: string;
             /** @constant */
             specversion: "1.0";
-            /** @description voice-batch/<uuid> */
-            subject: string;
+            /** @description voice-batch/<uuid>; usaged always sets it */
+            subject?: string;
             /** Format: date-time */
             time: string;
-            sequence: string;
+            /** @constant */
+            datacontenttype: "application/json";
+            /** Format: uri */
+            dataschema: string;
+            /** @description Equal to subject; usaged always sets it */
+            partitionkey?: string;
+            /** @enum {unknown} */
+            dataclassification: "public" | "internal" | "confidential" | "restricted";
+            /** @constant */
+            dataregulation: "GDPR";
+            /** @enum {unknown} */
+            datacategory: "standard" | "sensitive" | "special-category";
             /** Format: date */
             businessdate: string;
+            /** @description The chain of the command that caused the event; absent on a scheduled pass's events */
+            correlationid?: string;
+            /** @description The request's id */
+            causationid?: string;
+            /** @enum {string} */
+            authtype?: "api_key" | "service_account";
+            /** @description The key's name, never a person's */
+            authid?: string;
             data: {
                 /** Format: uuid */
                 id: string;
@@ -351,51 +319,6 @@ export interface operations {
                 };
             };
             default: components["responses"]["Problem"];
-        };
-    };
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-        };
-    };
-    healthLive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-        };
-    };
-    healthReady: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-            /** @description Not ready, with reasons */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
         };
     };
     getOpenApi: {

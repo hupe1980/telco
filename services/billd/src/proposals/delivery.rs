@@ -18,7 +18,7 @@ pub async fn deliver(s: &AppState) -> Result<(), Problem> {
 }
 
 pub(super) async fn attempt(s: &AppState, id: Option<Uuid>) -> Result<(), Problem> {
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let Some(v):Option<Value>=sqlx::query_scalar("SELECT to_jsonb(p) FROM agent_proposals p WHERE status='approved' AND action->>'kind'!='dispute-answer' AND ($1::uuid IS NULL OR id=$1) AND retry_at<=clock_timestamp() ORDER BY retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED").bind(id).fetch_optional(&mut *tx).await? else{return Ok(());};
     let req = request(&v)?;
     let reviewer = v["decider"].as_str().ok_or_else(invalid)?.to_owned();
@@ -110,7 +110,7 @@ pub(super) async fn dispatches(
     if c.role != Role::ReplyDelivery {
         return Err(forbidden());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let pending:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(p) FROM agent_proposals p WHERE status='approved' AND action->>'kind'='dispute-answer' AND ($1::uuid IS NULL OR id<$1) ORDER BY id DESC LIMIT 100 FOR UPDATE SKIP LOCKED")
         .bind(page.before).fetch_all(&mut *tx).await?;
     let mut ready = Vec::new();
@@ -166,7 +166,7 @@ pub(super) async fn ack(
     if !valid_text(&a.reference, 256) {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let v = row(&mut tx, id, None).await?.ok_or_else(missing)?;
     if v["action"]["kind"] != "dispute-answer"
         || v["handed_off_on"].is_null()

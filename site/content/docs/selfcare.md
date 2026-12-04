@@ -6,7 +6,7 @@ weight = 94
 topic = "Operate the services"
 +++
 
-A customer can open their expected bill, inspect the dates behind a charge, check the sealed invoice and raise an objection against a single line. The portal also shows appointments, disruptions and switching progress for each connection. Its five web components can run together or inside an operator's existing customer website. For your own application, use the same headless API. [Customer portal API](@/docs/portal-api.md)
+Customers open their expected bill, inspect the dates behind a charge, check the sealed invoice, object to a single line and follow appointments, disruptions and switching progress per connection. The five web components run together or inside an existing customer website; your own application uses the same headless API. [Customer portal API](@/docs/portal-api.md)
 
 Under **Störung und Entschädigung**, open the incident to see its current status. Select an intake or look up the UUID on a saved **Eingangsbeleg**. The downloadable text identifies the selected receipt, its channel and the original Berlin time. [Outage claims and receipts](@/docs/service-status.md#resolve-a-total-fibre-outage)
 
@@ -34,9 +34,9 @@ On a sealed invoice choose **Einzelverbindungsnachweis anzeigen** to see eligibl
 
 Publish **Verträge hier kündigen** anywhere customers can conclude an eligible contract online. Link directly to `/kuendigen` on the customer origin. The visitor identifies the contract, reviews the declaration and submits it with **Jetzt kündigen**. The signed-out flow works without JavaScript and returns a dated, savable receipt. The operator can review unmatched declarations without exposing its contract directory. [BGB § 312k](https://www.gesetze-im-internet.de/bgb/__312k.html)
 
-Set contractd's `TELCO_CONFIRMATION_URL` and `TELCO_CONFIRMATION_TOKEN` to your transactional mail adapter. For each delivery, accept the declaration UUID as its idempotency key and return a stable dispatch reference after durable acceptance. Failed deliveries remain queued. Monitor pending confirmations during operation.
+contractd sends the confirmation through the operator's mail adapter (`TELCO_CONFIRMATION_URL`). [Configure the adapter and review declarations](@/docs/service-status.md#process-public-cancellations)
 
-In the local example the mail sink saves the exact recipient, subject and text to a private Docker volume. To inspect the test message, run the following with the declaration UUID from the receipt. Production deployments must connect a sender that actually delivers electronic confirmations to consumers.
+The local example's mail sink saves the recipient, subject and text to a private Docker volume. Inspect a message by its declaration UUID:
 
 ```sh
 docker compose -f compose.yaml -f deploy/selfcare/compose.yaml exec mailbox \
@@ -76,4 +76,4 @@ The development password adapter is for the loopback example. Use the operator's
 
 ## Accessibility and rollout
 
-Run `just selfcare-check` for the browser and edge checks. Before rollout, test keyboard and screen-reader use in the actual host page, including signing in, reading an invoice, submitting an objection, saving the attachment and cancelling without JavaScript. Review the Leichte Sprache reading with intended readers. Record the browser, assistive technology, task and observed outcome, including any help required. The host's sign-in, navigation and support channels are part of the customer journey. [BFSGV § 12](https://www.gesetze-im-internet.de/bfsgv/__12.html)
+Run `just selfcare-check` for the browser and edge checks. Before rollout, test keyboard and screen-reader use in the host page (sign-in, reading an invoice, an objection, the attachment, cancelling without JavaScript) and review the Leichte Sprache reading with intended readers. [BFSGV § 12](https://www.gesetze-im-internet.de/bfsgv/__12.html)

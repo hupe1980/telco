@@ -43,4 +43,4 @@ In Rust, rutmf 0.3 reads both totals into `Money.value` as exact decimals, inclu
 
 For mobile measurements linked to a bill, issue a separate account-scoped usage credential. [TMF635 product usage](@/docs/mobile-usage.md#reconcile-partner-usage)
 
-billd serves only these two GET operations; TMF678's PATCH, on-demand billing and notifications are not offered. Partners can use rutmf’s `CustomerBillClient` with the published v5 route. [rutmf TMF678 client and operation table](https://docs.rs/rutmf/0.3.0/rutmf/api/tmf678/index.html)
+billd serves only these two GET operations (no PATCH, on-demand billing or notifications). Partners can use rutmf’s `CustomerBillClient`. [rutmf TMF678 client and operation table](https://docs.rs/rutmf/0.3.0/rutmf/api/tmf678/index.html)

@@ -31,6 +31,7 @@ const states = {
   dispatched: "Versandt",
   agreed: "Vereinbart",
   failed: "Termin fehlgeschlagen",
+  "called-off": "Termin abgesagt",
   done: "Durchgeführt",
   review: "In Prüfung",
   approved: "Genehmigt",

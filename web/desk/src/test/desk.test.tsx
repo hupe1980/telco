@@ -53,7 +53,7 @@ describe("the Desk navigation", () => {
   it("supports modified search shortcuts and leaves single-character input alone", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
-      "/api/contractd/health": { status: "ok", subscribers: [] },
+      "/api/contractd/status": { status: "ok", subscribers: [] },
     });
     open("/");
     const main = await screen.findByRole("main");
@@ -76,7 +76,7 @@ describe("Konten", () => {
   it("opens customer results with the search button", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
-      "/api/contractd/health": { status: "ok" },
+      "/api/contractd/status": { status: "ok" },
       "/api/contractd/customers": { items: [], next: null },
     });
     open("/");
@@ -143,7 +143,7 @@ describe("Eingang", () => {
   it("says so calmly when nothing is open", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
-      "/api/contractd/health": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
+      "/api/contractd/status": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
     });
     open("/");
     expect(await screen.findByText(/Nichts offen\./)).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe("Eingang", () => {
 
     serve({
       "/api/billd/holds": { items: [], next: null },
-      "/api/contractd/health": { status: "ok", subscribers: [] },
+      "/api/contractd/status": { status: "ok", subscribers: [] },
     });
     await userEvent.click(screen.getByRole("button", { name: "Stand aktualisieren" }));
     expect(await screen.findByText(/Nichts offen/)).toBeVisible();
@@ -167,7 +167,7 @@ describe("Eingang", () => {
   it("does not infer an empty subscriber list from degraded delivery health", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
-      "/api/contractd/health": { status: "degraded", subscribers: [] },
+      "/api/contractd/status": { status: "degraded", subscribers: [] },
     });
     open("/");
     expect(await screen.findByText(/Zustellstatus ist eingeschränkt/)).toBeVisible();
@@ -191,7 +191,7 @@ describe("Eingang", () => {
         ],
         next: null,
       },
-      "/api/contractd/health": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
+      "/api/contractd/status": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
     });
     open("/");
     expect(await screen.findByText("Beispiel GmbH")).toBeInTheDocument();
@@ -287,7 +287,7 @@ describe("Neukunde", () => {
   };
   const edge = {
     "/api/billd/clock": { today: "2026-11-20", kind: "test" },
-    "/api/contractd/health": { today: "2026-11-20", clock: "system", subscribers: [] },
+    "/api/contractd/status": { today: "2026-11-20", clock: "system", subscribers: [] },
     "/api/billd/price-books": [
       {
         reference: "example-fibre@2026-11",
@@ -504,4 +504,71 @@ it("submits bank XML and lets finance inspect older unapplied receipts", async (
   await userEvent.click(submit);
   expect(await screen.findByText(/Bereits importiert: 1/)).toBeVisible();
   expect(seen).toContain("/api/accountingd/bank-imports");
+});
+
+describe("Kunde löschen", () => {
+  const A = "a1";
+  const C = "c1";
+  const customer = {
+    id: C,
+    name: "Anna Demo",
+    street: "Demoweg 1",
+    postcode: "12345",
+    city: "Musterstadt",
+    country: "DE",
+    consumer: true,
+    salutation: "sie",
+    erased_on: null,
+  };
+  const answers: Record<string, unknown> = {
+    "/api/contractd/status": { status: "ok", today: "2028-12-01", subscribers: [] },
+    [`/api/contractd/billing-accounts/${A}`]: {
+      id: A,
+      number: "KD-000001",
+      customer_id: C,
+      payment_terms_days: 14,
+      invoice_email: null,
+      payment_method: "transfer",
+      mandate_reference: null,
+      iban: null,
+    },
+    [`/api/contractd/customers/${C}`]: customer,
+    [`/api/contractd/billing-accounts/${A}/contracts`]: [],
+    [`/api/billd/billing-accounts/${A}/bills`]: [],
+    [`/api/billd/billing-accounts/${A}/holds`]: [],
+    "/api/contractd/events": { events: [], next: 0 },
+    "/api/billd/events": { events: [], next: 0 },
+  };
+
+  it("asks for the reference and basis, returns focus, and shows the day of the erasure", async () => {
+    const seen = serve(answers);
+    open(`/konten/${A}`);
+    const erase = await screen.findByRole("button", { name: "Kunde löschen" });
+    await userEvent.click(erase);
+    expect(await screen.findByRole("dialog", { name: "Kunde löschen" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Grundlage" })).toHaveValue("request");
+    expect(screen.getByRole("button", { name: "Endgültig löschen" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(erase).toHaveFocus();
+
+    await userEvent.click(erase);
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Referenz der Löschanfrage" }),
+      "DSAR-2028-0001",
+    );
+    answers[`/api/contractd/customers/${C}/erasure`] = { id: "e1", customer: C, erased_on: "2028-12-01" };
+    answers[`/api/contractd/customers/${C}`] = {
+      ...customer,
+      name: null,
+      street: null,
+      postcode: null,
+      city: null,
+      erased_on: "2028-12-01",
+    };
+    await userEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    expect(await screen.findByText(/Gelöscht am 01\.12\.2028/)).toBeInTheDocument();
+    expect(seen).toContain(`/api/contractd/customers/${C}/erasure`);
+    expect(screen.queryByRole("button", { name: "Kunde löschen" })).not.toBeInTheDocument();
+  });
 });

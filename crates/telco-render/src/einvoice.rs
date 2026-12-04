@@ -23,7 +23,7 @@ use en16931_formats::zugferd::{self, EmbedOptions};
 use rust_decimal::Decimal;
 use telco_core::Prices;
 use telco_core::document::{BillDocument, DocLine, DocumentKind, Payment, TaxId};
-use telco_core::money::round_line;
+use telco_core::money::{gross_line_nets, round_line};
 
 use crate::RenderError;
 
@@ -80,37 +80,29 @@ fn email(e: &str) -> Result<Identifier, RenderError> {
     Identifier::eas(e, "EM").map_err(|e| RenderError::new(format!("electronic address: {e}")))
 }
 
-/// Net amount per line: for a net book the line amount; for a gross book the rate's net
-/// total apportioned by largest remainder, so the lines add up to the sealed net.
-fn line_nets(doc: &BillDocument, lines: &[&DocLine]) -> Vec<Decimal> {
+/// Net amount per line (BT-131): for a net book the line amount; for a gross book each
+/// line's share of its rate's net, by largest remainder, so the lines add up to the
+/// sealed net (BT-116) exactly.
+fn line_nets(doc: &BillDocument, lines: &[&DocLine]) -> Result<Vec<Decimal>, RenderError> {
     if doc.totals.prices == Prices::Net {
-        return lines.iter().map(|l| l.amount).collect();
+        return Ok(lines.iter().map(|l| l.amount).collect());
     }
     let mut nets = vec![Decimal::ZERO; lines.len()];
     for rate in &doc.totals.by_rate {
         let idx: Vec<usize> = (0..lines.len())
             .filter(|&i| lines[i].rate == rate.rate)
             .collect();
-        let mut sum = Decimal::ZERO;
-        for &i in &idx {
-            let share = if rate.gross.is_zero() {
-                lines[i].amount / (Decimal::ONE + rate.rate / Decimal::ONE_HUNDRED)
-            } else {
-                lines[i].amount * rate.net / rate.gross
-            };
-            nets[i] = round_line(share);
-            sum += nets[i];
-        }
-        // The residual cent goes to the largest line, so Σ lines = the rate's net.
-        let residual = rate.net - sum;
-        if let Some(&i) = idx
-            .iter()
-            .max_by_key(|&&i| (lines[i].amount.abs(), usize::MAX - i))
-        {
-            nets[i] += residual;
+        let gross: Vec<Decimal> = idx.iter().map(|&i| lines[i].amount).collect();
+        let shares = gross_line_nets(&gross, rate.rate)
+            .filter(|s| s.iter().sum::<Decimal>() == rate.net)
+            .ok_or_else(|| {
+                RenderError::new(format!("line nets at {} % miss the sealed net", rate.rate))
+            })?;
+        for (&i, net) in idx.iter().zip(shares) {
+            nets[i] = net;
         }
     }
-    nets
+    Ok(nets)
 }
 
 fn parties(doc: &BillDocument) -> Result<(Party, Party), RenderError> {
@@ -174,7 +166,7 @@ fn invoice_lines(
 ) -> Result<(Vec<InvoiceLine>, Decimal), RenderError> {
     let mut out = Vec::new();
     let lines: Vec<&DocLine> = doc.lines().collect();
-    let nets = line_nets(doc, &lines);
+    let nets = line_nets(doc, &lines)?;
     let mut line_total = Decimal::ZERO;
     for (n, (line, net)) in lines.iter().zip(&nets).enumerate() {
         let net = *net * sign;

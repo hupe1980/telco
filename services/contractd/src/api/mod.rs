@@ -1,5 +1,5 @@
-//! contractd's HTTP surface: everything behind the token except `/health`,
-//! `/openapi.yaml` and `/event-types`; strict JSON bodies, RFC 9457 problems, the test
+//! contractd's HTTP surface: everything behind the token except `/openapi.yaml`,
+//! `/event-types` and the signed `/inbox`; strict JSON bodies, RFC 9457 problems, the test
 //! clock routed only when one is configured, `/mcp` only when switched on.
 
 use std::sync::Arc;
@@ -23,13 +23,15 @@ mod carrier;
 mod clock;
 mod contracts;
 mod customers;
+mod erasure;
 mod letters;
 mod outages;
 mod selfcare;
 mod signups;
 mod subscriptions;
 
-/// The `source` of contractd's events.
+/// The catalogue `source` of contractd's events; under `TELCO_SOURCE` they carry
+/// [`Hub::source`] instead.
 pub const SOURCE: &str = telco_events::sources::CONTRACTD;
 
 /// Shared state.
@@ -37,6 +39,8 @@ pub const SOURCE: &str = telco_events::sources::CONTRACTD;
 pub struct AppState {
     /// Private finance readback.
     pub accounting: Option<crate::config::AccountingPeer>,
+    /// Who may deliver to `POST /inbox`.
+    pub inbox: Arc<Vec<crate::config::InboxSender>>,
     /// The runtime pool.
     pub pool: PgPool,
     /// The clock.
@@ -70,9 +74,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/selfcare/subscriptions/{id}/blocks/{request}"),
     ("PUT", "/selfcare/mailbox/{id}/read"),
     ("POST", "/agent-plan-changes"),
-    ("GET", "/health"),
-    ("GET", "/health/live"),
-    ("GET", "/health/ready"),
+    ("GET", "/status"),
     ("GET", "/openapi.yaml"),
     ("GET", "/event-types"),
     ("GET", "/outage-cases"),
@@ -106,6 +108,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/customers"),
     ("GET", "/customers/{id}"),
     ("POST", "/customers/{id}/address"),
+    ("POST", "/customers/{id}/erasure"),
+    ("POST", "/inbox"),
     ("POST", "/billing-accounts"),
     ("GET", "/billing-accounts/{id}"),
     ("GET", "/billing-accounts/{id}/contracts"),
@@ -139,13 +143,11 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/clock"),
 ];
 
-/// Routes answered without a token.
+/// Routes answered without a token (`/inbox` checks its signature instead).
 pub const OPEN: &[&str] = &[
+    "/inbox",
     "/kuendigen",
     "/kuendigen/bestaetigen",
-    "/health",
-    "/health/live",
-    "/health/ready",
     "/openapi.yaml",
     "/event-types",
 ];
@@ -153,13 +155,21 @@ pub const OPEN: &[&str] = &[
 /// The `OpenAPI` 3.1 description of [`ROUTES`].
 pub const OPENAPI: &str = include_str!("../../openapi.yaml");
 
-/// Field evidence, under any event type, routed by its `dataschema`.
-pub const CONSUMES: &[feed::Profile] = &[feed::Profile {
-    name: "appointment@1",
-    dataschema: appointments::PROFILE,
-    meaning: "A field visit was agreed (confirmed), done (completed) or failed: evidence for the § 58 Abs. 4 TKG case it names in client_reference. cancelled is refused.",
-    route: "POST /appointment-cases/{id}/evidence",
-}];
+/// Shared profiles contractd takes, under any event type, routed by their `dataschema`.
+pub const CONSUMES: &[feed::Profile] = &[
+    feed::Profile {
+        name: "appointment@1",
+        dataschema: appointments::PROFILE,
+        meaning: "A field visit was agreed (confirmed), done (completed), failed or called off (cancelled): evidence for the § 58 Abs. 4 TKG case it names in client_reference. Members the profile gained later are ignored.",
+        route: "POST /appointment-cases/{id}/evidence",
+    },
+    feed::Profile {
+        name: "erasure@1",
+        dataschema: telco_service::roles::ERASURE,
+        meaning: "Another role erased a person: the customers whose hand-over that sender made are erased, and the answer is a de.telco.erasure.confirmed (erased, retained, pending until the last contract ends, or none-held).",
+        route: "POST /inbox",
+    },
+];
 
 fn appointment_routes() -> Router<AppState> {
     Router::new()
@@ -199,6 +209,7 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
         .route("/customers", post(customers::create).get(customers::search))
         .route("/customers/{id}", get(customers::get))
         .route("/customers/{id}/address", post(customers::address))
+        .route("/customers/{id}/erasure", post(erasure::erase))
         .route("/billing-accounts", post(customers::create_account))
         .route("/billing-accounts/{id}", get(customers::get_account))
         .route("/billing-accounts/{id}/payment", post(customers::payment))
@@ -250,7 +261,8 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
             "/subscriptions/{id}/identifiers",
             post(subscriptions::identifier),
         )
-        .route("/events", get(events));
+        .route("/events", get(events))
+        .route("/status", get(status));
     if state.clock.is_test() {
         protected = protected.route("/clock", get(clock::get).put(clock::set));
     }
@@ -269,19 +281,16 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
         ))
         .route_layer(middleware::from_fn_with_state(keys, require_key))
         .layer(middleware::map_response(selfcare::private_response));
-    Router::new().merge(cancellation::public_routes())
-        .route("/health", get(health))
-        .route("/health/live", get(telco_service::health::live))
-        .route(
-            "/health/ready",
-            get(|State(s): State<AppState>| async move { telco_service::health::ready(&s.pool).await }),
-        )
+    let router = Router::new()
+        .merge(cancellation::public_routes())
         .route("/openapi.yaml", get(openapi))
         .route("/event-types", get(event_types))
+        .route("/inbox", post(erasure::receive))
         .with_state(state)
         .merge(protected)
         .fallback(|| async { Problem::not_found("route") })
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT));
+    telco_service::ops::instrument(router, "contractd")
 }
 
 async fn events(
@@ -289,18 +298,24 @@ async fn events(
     axum::Extension(caller): axum::Extension<Caller>,
     Params(q): Params<FeedQuery>,
 ) -> Result<Json<feed::Feed>, Problem> {
-    Ok(Json(feed::page(&s.pool, SOURCE, &q, &caller).await?))
+    Ok(Json(feed::page(&s.pool, &s.hub.source, &q, &caller).await?))
 }
 
 async fn openapi() -> impl IntoResponse {
     ([(CONTENT_TYPE, "application/yaml")], OPENAPI)
 }
 
-async fn event_types() -> Json<serde_json::Value> {
-    Json(feed::catalogue(SOURCE, &[], CONSUMES))
+async fn event_types(State(s): State<AppState>) -> Json<serde_json::Value> {
+    Json(feed::catalogue(
+        &s.hub,
+        telco_service::roles::EMITTED,
+        &[],
+        CONSUMES,
+    ))
 }
 
-async fn health(State(s): State<AppState>) -> Json<serde_json::Value> {
+/// `GET /status`: today, the clock and each subscriber's delivery backlog, for the Desk.
+async fn status(State(s): State<AppState>) -> Json<serde_json::Value> {
     let db = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(&s.pool)
         .await

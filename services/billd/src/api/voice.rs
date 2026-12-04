@@ -174,7 +174,7 @@ pub(super) async fn import(
     }
     let fingerprint =
         Sha256::digest(serde_json::to_vec(&batch).expect("serializable delivery")).to_vec();
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,19))")
         .bind(id.to_string())
         .execute(&mut *tx)

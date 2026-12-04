@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.2.0 — 2026-12-04
+
+Recreate a local database with `just db-reset`: the schemas of contractd, billd and the ledger changed.
+
+### Added
+
+- Erasure (Art. 17 GDPR): contractd's `POST /customers/{id}/erasure` clears a former customer's personal data, keeps an append-only record and emits `de.telco.customer.erased` (`erasure@1`); billd's copy follows. The Desk has **Kunde löschen**.
+- contractd's `POST /inbox` takes signed events from other systems (`TELCO_CONTRACTD_INBOX_<SENDER>`); an `erasure@1` is answered with `de.telco.erasure.confirmed`.
+- contractd emits the open-utility-stack role contracts `order@1` (`de.telco.order.changed`) and `product-lifecycle@1` (`de.telco.product.changed`); the AsyncAPI document and `GET /event-types` list them.
+- Event provenance: `correlationid`, `causationid`, `authtype` and `authid` on events a command or an inbound delivery caused; requests take and echo `Correlation-Id`.
+- `TELCO_SOURCE` names the tenant: events carry `<TELCO_SOURCE>/<service>` as `source`.
+- An operations listener on every daemon (`TELCO_OPS_LISTEN`, default public port + 100) with `/livez`, `/readyz` and OpenMetrics `/metrics`.
+- contractd's authenticated `GET /status`: business date, clock and subscriber backlog.
+- `appointment@1` call-offs (`status` `cancelled`) are accepted and decided under § 58 Abs. 4 TKG; the Desk and the portal show „Termin abgesagt".
+- `telco_core::money::minor_units` and `vat_on_net`; prepaid, online charging and the tariff check refuse a fraction of a cent instead of truncating it.
+
+### Changed
+
+- **Breaking:** the event envelope. `sequence` is gone; subscribers de-duplicate on `source` and `id` and order by `partitionkey`, and a feed reader pages with the page's `next`. Every event carries `dataschema`, `partitionkey` (except `erasure@1`), `dataclassification`, `dataregulation` and `datacategory`.
+- **Breaking:** `telco_events::CloudEvent`: `id` is a `String` (up to 256 characters), `subject` and `partitionkey` are optional, `dataschema` is required, `sequence` is removed, and the classification and provenance attributes are added. An envelope without `businessdate` reads as empty.
+- **Breaking:** event schemas moved to `schemas/events/v1/`, and `dataschema` points there.
+- **Breaking:** an inbox refuses an event without a known `dataclassification` (`422 inbox.classification`), and the same `source` and `id` from another sender (`409 inbox.conflict`).
+- **Breaking:** the ledger schema is `doubleentry/4`; an existing local ledger is refused.
+- Built on `billing` 0.18 and `doubleentry` 0.11: each period seal commits to its entries, and a sealed period's bookings read proves them.
+- Net-book VAT per rate comes from `billing` (`round(net × r / 100)`); migration shadow runs use the same calculation.
+- The OpenAPI `CloudEvent` schemas of contractd, billd and usaged match the envelope telco sends.
+
+### Removed
+
+- **Breaking:** `/health`, `/health/live` and `/health/ready` on the public ports; use the operations listener. `<service> healthcheck` asks its `/readyz`.
+
 ## 0.1.0 — 2026-11-30
 
 First release. Crates on crates.io, service images `ghcr.io/hupe1980/telco`, `telco-desk` and `telco-selfcare` with provenance and SBOM, and attested `telco` binaries.

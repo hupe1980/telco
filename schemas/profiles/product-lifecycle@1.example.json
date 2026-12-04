@@ -1,0 +1,13 @@
+{
+  "profile": "product-lifecycle@1",
+  "client_reference": "ORD-2026-000417",
+  "product": { "id": "4f6d0e2a-6c1b-4f0e-9d8a-2b7c1d9e3a10", "number": "V-100417", "account": "acc-77" },
+  "state": "pendingActive",
+  "previous_state": "created",
+  "effective": { "date": "2027-01-01", "zone": "Europe/Berlin" },
+  "sector": "electricity",
+  "extensions": {
+    "energy": { "marktlokation": "51238696781" },
+    "de.mako": { "type": "de.mako.vertrag.lieferbeginn.bestaetigt", "komp_id": "k-1" }
+  }
+}

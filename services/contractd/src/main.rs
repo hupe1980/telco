@@ -28,7 +28,11 @@ async fn main() -> ExitCode {
         let listen = vars
             .get("TELCO_LISTEN")
             .map_or("127.0.0.1:9401", String::as_str);
-        return telco_service::health::probe(listen).await;
+        return telco_service::health::probe(
+            listen,
+            vars.get("TELCO_OPS_LISTEN").map(String::as_str),
+        )
+        .await;
     }
     let cfg = match config::from_vars(&vars, |p| std::fs::read_to_string(p)) {
         Ok(c) => c,
@@ -66,15 +70,19 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         ClockConfig::Test(d) => Arc::new(TestClock::new(d)),
     };
     let keys = Keys(Arc::new(c.keys.clone()));
-    let hub = Arc::new(telco_service::webhooks::Hub::new(
-        contractd::api::SOURCE,
-        cfg.subscribers.clone(),
-        c.webhook_key.clone(),
-        keys.clone(),
-        c.environment != telco_service::config::Environment::Production,
-    ));
+    let hub = Arc::new(
+        telco_service::webhooks::Hub::new(
+            contractd::api::SOURCE,
+            cfg.subscribers.clone(),
+            c.webhook_key.clone(),
+            keys.clone(),
+            c.environment != telco_service::config::Environment::Production,
+        )
+        .with_source(c.source.as_deref()),
+    );
     let state = AppState {
         accounting: cfg.accounting.clone(),
+        inbox: Arc::new(cfg.inbox.clone()),
         pool: pool.clone(),
         clock: clock.clone(),
         lead_days: cfg.renewal_lead_days,
@@ -119,6 +127,7 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
             "cancellation receipts remain queued until TELCO_CONFIRMATION_URL is configured"
         );
     }
+    telco_service::ops::spawn(c.ops_listen, "contractd", Some(pool.clone())).await?;
     let interval = c.pass_interval;
     let lead_days = cfg.renewal_lead_days;
     tokio::spawn(async move {

@@ -7,7 +7,7 @@ weight = 99
 topic = "Operate the services"
 +++
 
-Customer operations can use its existing CMS and complaint system to publish filing instructions and average handling times overall and for service quality, contract performance and billing. The offline CLI helps when several owners supply those figures. The operator reviews the accessible filing route and decides what to publish. [TKG § 67(1)](https://www.gesetze-im-internet.de/tkg_2021/__67.html)
+An operator publishes filing instructions and average handling times overall and for service quality, contract performance and billing. When several owners supply the figures, the offline CLI combines them into a private review and a German HTML draft; the operator decides what to publish. [TKG § 67(1)](https://www.gesetze-im-internet.de/tkg_2021/__67.html)
 
 ## Try a reporting period
 
@@ -41,4 +41,4 @@ telco complaints draft registry.json crm.json portal.json \
 
 Only a successful exit produces a complete draft. Keep generated files in a private working directory. The German page contains the filing routes, period, method and averages. A zero denominator reads “Keine abgeschlossenen Beschwerden”. Source counts, owners and the backlog stay in the private review.
 
-Link the approved procedure from the operator’s public contact page so subscribers can find it without signing in. Check the page in the actual CMS with keyboard and screen-reader users. Follow a filing route through to an acknowledgement. Record the approved revision and publish through the usual CMS process. Any change to the registry or a return needs a fresh review. [W3C guidance on evaluating with users](https://www.w3.org/WAI/test-evaluate/involving-users/)
+Link the approved procedure from the public contact page, reachable without signing in, and check it with keyboard and screen-reader users. Any change to the registry or a return needs a fresh review.

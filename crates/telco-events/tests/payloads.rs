@@ -59,7 +59,6 @@ fn reading_the_wrong_type_is_refused() {
     });
     let e = telco_events::envelope(
         telco_events::sources::CONTRACTD,
-        7,
         id(3),
         p.kind().to_owned(),
         format!("contract/{}", id(2)),

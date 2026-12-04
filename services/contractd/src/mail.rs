@@ -15,7 +15,7 @@ pub async fn dispatch(
 ) -> Result<usize, Problem> {
     let mut delivered = 0;
     for _ in 0..20 {
-        let mut tx = pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(pool).await?;
         let row:Option<(Uuid,String,String)>=sqlx::query_as(
             "SELECT id,declaration->>'email',receipt FROM cancellation_declarations WHERE delivered_at IS NULL
              AND next_attempt<=clock_timestamp() ORDER BY next_attempt,id LIMIT 1 FOR UPDATE SKIP LOCKED"

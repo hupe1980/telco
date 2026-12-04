@@ -7,7 +7,7 @@ weight = 50
 topic = "Understand the billing core"
 +++
 
-A bill that cannot say why it is what it is gets disputed. Every `Charge` carries:
+Every `Charge` carries:
 
 | Field | Example |
 |---|---|
@@ -21,12 +21,10 @@ A bill that cannot say why it is what it is gets disputed. Every `Charge` carrie
 | `trace.discount_month` | month 2 of 3 |
 | `explanation` | „Anrufe in Mobilfunknetze“: 1 Vorgang, gemessen 12:34 Min., im 60/60-Takt gerundet auf 13 Min.; berechnet 13 Min. zu 0,19 € je Minute. Preisbuch 2026-11. |
 
-The book hash changes when any priced value changes and does not change with file
-order, comments or formatting, so a charge always names exactly the prices that made
-it.
+The book hash changes when any priced value changes, not with file order, comments or
+formatting.
 
-**No destination numbers.** A usage record has an id, a kind, a date and a quantity —
-and deliberately no field for a phone number. A record that carries one is refused
-when deserialized. Traces and explanations therefore cannot leak traffic data into
-logs or terminals. The itemised bill, which does need numbers, is built by usaged from
-its own call records ([Fixed-line itemisation](@/docs/voice-itemisation.md)).
+**No destination numbers.** A usage record has an id, a kind, a date and a quantity, and
+no field for a phone number; a record that carries one is refused when deserialized. The
+itemised bill is built by usaged from its own call records
+([Fixed-line itemisation](@/docs/voice-itemisation.md)).

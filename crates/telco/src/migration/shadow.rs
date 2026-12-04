@@ -74,7 +74,10 @@ fn rated_lines(bill: &Composed) -> BTreeMap<Group<'_>, Vec<RatedLine<'_>>> {
         let mut gross = line.amount;
         if bill.prices == Prices::Net {
             let sum = net_by_rate.entry(line.rate).or_default();
-            let tax = |net: Decimal| money::round_line(net * line.rate / Decimal::ONE_HUNDRED);
+            // The engine took the same VAT on the rate's whole sum, so a prefix is in range.
+            let tax = |net: Decimal| {
+                money::vat_on_net(net, line.rate).expect("the composed bill's VAT is in range")
+            };
             let old = tax(*sum);
             *sum += line.amount;
             gross += tax(*sum) - old;

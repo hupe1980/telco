@@ -13,11 +13,12 @@ use crate::store::{BillingAccount, Contract, Customer, customer_number_of};
 /// The recipient as a document prints them.
 pub fn recipient(c: &Customer, a: &BillingAccount) -> Recipient {
     Recipient {
-        name: c.name.clone(),
+        // An erased customer is named by nothing but the customer number.
+        name: c.name.clone().unwrap_or_default(),
         address: Address {
-            street: c.street.clone(),
-            postcode: c.postcode.clone(),
-            city: c.city.clone(),
+            street: c.street.clone().unwrap_or_default(),
+            postcode: c.postcode.clone().unwrap_or_default(),
+            city: c.city.clone().unwrap_or_default(),
             country: c.country.clone(),
         },
         consumer: c.consumer,

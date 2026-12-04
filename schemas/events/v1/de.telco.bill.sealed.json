@@ -1,0 +1,34 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.bill.sealed",
+  "description": "A bill was sealed: id, number, kind, billing account.",
+  "type": "object",
+  "properties": {
+    "billing_account": {
+      "description": "The account it bills.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "id": {
+      "description": "The bill.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "description": "`invoice` or `final`.",
+      "type": "string"
+    },
+    "number": {
+      "description": "Its number (`RE-2026-000042`).",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "number",
+    "kind",
+    "billing_account"
+  ]
+}

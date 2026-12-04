@@ -22,6 +22,9 @@ struct Args {
     /// The API token.
     #[arg(long, env = "TELCO_TOKEN")]
     token: String,
+    /// The deployment's `TELCO_SOURCE`, when it sets one.
+    #[arg(long, env = "TELCO_SOURCE")]
+    source: Option<String>,
     /// billd: an accepted inbox secret, to sign deliveries.
     #[arg(long, env = "TELCO_INBOX_SECRET")]
     secret: Option<String>,
@@ -37,6 +40,7 @@ async fn main() -> ExitCode {
     let target = Target {
         base: args.url,
         token: args.token,
+        source: args.source,
     };
     let report = match args.service {
         Service::Contractd => {

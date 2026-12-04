@@ -19,7 +19,7 @@ The sidebar groups work into **Arbeitsplatz**, **Abrechnung** and **Betrieb**; o
 | Zahlungen — bank statement import and unapplied receipts | `/zahlungen` |
 | Netz — carrier reference, confirmed appointment and billing start | `/netz` |
 | Webhooks — subscriptions, delivery attempts and replay | `/webhooks` |
-| Konto — customer, contracts, invoices, timeline and [prepaid wallet](../../site/content/docs/prepaid.md) | `/konten/$account` |
+| Konto — customer, contracts, invoices, timeline, [prepaid wallet](../../site/content/docs/prepaid.md) and **Kunde löschen** ([erasure](../../site/content/docs/erasure.md)) | `/konten/$account` |
 | Anschlussnutzung — measured units by source record and month, with invoice links | `/anschluesse/$subscription/nutzung?monat=YYYY-MM` |
 | Rechnung — the bill, its account and PDF; **Tarifprüffall (JSON)** and **TMF-Rechnungsdaten (JSON)** downloads, reversal under **Weitere Aktionen**, and the [billing investigator](../../services/agentd) | `/rechnungen/$bill` |
 | Zeitreise — service test clocks in delivery and billing order | `/zeitreise` |

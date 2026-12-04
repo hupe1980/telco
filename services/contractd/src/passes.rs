@@ -69,7 +69,7 @@ fn pass_change(
 /// Renewal notices due (§ 56 Abs. 3 S. 2 TKG) and renewals of initial terms that ended
 /// without a termination.
 pub async fn renewals(pool: &PgPool, today: Date, lead_days: u16) -> Result<Report, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
         .bind(LOCK_RENEWALS)
         .fetch_one(&mut *tx)
@@ -160,7 +160,7 @@ fn subject(id: Uuid) -> String {
 /// Ends contracts whose termination took effect, and non-renewing contracts whose initial
 /// term is over; their subscriptions end with them.
 pub async fn endings(pool: &PgPool, today: Date) -> Result<Report, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
         .bind(LOCK_ENDINGS)
         .fetch_one(&mut *tx)
@@ -243,6 +243,12 @@ pub async fn endings(pool: &PgPool, today: Date) -> Result<Report, sqlx::Error> 
             )
             .await?;
         }
+        let ended = crate::lifecycle::Product::Terminated;
+        crate::lifecycle::product(&mut tx, today, c.id, ended, last_day, None).await?;
+        // An erasure another role asked for while the contract ran completes now.
+        crate::erasure::complete_pending(&mut tx, today, c.customer_id)
+            .await
+            .map_err(|p| sqlx::Error::Protocol(format!("erasure: {}", p.code())))?;
     }
     tx.commit().await?;
     Ok(report)

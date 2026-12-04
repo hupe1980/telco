@@ -69,7 +69,7 @@ async fn block(
     if !matches!(cmd.category.as_str(), "premium" | "international") {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let owned:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM subscriptions s JOIN contracts c ON c.id=s.contract_id WHERE s.id=$1 AND c.billing_account_id=$2 AND s.state IN ('active','restricted','terminating'))")
         .bind(sub).bind(a).fetch_one(&mut *tx).await?;
     if !owned {
@@ -246,7 +246,7 @@ async fn fact(
     {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     if let Fact::SelectiveBlock { request } = &r.fact {
         let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM selective_block_requests WHERE id=$1 AND subscription=$2 AND requested_on<=$3)")
             .bind(request).bind(sub).bind(r.date).fetch_one(&mut *tx).await?;

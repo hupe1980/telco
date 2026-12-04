@@ -1,0 +1,37 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.billing-account.changed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.billing-account.changed",
+  "description": "How the account pays or where its invoices go changed: id, the field, from when.",
+  "type": "object",
+  "properties": {
+    "field": {
+      "description": "`payment_method` or `invoice_email`.",
+      "type": "string"
+    },
+    "from": {
+      "description": "From when it applies.",
+      "$ref": "#/$defs/Date"
+    },
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "field",
+    "from"
+  ],
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "examples": [
+        "2026-10-05"
+      ]
+    }
+  }
+}

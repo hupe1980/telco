@@ -39,6 +39,8 @@ testing = []
 
 [dev-dependencies]
 tokio = { workspace = true }
+# Only to hold the AsyncAPI document's role list equal to what the services emit.
+telco = { path = "../telco" }
 
 [lints]
 workspace = true

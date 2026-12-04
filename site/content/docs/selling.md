@@ -7,9 +7,9 @@ weight = 94
 topic = "Operate the services"
 +++
 
-A shop needs the price to show before the customer signs, one safe way to hand the
-sale over, and a way to recognise what happens to it afterwards: `GET /quote`,
-`POST /signups` and the `orderref` on every event.
+A shop quotes the price before the customer signs (`GET /quote`), hands the sale over
+once (`POST /signups`) and recognises what happens to it by the `orderref` on every
+event.
 
 ## 1. Quote: the price is the bill
 
@@ -34,23 +34,20 @@ curl -sS "https://billd.example/quote?plan=example-fibre@2026-11/glasfaser-1000&
 
 - **A plan has an address:** `book@version/plan`. The version is pinned, so the quote
   you show today is the price the contract is billed at, even after the book gets a later version.
-- **The same function that bills.** The quote composes the first bill — the month service
-  begins, from the start day, with one-off charges — and every month after it, each
-  corrected against the one before, exactly as the seals will. `steps` follows the
-  monthly price until it settles (36 months at most), so a promotion that ends is named,
-  not hidden. The start must leave room for a following calendar month.
-- **Show `sentence` verbatim.** It is German and complete. Every line also carries its
-  „Warum?" sentences, for a price breakdown.
+- **The same function that bills.** The quote composes the first bill (from the start
+  day, with one-off charges) and every month after it, exactly as the seals will.
+  `steps` follows the monthly price until it settles (36 months at most). The start must
+  leave room for a following calendar month.
+- **Show `sentence` verbatim.** It is German and complete; each line carries its
+  „Warum?" sentences.
 - Usage (calls outside the flat rate) is not included. Any key may quote, a `read` key
   too. Nothing is stored.
 
-The same answer comes from the terminal and from agents:
+The same answer comes from the terminal and from billd's MCP tool `quote_plan`:
 
 ```sh
 telco price quote pricebooks/example-fibre --plan glasfaser-1000 --start 2026-12-05
 ```
-
-and from billd's MCP tool `quote_plan`.
 
 ## 2. Sign up: one call per order
 
@@ -94,24 +91,23 @@ curl -sS https://contractd.example/signups -H "Authorization: Bearer $SHOP_KEY" 
   one transaction. When any part is refused, nothing is kept.
 - **Safe to retry.** The same `order_reference` with the same request answers the first
   answer again (`200`, `Idempotent-Replayed: true`). The same reference with another
-  request is `409 signup.conflict`, and nothing of the first sale is revealed. Two
-  identical requests at once: one is taken, the other answers it.
+  request is `409 signup.conflict` and reveals nothing of the first sale.
 - **A refusal names the field.** The problem carries a JSON `pointer` into your request
   (`/account`, `/subscriptions/0/plan`, `/order_reference`) beside its `code`,
-  `detail` and `fix`. For a wrong JSON type the pointer identifies its location. An empty pointer identifies the request body as a whole.
-- **What the seller knows, carried.** `concluded_on`, `withdrawal_deadline` (§ 356 BGB, as
-  you computed it — never recomputed) and `evidence_digest` stay on the contract.
+  `detail` and `fix`; an empty pointer means the whole body.
+- **What the seller knows, kept.** `concluded_on`, `withdrawal_deadline` (§ 356 BGB, as
+  you computed it, never recomputed) and `evidence_digest` stay on the contract.
   `approved_on` records the § 54 Abs. 3 TKG approval of the contract summary when you
   already have it; without it the contract waits for it.
-- **A probe.** `"probe": true` is answered exactly as a real signup and leaves nothing
-  behind — no row, no event, no letter. Use it to test your mapping against production.
+- **A probe.** `"probe": true` is answered exactly as a real signup and leaves no row,
+  event or letter: test your mapping against production.
 - The order reference is 1–64 characters of `A–Z a–z 0–9 . _ : / -`. It travels on
   every event, so it must not be personal data: no e-mail address, no name.
 
 ## 3. Recognise what happens
 
-Every event of a contract that came through the signup — the customer's and the
-account's included — carries the order as the CloudEvents extension `orderref`:
+Every event of a contract that came through the signup, the customer's and the
+account's included, carries the order as the CloudEvents extension `orderref`:
 
 ```json
 { "type": "de.telco.subscription.activated", "subject": "subscription/…",
@@ -119,6 +115,10 @@ account's included — carries the order as the CloudEvents extension `orderref`
 ```
 
 Register a [webhook](@/docs/webhooks.md) for `contract,subscription` and match on
-`orderref` — no lookup, no mapping table.
+`orderref`.
 
-The signup records the plan reference. billd calculates charges from that version of the price book.
+A system that speaks the open-utility-stack can follow the order instead:
+`de.telco.order.changed` is an `order@1` with your `order_reference` as
+`client_reference` (`acknowledged`, `inProgress`, then `completed`, `partial`, `failed`
+or `cancelled`), and `de.telco.product.changed` a `product-lifecycle@1` for the contract
+([Role contracts](@/docs/events.md#role-contracts)).

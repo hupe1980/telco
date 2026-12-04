@@ -7,13 +7,13 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-/// `GET /health/live`: the process serves. (`async` because axum's handlers are.)
+/// `GET /livez` (operations listener): the process serves. (`async` because axum's handlers are.)
 #[allow(clippy::unused_async, reason = "an axum handler")]
 pub async fn live() -> Json<Value> {
     Json(json!({ "status": "live" }))
 }
 
-/// `GET /health/ready`: 200 when the database answers, 503 naming what does not.
+/// `GET /readyz` (operations listener): 200 when the database answers, 503 naming what does not.
 pub async fn ready(pool: &PgPool) -> (StatusCode, Json<Value>) {
     let db = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(pool)
@@ -29,13 +29,21 @@ pub async fn ready(pool: &PgPool) -> (StatusCode, Json<Value>) {
     }
 }
 
-/// `<service> healthcheck`: asks the running service on `listen` whether it is ready, for
-/// an image without a shell or curl. Exit 0 when ready.
-pub async fn probe(listen: &str) -> std::process::ExitCode {
-    let port = listen.rsplit(':').next().unwrap_or("80");
-    let url = format!("http://127.0.0.1:{port}/health/ready");
+/// `<service> healthcheck`: asks the running service's operations listener whether it
+/// is ready, for an image without a shell or curl. `listen` and `ops` are
+/// `TELCO_LISTEN` and `TELCO_OPS_LISTEN`. Exit 0 when ready.
+pub async fn probe(listen: &str, ops: Option<&str>) -> std::process::ExitCode {
+    let Ok(listen) = listen.parse::<std::net::SocketAddr>() else {
+        return std::process::ExitCode::FAILURE;
+    };
+    let Ok(mut addr) = crate::ops::address(listen, ops) else {
+        return std::process::ExitCode::FAILURE;
+    };
+    if addr.ip().is_unspecified() {
+        addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+    }
     let ok = reqwest::Client::new()
-        .get(url)
+        .get(format!("http://{addr}/readyz"))
         .timeout(std::time::Duration::from_secs(2))
         .send()
         .await

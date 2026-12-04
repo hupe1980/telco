@@ -30,10 +30,9 @@ Later calls with the returned state rate usage only.
 
 ## Batches
 
-Usage may arrive in several batches. Pass the state from one call to the next; the
-allowance and tier positions carry over, and the result equals rating everything at
-once — as long as batches are chronological. A batch earlier than the last one is
-refused with `rate.out-of-order`.
+Usage may arrive in batches. Pass the state from one call to the next; allowance and tier
+positions carry over, and chronological batches give the same result as one call. An
+earlier batch is refused with `rate.out-of-order`.
 
 ```rust
 use telco_core::{PeriodState, Subscription, UsageRecord, compile, rate};
@@ -73,10 +72,8 @@ assert_eq!(overage.amount.to_string(), "4.00"); // 2 GB beyond the allowance
 
 ## Deterministic
 
-The crate reads no clock, file, environment or network, uses no floats and iterates
-only ordered collections. Rating the same inputs gives byte-identical serialized
-output — property-tested over thousands of random cases. That is what makes a
-re-rating, a dispute answer or an accuracy audit reproducible.
+Rating the same inputs gives byte-identical output, property-tested over random cases.
+[Design principles](@/docs/design.md)
 
 ## What it refuses
 

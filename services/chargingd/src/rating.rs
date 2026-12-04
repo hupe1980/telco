@@ -129,9 +129,7 @@ impl<'a> Rating<'a> {
         state.fixed_emitted = true;
         let rated = telco_core::rate(self.book, &sub, &state, &records)?;
         let gross = telco_core::totals(self.book, &rated.charges)?.gross;
-        (gross * telco_core::Decimal::ONE_HUNDRED)
-            .try_into()
-            .map_err(|_| invalid())
+        telco_core::money::minor_units(gross).ok_or_else(invalid)
     }
     /// Value the complete delivered history, including consumption beyond a grant.
     pub fn delivered(&self, reported: i64) -> Result<i64, Problem> {

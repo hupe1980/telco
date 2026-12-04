@@ -129,6 +129,7 @@ async fn a_real_switch_call_reaches_the_invoice_and_statement_then_expires_after
     let (account, _, sub) = fibre(&c, "2026-10-05", BOOK).await;
     let (owner, pool) = c.database().service(&usaged::SCHEMA).await;
     let state = usaged::App {
+        source: telco_events::sources::USAGED.into(),
         pool: pool.clone(),
         clock: c.clock.clone(),
         client: reqwest::Client::new(),

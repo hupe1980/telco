@@ -34,7 +34,7 @@ finance_request "$BASE/preview?month=$MONTH" > preview.json
 jq '{month, journal_bound, entries, rows, controls}' preview.json
 ```
 
-Compare both sides of each mapped account with the ledger. An empty preview has no new entries. Finance checks the service cutoff with its other senders, including the carrier or charging system. The preview checks committed pending work at billd and accountingd. Commands still held by an external sender can arrive after the snapshot.
+Compare both sides of each mapped account with the ledger; an empty preview has no new entries. The preview checks pending work at billd and accountingd only; confirm the cutoff with other senders such as the carrier or charging system.
 
 ```bash
 uuidgen > batch-id
@@ -62,9 +62,9 @@ telco finance batches 2026-11 --journal telco.local/books --adviser 12345 --clie
 jq -r '.batches[] | [.id, .issued_on, .profile_revision, .entries, .rows, .parts] | @tsv' register.json
 ```
 
-The CLI prints the original batch first, followed by its supplements in issuance order. A successful empty list means accountingd had issued no batch for those four selectors when the read began. Fetch a missing receipt with `GET /finance/exports/{id}` and match the ID against the adviser’s import log before sending its files again. Run the register again after a late posting has been exported.
+The original batch comes first, then its supplements in issue order; an empty list means no batch had been issued for those four selectors. Fetch a missing receipt with `GET /finance/exports/{id}` and check the ID against the adviser’s import log before resending files. Rerun the register after exporting a late posting.
 
-For registers larger than 10,000 batches, read the private API in pages. Use `GET /finance/exports` with the same four selectors and an optional `limit` of 1–100 (default 50). Pages run newest first. Keep the selectors fixed and pass each opaque `next` value as `cursor` until `next` is null. A later issuance appears on a fresh traversal. [Accounting OpenAPI](../../schemas/accounting.openapi.yaml)
+Beyond 10,000 batches, page through `GET /finance/exports` with the same four selectors and an optional `limit` of 1–100 (default 50), newest first, passing each `next` as `cursor` until it is null. [Accounting OpenAPI](../../schemas/accounting.openapi.yaml)
 
 ## Reconcile the adviser’s import
 

@@ -171,7 +171,7 @@ async fn submit(
         )
             .into_response());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let stamp: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&mut *tx)
         .await?;
@@ -263,7 +263,7 @@ async fn decide(
             "Bitte dokumentieren Sie die Prüfung der Identität und des Vertrags.",
         ));
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     let (d,on,old):(Value,Date,Option<Value>)=sqlx::query_as("SELECT declaration,received_on,decision FROM cancellation_declarations WHERE id=$1 FOR UPDATE")
         .bind(id).fetch_optional(&mut *tx).await?.ok_or_else(||Problem::not_found("Kündigung"))?;
     if let Some(stored) = old {

@@ -106,7 +106,8 @@ async fn concurrent_initial_import_restores_the_source_dates_mandate_and_identit
         .fetch_all(&c.pool)
         .await
         .unwrap();
-    assert_eq!(events.len(), 8);
+    // Eight facts, and the contract's product-lifecycle@1 created and active.
+    assert_eq!(events.len(), 10);
     let actors: Vec<String> = sqlx::query_scalar("SELECT DISTINCT actor FROM facts")
         .fetch_all(&c.pool)
         .await

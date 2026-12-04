@@ -35,6 +35,7 @@ Open [the Desk](http://localhost:9400). The demo plays a year of activity throug
 | Investigate changed charges between two fibre bills | [Optional billing investigator](services/agentd) |
 | Review an assistant’s proposed credit, tariff change or dispute reply | [Review proposals](site/content/docs/agent-assistance.md) |
 | Integrate a customer portal | [Customer API](site/content/docs/portal-api.md) · [Reference web components](site/content/docs/selfcare.md) |
+| Erase a former customer on request, or answer another system's erasure | [Erase a customer](site/content/docs/erasure.md) |
 | Verify a restore before reopening billing | [Recovery rehearsal](site/content/docs/recovery.md) |
 | Rehearse a billing cutover from a legacy system | [Shadow billing](site/content/docs/migration.md) · [Cutover](site/content/docs/cutover.md) |
 

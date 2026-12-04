@@ -77,7 +77,7 @@ pub(crate) async fn open(
     Body(b): Body<Account>,
 ) -> Result<StatusCode, Problem> {
     scope(&c, b.account)?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     sqlx::query("INSERT INTO agent_contacts(id,account,opened_on) SELECT $1,id,$3 FROM accounts WHERE id=$2 ON CONFLICT DO NOTHING")
     .bind(id).bind(b.account).bind(s.today()).execute(&mut *tx).await?;
     bind(&mut tx, id, b.account).await?;
@@ -103,7 +103,7 @@ pub(crate) async fn outcome(
         | Outcome::Reopened { account } => account,
     };
     scope(&c, account)?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     bind(&mut tx, id, account).await?;
     match b {
         Outcome::Confirmed { answer, .. } => {

@@ -18,9 +18,12 @@ pub mod health;
 pub mod idempotency;
 pub mod inbox;
 pub mod mcp;
+pub mod ops;
 pub mod page;
 pub mod problem;
+pub mod provenance;
 pub mod slots;
+pub mod source;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod webhook;
@@ -30,5 +33,6 @@ pub use problem::Problem;
 
 pub mod finance;
 pub mod remedy;
+pub mod roles;
 
 pub mod books;

@@ -117,7 +117,7 @@ pub async fn rollover(s: &App) -> Result<(), Problem> {
     .fetch_all(&s.pool)
     .await?;
     for account in accounts {
-        let mut tx = s.pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(&s.pool).await?;
         refresh_wallet(&mut tx, account, date).await?;
         tx.commit().await?;
     }
@@ -166,7 +166,7 @@ async fn acknowledge(
     outcome: Outcome,
     actor: &str,
 ) -> Result<Proposal, Problem> {
-    let mut tx = pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(pool).await?;
     let account: Uuid = sqlx::query_scalar("SELECT account FROM prepaid_proposals WHERE id=$1")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -227,7 +227,7 @@ async fn dispute(
     path: Result<Path<(Uuid, Uuid)>, axum::extract::rejection::PathRejection>,
 ) -> Result<axum::http::StatusCode, Problem> {
     let Path((account, case_id)) = path.map_err(|_| Problem::not_found("Beschwerdefall"))?;
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     lock(&mut tx, account).await?;
     sqlx::query(
         "INSERT INTO prepaid_disputes(account,case_id,opened_on,actor) VALUES($1,$2,$3,$4)
@@ -344,7 +344,7 @@ mod tests {
         };
         let account = Uuid::now_v7();
         let subscription = Uuid::now_v7();
-        let mut tx = pool.begin().await.unwrap();
+        let mut tx = telco_service::provenance::begin(&pool).await.unwrap();
         sqlx::query("INSERT INTO prepaid_wallets(account,subscriptions,rf,enrolled_on,enrollment,cap_cents,available_cents)
           VALUES ($1,ARRAY[$2::uuid],'rf-test',$3,'{}',500,1500)").bind(account).bind(subscription).bind(app.today()).execute(&mut *tx).await.unwrap();
         sqlx::query("INSERT INTO prepaid_months(account,month,cap_cents,spent_cents) VALUES($1,'2026-11-01',500,500)").bind(account).execute(&mut *tx).await.unwrap();
@@ -392,7 +392,7 @@ mod tests {
         assert_eq!(release.acknowledged_at, None);
         assert_eq!(release.last_confirmed_action.as_deref(), Some("restrict"));
         assert_eq!(release.revision, command.revision + 1);
-        let mut tx = pool.begin().await.unwrap();
+        let mut tx = telco_service::provenance::begin(&pool).await.unwrap();
         lock(&mut tx, account).await.unwrap();
         sqlx::query("UPDATE prepaid_wallets SET available_cents=0 WHERE account=$1")
             .bind(account)

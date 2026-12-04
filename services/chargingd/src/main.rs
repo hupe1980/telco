@@ -11,6 +11,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let code = telco_service::health::probe(
             vars.get("TELCO_LISTEN")
                 .map_or("127.0.0.1:9405", String::as_str),
+            vars.get("TELCO_OPS_LISTEN").map(String::as_str),
         )
         .await;
         return if code == std::process::ExitCode::SUCCESS {
@@ -78,6 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             }
         }
     });
+    telco_service::ops::spawn(c.ops_listen, "chargingd", Some(s.pool.clone())).await?;
     axum::serve(
         tokio::net::TcpListener::bind(c.listen).await?,
         chargingd::router(s, Keys(Arc::new(c.keys))),

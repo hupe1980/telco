@@ -70,9 +70,10 @@ pub fn line(e: &CloudEvent, colour_on: bool) -> String {
         [y, m, d] => format!("{d}.{m}.{y}"),
         _ => e.businessdate.clone(),
     };
-    let subject = match e.subject.split_once('/') {
+    let subject = e.subject.as_deref().unwrap_or("—");
+    let subject = match subject.split_once('/') {
         Some((a, id)) => format!("{a}/{}", short(id)),
-        None => e.subject.clone(),
+        None => subject.to_owned(),
     };
     let mut ordered = e.data.clone();
     ordered.sort_all_objects();
@@ -124,7 +125,7 @@ pub struct Feed {
     pub name: &'static str,
     /// The full cursor resource URL.
     pub url: String,
-    /// The last sequence seen.
+    /// The last feed position seen.
     pub after: i64,
     /// Whether it answered last time (to say "waiting" once, not every poll).
     pub up: bool,
@@ -184,13 +185,10 @@ pub async fn poll(
     }
 }
 
-/// Merges feed pages into one order: by time, then by sequence.
+/// Merges feed pages into one order: by time; the sort is stable, so events of one feed
+/// with the same time keep their feed order.
 pub fn merge(mut events: Vec<CloudEvent>) -> Vec<CloudEvent> {
-    events.sort_by(|a, b| {
-        a.time
-            .cmp(&b.time)
-            .then_with(|| a.sequence().unwrap_or(0).cmp(&b.sequence().unwrap_or(0)))
-    });
+    events.sort_by(|a, b| a.time.cmp(&b.time));
     events
 }
 
@@ -252,7 +250,6 @@ mod tests {
     fn event(kind: &str, subject: &str, data: serde_json::Value) -> CloudEvent {
         telco_events::envelope(
             telco_events::sources::BILLD,
-            7,
             uuid::Uuid::nil(),
             kind.to_owned(),
             subject.to_owned(),

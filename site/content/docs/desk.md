@@ -44,7 +44,7 @@ The `GET /customers?q=…` and `GET /holds` APIs return `items` and `next`. Send
 | **Eingang** | Held bills and contract event deliveries, each with its own status | Open **Nachweis zur Sperre**, correct a missing invoice email or follow a delivery backlog to **Webhooks** |
 | **Konten** | Search by name or customer number as you type (from two characters) | „Neukunde" |
 | **Neukunde** | The first invoice and later price steps for the selected plan and start date | Review the quote and submit the signup |
-| **Konto** | Address, masked payment details, contract dates, invoices and account history | Record a move or change the invoice email |
+| **Konto** | Address, masked payment details, contract dates, invoices and account history | Record a move, change the invoice email, or erase a former customer (**Kunde löschen**, [Erase a customer](@/docs/erasure.md)) |
 | **Störungsfälle** | Outage claims, receipt numbers and supporting evidence | Record a claim, recover its receipt and approve compensation |
 | **Vorschläge** | Pending credits, tariff switches and dispute replies | Inspect the evidence, record a decision or reopen its receipt from **Alle**. [Proposal review](@/docs/agent-assistance.md) |
 | **Terminfälle** | Visit evidence, responsibility, proposed amount and journal reference | Register a visit, record evidence, resolve a disputed report and approve compensation |
@@ -59,11 +59,10 @@ The `GET /customers?q=…` and `GET /holds` APIs return `items` and `next`. Send
 | **Preisbuch** | The loaded books; a book's plans at their regular monthly price and its golden tests; two versions compared case by case, largest change first | — |
 | **Webhooks** | Subscribers, event filters, delivery status and recent attempts | Register, test, replay or delete a webhook |
 
-Neukunde takes its business date from contractd. Choose a tariff if several are available. Changing the tariff or start requests a fresh quote. Changes to the tariff, start, customer type or minimum term clear the summary confirmation. The submit button becomes available when billd returns the selected quote and the address is complete. Select the approval checkbox only when the customer has confirmed the contract summary. If the connection drops during submission, “Denselben Auftrag erneut senden” resends the original payload and order reference from the open form.
+Neukunde takes its business date from contractd. Changing the tariff or start requests a fresh quote; changing the tariff, start, customer type or minimum term clears the summary confirmation. Submit is available once billd returns the quote and the address is complete. Tick the approval only when the customer has confirmed the contract summary. If the connection drops, „Denselben Auftrag erneut senden“ resends the same payload and order reference.
 
-A refusal is shown as the service said it: its `detail`, its `code`, which service, and
-the fix when it named one. An unreachable service is named; the rest of the screen
-stays.
+A refusal shows the service, its `detail`, its `code` and the fix when it names one. An
+unreachable service is named; the rest of the screen stays.
 
 ## Run it
 
@@ -74,15 +73,15 @@ just dev      # local services and the Desk on http://127.0.0.1:5179
 just seed     # a year of bills to look at
 ```
 
-Under `just dev` the Desk runs on Vite with the token in its environment; under
-`just demo` it is the built app behind Caddy. The page calls
-`/api/contractd/*`, `/api/billd/*`, `/api/usaged/*`, `/api/accountingd/*` and `/api/chargingd/*` on its own origin; the dev server forwards them
-and adds `Authorization`. The browser never sees the token.
+Under `just dev` the Desk runs on Vite; under `just demo` it is the built app behind
+Caddy. The page calls `/api/contractd/*`, `/api/billd/*`, `/api/usaged/*`,
+`/api/accountingd/*` and `/api/chargingd/*` on its own origin; the dev server or edge
+forwards them and adds `Authorization`. The browser never sees the token.
 
 ## Deploy it behind an edge
 
-The Desk is static files. In a deployment, an edge serves them and forwards the API
-paths with the token. `web/desk/Caddyfile` is that edge:
+The Desk is static files. An edge serves them and forwards the API paths with the token;
+`web/desk/Caddyfile` is that edge:
 
 ```sh
 cd web/desk && npm ci && npm run build
@@ -91,7 +90,7 @@ TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 
 
 What the edge guarantees, and `npm run guards` checks:
 
-- **The bundle holds no token.** It is built with a token in the environment, then
+- **The bundle holds no token.** It is built with a token in the environment and
   searched for it.
 - **Only operator API routes are forwarded**, with `Authorization` replaced by the
   edge's token; cookies are dropped. `/inbox` (signed deliveries) and `/mcp` (agents)
@@ -115,7 +114,7 @@ Open **Zahlungen** to import a bank file and inspect unmatched receipts. On a se
 
 In **Störungsfälle**, enter the **Eingangsbeleg** UUID to find the original receipt and open its case. For a phone, written or in-person claim, open the case and enter the time on the source record in **Berlin time**. When the clocks go back, use the source record to choose the UTC offset. A time in the skipped spring hour needs correction.
 
-If the reply is lost, keep the displayed request number and retry the same submission. After confirmation, give the claimant the receipt UUID. Start a new intake for a separate claim. Review the fee and eligibility findings before approving the current revision. The subscriber can follow the posting through the portal. [Outage calculation and receipt](@/docs/service-status.md#resolve-a-total-fibre-outage)
+If the reply is lost, retry the same submission with the displayed request number. After confirmation, give the claimant the receipt UUID; a separate claim needs a new intake. Review the fee and eligibility findings before approving the current revision. [Outage calculation and receipt](@/docs/service-status.md#resolve-a-total-fibre-outage)
 
 Production writes require the sign-in adapter configured with `DESK_OPERATOR_AUTH`. Its `/operator-session` endpoint returns the signed-in operator’s credential in `X-Telco-Operator-Authorization`. The edge forwards the credential directly to contractd.
 
@@ -123,19 +122,16 @@ Production writes require the sign-in adapter configured with `DESK_OPERATOR_AUT
 
 On a consumer’s **Konto**, select **Terminfall eröffnen** beside the subscription. Record the agreed monthly fee and its tariff reference. Reuse the visit UUID and named field or integration key when an external system will report evidence. For manual entry, the Desk supplies a visit UUID.
 
-Open **Terminfälle** to follow a case. Each report retains its event ID, source, submitting key, the sender's event type and its visit ID. Recording a report by hand sends the same `appointment@1` profile a field system sends. If responsibility is disputed, record the outcome and reason under **Verantwortung klären**. When the reports give conflicting visit dates, select the documented visit under **Belegter Besuchstag**. An undisputed report can support a proposal when neither party caused the missed visit and the provider missed the agreed appointment. The service calculates the proposal. Approval submits the credit for posting. The case displays its journal reference when accounting confirms the entry. [Appointment evidence and compensation](@/docs/appointments.md)
+Open **Terminfälle** to follow a case. Each report keeps its event ID, source, submitting key, event type and visit ID; a report recorded by hand uses the same `appointment@1` profile as a field system. Record a disputed responsibility under **Verantwortung klären**, and choose between conflicting visit dates under **Belegter Besuchstag**. contractd calculates the proposal; approval submits the credit, and the case shows its journal reference once accounting confirms it. [Appointment evidence and compensation](@/docs/appointments.md)
 
 ## Review a migration shadow run
 
-Open **Umstieg** and choose the JSON report produced by `telco migration shadow`. The report stays in the browser tab’s memory. Search by account, invoice or billing month and select **Nur zu prüfen** to focus on differences. Open an invoice to compare net, VAT and gross, then inspect the changed positions and their tariff rules. Offsetting line changes stay visible even when gross totals agree. **Ungeklärter Rest** shows how much of the gross difference the listed lines leave unexplained. Close the report to discard it from the view.
+Open **Umstieg** and choose the JSON report from `telco migration shadow`; it stays in the browser tab’s memory. Search by account, invoice or month and select **Nur zu prüfen** for differences. An invoice shows net, VAT and gross and the changed positions with their tariff rules; offsetting line changes stay visible when gross totals agree. **Ungeklärter Rest** is the gross difference the listed lines leave unexplained.
 
-Add the summary from `telco migration reconcile` to see the independent register count, turnover and discrepancies for each month. The Desk compares the fingerprints in the summary with the selected report. To verify the register itself, rerun the CLI with the original finance export. Detailed source keys stay in the restricted CLI workflow.
-
-The Desk checks the report’s structure and cent arithmetic. Run `telco migration verify package.json report.json` to recompute the report against the original snapshot. [Run a migration rehearsal](@/docs/migration.md)
+Add the summary from `telco migration reconcile` to see the register count, turnover and discrepancies per month; the Desk checks its fingerprints against the report. The Desk checks structure and cent arithmetic only: `telco migration verify package.json report.json` recomputes the report from the snapshot. [Run a migration rehearsal](@/docs/migration.md)
 
 ## Built with
 
-React 19, Vite, Tailwind 4, React Aria Components, TanStack Router and Query, and clients
-typed from the operator services’ OpenAPI documents (`npm run gen:api`; the check fails
-when they are stale). `just desk-check` typechecks, lints, tests and builds it, and runs
-the guards; CI does the same. The build checks the production bundle against a 300 KB gzip budget.
+React 19, Vite, Tailwind 4, React Aria Components, TanStack Router and Query, with clients
+typed from the services’ OpenAPI documents (`npm run gen:api`). `just desk-check`
+typechecks, lints, tests, builds and runs the guards, including a 300 KB gzip budget.

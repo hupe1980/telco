@@ -7,9 +7,7 @@ weight = 97
 topic = "Operate the services"
 +++
 
-A customer asks where their €20 top-up went. A support assistant can cite the €5 spent and €15 still available. If the customer disputes the charge, the assistant can prepare a credit. A named reviewer decides the proposed amount. Finance records the resulting adjustment.
-
-An operator can connect its own assistant over MCP or REST. billd validates claims against retained evidence and records each proposal. The Desk works with those records independently of the assistant or model provider.
+A customer asks where their €20 top-up went. A support assistant cites the €5 spent and €15 still available; if the customer disputes the charge, it prepares a credit, a named reviewer decides it and finance records the adjustment. Connect your own assistant over MCP or REST: billd checks its claims against retained evidence and records each proposal, whatever the model provider.
 
 ## Investigate a fibre bill
 
@@ -52,10 +50,10 @@ Delivery adapters poll `GET /agent/dispatches` and send the approved message. De
 
 Assign one named `reviewer` key per authorized person. The Desk edge uses the operator credential for ordinary work. For a decision, Caddy calls the deployment’s `DESK_REVIEW_AUTH` at `/review-session`. The adapter authenticates the signed-in session and supplies `X-Telco-Reviewer-Authorization: Bearer <personal reviewer key>` on success. Deny unrecognized sessions. Keep the adapter and billd on trusted transport, expose only the Desk to the browser and protect the whole Desk with operator sign-in. For a single-user loopback development Desk, set `TELCO_DESK_REVIEWER_TOKEN` to that developer’s named reviewer credential. A `proposer:<account-uuid>` credential can prepare remedies for one billing account. Assign a separate `reply-delivery` credential to the delivery adapter.
 
-The generated answer identifies AI assistance in German. Its response records deterministic rendering and the source of each statement. A deployment using a model must assess provider and deployer obligations for its generator, check how its customer channel presents that disclosure on first exposure, and retain applicable machine-readable marking through delivery. [EU AI Act, Article 50](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-50)
+An answer that reaches the customer opens with „KI-gestützte Antwort. …“, repeats that sentence in `disclosure` and marks it in `provenance`: `{"origin": "ai-assisted", "verification": "field-bound", "rendering": "deterministic", "language": "de"}`. `GET /agent/dispatches` hands that body to the delivery adapter unchanged; deliver the text verbatim and keep the marking with it (a message header or metadata). A model behind the investigator brings its own provider and deployer obligations. [EU AI Act, Article 50](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-50)
 
 ## Measure confirmed resolutions
 
-A customer confirms a retained answer using `PUT /agent/contacts/{id}/outcome` with `{"outcome":"confirmed","account":"<uuid>","answer":"<uuid>"}`. Use `handoff` or `reopened` with the account for subsequent escalation. Every proposal records a handoff. The Desk reports by the month the contact opened. Seven calendar days after confirmation a contact counts as self-service if it has had no handoff, human decision or reopening. Reopening revises the original cohort. Open contacts include contacts awaiting confirmation and reopened contacts. Outcome counts overlap. The percentage uses all distinct eligible contacts as the denominator and rounds down to whole percent.
+A customer confirms a retained answer with `PUT /agent/contacts/{id}/outcome` and `{"outcome":"confirmed","account":"<uuid>","answer":"<uuid>"}`; `handoff` or `reopened` record escalation, and every proposal records a handoff. The Desk reports by the month the contact opened: seven calendar days after confirmation, a contact without handoff, human decision or reopening counts as self-service. Reopening revises the original cohort, outcome counts overlap, and the percentage (rounded down) uses all distinct eligible contacts.
 
 For a tariff comparison or a customer-supplied calculation, use the anonymous checks. [Public tariff receipts](@/docs/public-checks.md)

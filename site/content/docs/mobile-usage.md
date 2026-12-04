@@ -30,7 +30,15 @@ curl -fsS -X PUT "$BILLD/mobile-batches/67eda7c7-be60-45ef-834b-b270474828ac" \
 
 Open **Mobilfunk** in the Desk. The initial view includes outstanding records across receipt dates. Filter by source or Eingangstag to inspect one receipt cohort. A record with one outstanding container counts once in the held-record numerator. The volume totals only include its outstanding containers and keep each unit separate.
 
-Choose **Tarifzuordnung anlegen** on group 102. Enter the tariff kind `data` and an effective date on or before the service date, then save. This mapping applies to the source, group and unit for subsequent imports as well. Choose **Erneut prüfen** for the held container. The service checks its tariff and policy again and bills it once. Replaying the original batch returns its original receipt. Use the work queue for the current disposition. An unresolved container holds the affected billing period. If the source confirms an invalid record or independently verifies a duplicate, an operator can record that disposition with its evidence UUID. For a known out-of-profile network or destination, or for a closed period, **Extern abgerechnet und belegt** records an actual external settlement. Supply its evidence UUID and reconcile any customer or finance obligations there. The original measurement and receipt remain available. A late record for an already sealed period requires financial review. For one measurement, staff can read `GET /mobile-measurements/{id}` to check the original tariff hash, mapping, jurisdiction decision, policy revision and invoice linkage.
+Choose **Tarifzuordnung anlegen** on group 102, enter the tariff kind `data` and an effective date on or before the service date, and save; the mapping also applies to later imports for that source, group and unit. **Erneut prüfen** checks the held container's tariff and policy again and bills it once. Replaying the original batch returns its original receipt. An unresolved container holds the affected billing period.
+
+| Situation | Disposition |
+|---|---|
+| The source confirms an invalid record or verifies a duplicate | Record it with its evidence UUID |
+| Out-of-profile network or destination, or a closed period | **Extern abgerechnet und belegt** with the external settlement's evidence UUID |
+| Late record for a sealed period | Financial review |
+
+The original measurement and receipt remain available. `GET /mobile-measurements/{id}` shows a measurement's tariff hash, mapping, jurisdiction decision, policy revision and invoice linkage.
 
 ## Show the customer their meter
 

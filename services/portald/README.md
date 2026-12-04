@@ -17,6 +17,6 @@ assessment and journal status.
 | `TELCO_BILLD_URL` | Private billing service origin |
 | `TELCO_CONTRACTD_URL` | Private contract service origin |
 
-`GET /api/v1/portal/openapi.yaml` serves the standalone contract. `GET /health/live` and `GET /health/ready` are process probes. Source outages are reported on the customer resources. The service needs no database. Use matching customer-scoped credentials at both owners. After seeding a local estate, `just portald` configures a selected demo account and starts the API.
+`GET /api/v1/portal/openapi.yaml` serves the standalone contract. The operations listener (`TELCO_OPS_LISTEN`, default port 9506) serves `/livez`, `/readyz` and `/metrics`. Source outages are reported on the customer resources. The service needs no database. Use matching customer-scoped credentials at both owners. After seeding a local estate, `just portald` configures a selected demo account and starts the API.
 
 [Integration guide](../../site/content/docs/portal-api.md) · [OpenAPI](openapi.yaml) · [Optional web components](../../web/selfcare)

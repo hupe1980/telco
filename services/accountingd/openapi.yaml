@@ -354,18 +354,6 @@ paths:
       responses:
         '200': {description: Private customer page, content: {text/html: {schema: {type: string}}}}
         '404': {description: Wallet unavailable to caller}
-  /health:
-    get:
-      security: []
-      responses: {'200': {description: Service identity}}
-  /health/live:
-    get:
-      security: []
-      responses: {'200': {description: Live}}
-  /health/ready:
-    get:
-      security: []
-      responses: {'200': {description: Ready}}
   /openapi.yaml:
     get:
       security: []

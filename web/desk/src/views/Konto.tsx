@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { billd, contractd, ok } from "../api/client";
-import type { Account, Bill, ContractView, Customer, Feed, Health, Hold } from "../api/types";
+import type { Account, Bill, ContractView, Customer, Feed, Hold, Status } from "../api/types";
 import { date, eur, eventLabel, month } from "../lib/format";
 import { Badge, Button, Card, Empty, Field, Loading, Page, Problem, Sheet } from "../ui/bits";
-import { EmailDialog } from "../ui/dialogs";
+import { EmailDialog, EraseDialog } from "../ui/dialogs";
 
 import { Guthaben } from "./Guthaben";
 
@@ -105,7 +105,7 @@ function MoveDialog({ customer, today, onDone }: { customer: Customer; today: st
   const [open, setOpen] = useState(false);
   const [street, setStreet] = useState("");
   const [postcode, setPostcode] = useState("");
-  const [city, setCity] = useState(customer.city);
+  const [city, setCity] = useState(customer.city ?? "");
   const move = useMutation({
     mutationFn: () =>
       ok(
@@ -187,8 +187,8 @@ export function Konto() {
       ok<Hold[]>("billd", billd.GET("/billing-accounts/{id}/holds", { params: { path: { id } } })),
   });
   const clock = useQuery({
-    queryKey: ["health", "contractd"],
-    queryFn: () => ok<Health>("contractd", contractd.GET("/health")),
+    queryKey: ["status", "contractd"],
+    queryFn: () => ok<Status>("contractd", contractd.GET("/status")),
     retry: false,
   });
   const today = clock.isSuccess ? clock.data.today : "";
@@ -197,6 +197,8 @@ export function Konto() {
     ...(customerId ? [`customer/${customerId}`] : []),
     ...(contracts.data ?? []).flatMap((c) => [
       `contract/${c.id}`,
+      // product-lifecycle@1 names the contract by its bare id.
+      c.id,
       ...c.subscriptions.map((s) => `subscription/${s.id}`),
     ]),
     ...(bills.data ?? []).map((b) => `bill/${b.id}`),
@@ -234,17 +236,23 @@ export function Konto() {
   const c = customer.data;
   return (
     <Page
-      title={c?.name ?? "Konto"}
+      title={c?.erased_on ? "Gelöschter Kunde" : (c?.name ?? "Konto")}
       lead={
         <span>
-          <span className="font-mono">{a.number}</span> · {c ? `${c.street}, ${c.postcode} ${c.city}` : "…"}
+          <span className="font-mono">{a.number}</span> ·{" "}
+          {!c
+            ? "…"
+            : c.erased_on
+              ? `Gelöscht am ${date(c.erased_on)}`
+              : `${c.street}, ${c.postcode} ${c.city}`}
         </span>
       }
       actions={
         <div className="flex flex-wrap gap-2">
           {clock.isError && <Problem error={clock.error} />}
-          {c && today && <MoveDialog customer={c} today={today} onDone={refresh} />}
-          <EmailDialog account={a.id} current={a.invoice_email} onDone={refresh} />
+          {c && !c.erased_on && today && <MoveDialog customer={c} today={today} onDone={refresh} />}
+          {!c?.erased_on && <EmailDialog account={a.id} current={a.invoice_email} onDone={refresh} />}
+          {c && !c.erased_on && <EraseDialog customer={c.id} onDone={refresh} />}
         </div>
       }
     >

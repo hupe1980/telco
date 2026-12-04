@@ -1,0 +1,23 @@
+{
+  "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.ended.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "de.telco.subscription.ended",
+  "description": "The subscription ended.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The aggregate.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "state": {
+      "description": "`ended`.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "state"
+  ]
+}

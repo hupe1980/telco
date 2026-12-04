@@ -1,4 +1,4 @@
-base_url = "http://localhost:1111"
+base_url = "https://hupe1980.github.io/telco"
 title = "telco"
 description = "Telecom billing for German operators. Manage contracts, rate calls, and issue traceable invoices with open-source Rust services and an operator Desk."
 

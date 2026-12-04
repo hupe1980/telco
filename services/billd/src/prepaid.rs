@@ -5,7 +5,6 @@ use axum::{
     http::{StatusCode, header::CACHE_CONTROL},
     response::IntoResponse,
 };
-use rust_decimal::prelude::ToPrimitive;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
@@ -47,7 +46,7 @@ pub(crate) async fn enroll(
             "Ein bis hundert unterschiedliche Anschlüsse und ein nichtnegatives Limit sind erforderlich.",
         ));
     }
-    let mut tx = state.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&state.pool).await?;
     let known = sqlx::query_scalar::<_, Uuid>("SELECT id FROM accounts WHERE id=$1 FOR UPDATE")
         .bind(request.account)
         .fetch_optional(&mut *tx)
@@ -160,9 +159,7 @@ async fn rate(
     let composition = composition?;
     let total = composition.totals.gross;
 
-    let cents = total
-        .checked_mul(100.into())
-        .and_then(|v| v.to_i64())
+    let cents = telco_core::money::minor_units(total)
         .filter(|c| *c >= 0)
         .ok_or_else(|| {
             Problem::invalid(
@@ -241,7 +238,7 @@ pub(crate) async fn reconcile(
 /// Failed accounts back off independently, leaving other accounts runnable.
 pub async fn deliver(pool: &PgPool, ledger: &ledger::Handle) -> Result<(), Problem> {
     for _ in 0..128 {
-        let mut tx = pool.begin().await?;
+        let mut tx = telco_service::provenance::begin(pool).await?;
         let item:Option<(i64,Option<Uuid>,Value)> = sqlx::query_as(
             "SELECT sequence,rating,body FROM prepaid_delivery d WHERE posted_at IS NULL AND next_attempt<=clock_timestamp()
              AND NOT EXISTS(SELECT FROM prepaid_delivery p WHERE p.account=d.account AND p.sequence<d.sequence AND p.posted_at IS NULL)

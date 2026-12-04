@@ -124,6 +124,11 @@ async fn finance(
 
 /// A fresh estate, or `None` (and a message) when no test database is configured.
 pub async fn ctx(today: Date) -> Option<Ctx> {
+    ctx_at(today, None).await
+}
+
+/// [`ctx`] with both services under the tenant's `TELCO_SOURCE`.
+pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
     let db = database().await?;
     let (contracts_owner, contracts) = db.service(&contractd::SCHEMA).await;
     let (owner, pool) = db.service(&billd::SCHEMA).await;
@@ -142,11 +147,12 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
             token: "test-outage-receipt-token".into(),
             client: telco_service::delivery::client(),
         }),
+        inbox: Arc::new(Vec::new()),
         pool: contracts.clone(),
         clock: contract_clock.clone(),
         lead_days: 30,
         issuer: Arc::new(issuer()),
-        hub: telco_service::testing::hub(
+        hub: telco_service::testing::hub_at(
             contractd::api::SOURCE,
             vec![Subscriber::configured(
                 "billd".into(),
@@ -154,6 +160,7 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
                 Secret::parse(SECRET).unwrap(),
                 Vec::new(),
             )],
+            tenant,
         ),
     };
     let books = billd::books::Registry::load(
@@ -175,7 +182,7 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
             Some("test-billing-source-token".into()),
         )),
         inbox_secrets: Arc::new(vec![Secret::parse(SECRET).unwrap()]),
-        hub: telco_service::testing::hub(billd::api::SOURCE, Vec::new()),
+        hub: telco_service::testing::hub_at(billd::api::SOURCE, Vec::new(), tenant),
     };
     let s = billd_state.clone();
     let mcp = telco_service::mcp::router(
@@ -226,7 +233,7 @@ fn is_contractd(method: &str, path: &str) -> bool {
         *m == method
             && !matches!(
                 *pattern,
-                "/events" | "/clock" | "/health" | "/openapi.yaml" | "/event-types"
+                "/events" | "/clock" | "/status" | "/openapi.yaml" | "/event-types"
             )
             && matches(pattern, path)
     })

@@ -282,33 +282,26 @@ pub async fn run(target: Target) -> Result<Outcome, String> {
         client: reqwest::Client::new(),
         t: target,
     };
-    for (name, url) in std::iter::once(("chargingd", &api.t.chargingd))
-        .chain(api.t.usaged.as_ref().map(|url| ("usaged", url)))
-    {
-        let clock = api
-            .call(M::GET, format!("{}/clock", url.trim_end_matches('/')), None)
-            .await?;
-        if clock["kind"] != "test" {
-            return Err(format!("{name} läuft mit der Systemuhr"));
-        }
-    }
+    // `/clock` exists only on a test clock.
     for (name, url) in [
         ("contractd", &api.t.contractd),
         ("billd", &api.t.billd),
         ("accountingd", &api.t.accountingd),
-    ] {
-        let h = api
-            .call(
-                M::GET,
-                format!("{}/health", url.trim_end_matches('/')),
-                None,
-            )
+        ("chargingd", &api.t.chargingd),
+    ]
+    .into_iter()
+    .chain(api.t.usaged.as_ref().map(|url| ("usaged", url)))
+    {
+        let clock = api
+            .call(M::GET, format!("{}/clock", url.trim_end_matches('/')), None)
             .await
-            .map_err(|_| format!("{name} antwortet nicht unter {url}"))?;
-        if h["clock"] != "test" {
-            return Err(format!(
-                "{name} läuft mit der Systemuhr — die Demo schreibt nur in Systeme mit Testuhr"
-            ));
+            .map_err(|_| {
+                format!(
+                    "{name} antwortet unter {url} nicht mit einer Testuhr — die Demo schreibt nur in Systeme mit Testuhr"
+                )
+            })?;
+        if clock["kind"] != "test" {
+            return Err(format!("{name} läuft mit der Systemuhr"));
         }
     }
     let today = api.c(M::GET, "/clock", None).await?;

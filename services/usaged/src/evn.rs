@@ -194,7 +194,7 @@ async fn set_preference(
         let next_month = telco_core::Period::containing(today).next().first_day();
         (next_month, statement.code())
     };
-    let mut tx = app.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&app.pool).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(subscription.to_string())
         .execute(&mut *tx)

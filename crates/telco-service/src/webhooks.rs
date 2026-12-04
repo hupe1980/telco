@@ -162,8 +162,13 @@ impl reqwest::dns::Resolve for PublicOnly {
 /// allowed (development and tests).
 #[derive(Clone)]
 pub struct Hub {
-    /// The emitting service's `source`.
-    pub source: &'static str,
+    /// The emitting service's catalogue source (`urn:telco:contractd`): its identity,
+    /// from which webhook secrets are derived.
+    pub service: &'static str,
+    /// The `source` its events carry: the catalogue's, or under `TELCO_SOURCE`.
+    pub source: String,
+    /// `TELCO_SOURCE`, the tenant's prefix of every telco service's source.
+    pub tenant: Option<String>,
     /// Subscribers from the environment (billd for contractd); read-only here.
     pub configured: Vec<Subscriber>,
     /// The master key; without it the webhooks API answers 503.
@@ -194,7 +199,9 @@ impl Hub {
             b = b.dns_resolver(Arc::new(PublicOnly));
         }
         Self {
-            source,
+            service: source,
+            source: source.to_owned(),
+            tenant: None,
             configured,
             key,
             keys,
@@ -202,6 +209,19 @@ impl Hub {
             client: delivery::client(),
             public_client: b.build().unwrap_or_default(),
         }
+    }
+
+    /// The hub with its events' `source` under `base` (`TELCO_SOURCE`), if configured.
+    #[must_use]
+    pub fn with_source(mut self, base: Option<&str>) -> Self {
+        self.source = crate::source::of(base, self.service);
+        self.tenant = base.map(str::to_owned);
+        self
+    }
+
+    /// The `source` another telco service's events carry in this deployment.
+    pub fn source_of(&self, catalogue: &str) -> String {
+        crate::source::of(self.tenant.as_deref(), catalogue)
     }
 
     fn configured(&self, name: &str) -> bool {
@@ -232,7 +252,7 @@ impl Row {
         Some(Subscriber {
             name: self.name.clone(),
             url: self.url.clone(),
-            secret: key.derive(hub.source, &self.name, self.created_at.unix_timestamp()),
+            secret: key.derive(hub.service, &self.name, self.created_at.unix_timestamp()),
             types: self.types.clone(),
             scope: owner.patterns,
             public: true,
@@ -439,7 +459,7 @@ async fn create(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    let secret = key.derive(hub.source, &n.name, created.unix_timestamp());
+    let secret = key.derive(hub.service, &n.name, created.unix_timestamp());
     tracing::info!(webhook = %n.name, owner = %caller.name, "webhook created");
     Ok((
         StatusCode::CREATED,
@@ -537,9 +557,8 @@ async fn test(
         webhook: name.clone(),
     });
     let now = crate::clock::wall_time();
-    let event = telco_events::envelope(
-        hub.source,
-        0,
+    let mut event = telco_events::envelope(
+        &hub.source,
         uuid::Uuid::now_v7(),
         payload.kind().to_owned(),
         format!("webhook/{name}"),
@@ -547,6 +566,12 @@ async fn test(
         now.date(),
         payload.data().clone(),
     );
+    if let Some(p) = crate::provenance::current() {
+        event.correlationid = Some(p.correlationid);
+        event.causationid = Some(p.causationid);
+        event.authtype = p.authtype.map(str::to_owned);
+        event.authid = p.authid;
+    }
     let outcome = delivery::deliver(&pool, &hub, &s, &event, 0).await?;
     Ok(Json(json!({
         "delivered": outcome.status.is_some_and(|c| (200..300).contains(&c)),
@@ -583,7 +608,7 @@ async fn replay(
     if r.after < 0 {
         return Err(Problem::invalid(
             "request.invalid",
-            "after: a sequence, 0 for the beginning",
+            "after: a feed position, 0 for the beginning",
         ));
     }
     sqlx::query(

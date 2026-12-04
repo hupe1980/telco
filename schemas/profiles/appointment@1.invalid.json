@@ -50,5 +50,37 @@
     "set": {
       "performer": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
     }
+  },
+  {
+    "why": "who called it off, on a failed visit",
+    "set": {
+      "cancelled_by": "firm"
+    }
+  },
+  {
+    "why": "a half day on a failed visit",
+    "set": {
+      "half_day": "morning"
+    }
+  },
+  {
+    "why": "a half day beside a clock window",
+    "set": {
+      "status": "confirmed",
+      "half_day": "morning",
+      "from": "08:00"
+    },
+    "drop": [
+      "reason",
+      "responsible",
+      "disputed"
+    ]
+  },
+  {
+    "why": "a call-off time that is not an instant",
+    "set": {
+      "status": "cancelled",
+      "cancelled_at": "gestern"
+    }
   }
 ]

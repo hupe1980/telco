@@ -1,5 +1,5 @@
-//! Authenticated billing, operator and agent APIs. Health, API descriptions and
-//! public tariff checks are anonymous. Inbox deliveries carry a signature.
+//! Authenticated billing, operator and agent APIs. API descriptions and public tariff
+//! checks are anonymous. Inbox deliveries carry a signature.
 
 use std::sync::Arc;
 
@@ -33,7 +33,8 @@ mod usage_history;
 mod voice;
 pub(crate) mod voice_facts;
 
-/// The `source` of billd's events.
+/// The catalogue `source` of billd's events; under `TELCO_SOURCE` they carry the hub's
+/// source instead.
 pub const SOURCE: &str = telco_events::sources::BILLD;
 
 /// Shared state.
@@ -95,9 +96,6 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/agent/proposals/{id}/decision"),
     ("GET", "/agent/dispatches"),
     ("PUT", "/agent/dispatches/{id}/ack"),
-    ("GET", "/health"),
-    ("GET", "/health/live"),
-    ("GET", "/health/ready"),
     ("GET", "/openapi.yaml"),
     ("GET", "/event-types"),
     ("POST", "/inbox"),
@@ -166,9 +164,6 @@ pub const ROUTES: &[(&str, &str)] = &[
 
 /// Routes answered without a bearer token (`/inbox` checks its signature instead).
 pub const OPEN: &[&str] = &[
-    "/health",
-    "/health/live",
-    "/health/ready",
     "/openapi.yaml",
     "/event-types",
     "/mcp/public",
@@ -309,13 +304,7 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
             telco_service::idempotency::remember,
         ))
         .route_layer(middleware::from_fn_with_state(keys, require_key));
-    Router::new()
-        .route("/health", get(health))
-        .route("/health/live", get(telco_service::health::live))
-        .route(
-            "/health/ready",
-            get(|State(s): State<AppState>| async move { telco_service::health::ready(&s.pool).await }),
-        )
+    let router = Router::new()
         .route("/openapi.yaml", get(openapi))
         .route("/event-types", get(event_types))
         .route("/inbox", post(inbox::receive))
@@ -324,7 +313,8 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
         .merge(protected)
         .merge(public)
         .fallback(|| async { Problem::not_found("route") })
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT));
+    telco_service::ops::instrument(router, "billd")
 }
 
 async fn events(
@@ -332,30 +322,15 @@ async fn events(
     axum::Extension(caller): axum::Extension<Caller>,
     Params(q): Params<FeedQuery>,
 ) -> Result<Json<feed::Feed>, Problem> {
-    Ok(Json(feed::page(&s.pool, SOURCE, &q, &caller).await?))
+    Ok(Json(feed::page(&s.pool, &s.hub.source, &q, &caller).await?))
 }
 
 async fn openapi() -> impl IntoResponse {
     ([(CONTENT_TYPE, "application/yaml")], OPENAPI)
 }
 
-async fn event_types() -> Json<serde_json::Value> {
-    Json(feed::catalogue(SOURCE, CONSUMES, &[]))
-}
-
-async fn health(State(s): State<AppState>) -> Json<serde_json::Value> {
-    let db = sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(&s.pool)
-        .await
-        .is_ok();
-    Json(serde_json::json!({
-        "service": "billd",
-        "status": if db { "ok" } else { "degraded" },
-        "database": if db { "ok" } else { "unavailable" },
-        "clock": if s.clock.is_test() { "test" } else { "system" },
-        "books": s.books.list().len(),
-        "ledger": s.ledger.is_some(),
-    }))
+async fn event_types(State(s): State<AppState>) -> Json<serde_json::Value> {
+    Json(feed::catalogue(&s.hub, &[], CONSUMES, &[]))
 }
 
 pub(crate) fn expired_replay() -> Problem {

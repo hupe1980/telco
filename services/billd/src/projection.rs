@@ -38,7 +38,7 @@ pub struct Account {
     pub mandate_reference: Option<String>,
     pub mandate_signed_on: Option<Date>,
     pub iban_masked: Option<String>,
-    pub source_event: Uuid,
+    pub source_event: String,
 }
 
 impl Account {
@@ -94,7 +94,7 @@ pub struct Contract {
     pub state: String,
     pub termination_effective_on: Option<Date>,
     pub ended_on: Option<Date>,
-    pub source_event: Uuid,
+    pub source_event: String,
 }
 
 impl Contract {
@@ -112,15 +112,26 @@ impl Contract {
 
 // ---------------------------------------------------------------- the four reads
 
+/// An erased customer reads without name and address (`null`): billd keeps them empty.
 #[derive(Debug, Deserialize)]
 struct CustomerRead {
+    #[serde(default, deserialize_with = "erasable")]
     name: String,
+    #[serde(default, deserialize_with = "erasable")]
     street: String,
+    #[serde(default, deserialize_with = "erasable")]
     postcode: String,
+    #[serde(default, deserialize_with = "erasable")]
     city: String,
     country: String,
     consumer: bool,
     salutation: String,
+    #[serde(default, with = "opt_date_str")]
+    erased_on: Option<Date>,
+}
+
+fn erasable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
 #[derive(Debug, Deserialize)]
@@ -289,7 +300,7 @@ pub async fn apply(
     tx: &mut PgConnection,
     source: &Source,
     subject: &Subject,
-    event: Uuid,
+    event: &str,
 ) -> Result<Applied, ApplyError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(subject.path())
@@ -323,7 +334,7 @@ async fn customer(
     tx: &mut PgConnection,
     source: &Source,
     id: Uuid,
-    event: Uuid,
+    event: &str,
 ) -> Result<bool, ApplyError> {
     let Some(c) = source
         .read::<CustomerRead>(&Subject::new(Kind::Customer, id))
@@ -346,6 +357,18 @@ async fn customer(
     .bind(event)
     .execute(&mut *tx)
     .await?;
+    // The erasure cleared the accounts' payment details and invoice address at the
+    // source too; sealed bills keep what they printed.
+    if c.erased_on.is_some() {
+        sqlx::query(
+            "UPDATE accounts SET invoice_email = NULL, payment_method = 'transfer',
+                mandate_reference = NULL, mandate_signed_on = NULL, iban_masked = NULL
+             WHERE customer_id = $1",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     Ok(true)
 }
 
@@ -353,7 +376,7 @@ async fn account(
     tx: &mut PgConnection,
     source: &Source,
     id: Uuid,
-    event: Uuid,
+    event: &str,
 ) -> Result<bool, ApplyError> {
     let Some(a) = source
         .read::<AccountRead>(&Subject::new(Kind::BillingAccount, id))
@@ -417,7 +440,7 @@ async fn contract(
     tx: &mut PgConnection,
     source: &Source,
     id: Uuid,
-    event: Uuid,
+    event: &str,
 ) -> Result<bool, ApplyError> {
     let Some(c) = source
         .read::<ContractRead>(&Subject::new(Kind::Contract, id))
@@ -461,7 +484,7 @@ async fn subscription(
     tx: &mut PgConnection,
     source: &Source,
     id: Uuid,
-    event: Uuid,
+    event: &str,
 ) -> Result<bool, ApplyError> {
     let Some(s) = source
         .read::<SubscriptionRead>(&Subject::new(Kind::Subscription, id))

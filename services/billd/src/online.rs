@@ -59,7 +59,7 @@ async fn entitlement(
         return Err(unavailable());
     }
     let month = Period::containing(b.day);
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     lock_usage_accounts(&mut tx, std::iter::once(b.subscription)).await?;
     let window: crate::projection::OnlineWindow = sqlx::query_as(
         "SELECT p.book_version AS book,p.plan,s.active_from AS start,GREATEST(s.active_from,lower(p.valid),$4) AS from_on,
@@ -235,7 +235,7 @@ async fn report(
     {
         return Err(invalid());
     }
-    let mut tx = s.pool.begin().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
     lock_usage_accounts(&mut tx, std::iter::once(b.subscription)).await?;
     let month = Period::containing(b.day);
     if !owned(&mut tx, b.subscription, month).await? {
