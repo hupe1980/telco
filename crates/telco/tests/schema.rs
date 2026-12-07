@@ -64,30 +64,30 @@ fn the_committed_event_schemas_are_the_generated_ones() {
 }
 
 #[test]
-fn the_committed_asyncapi_is_the_generated_one() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/asyncapi.json");
-    let committed = std::fs::read_to_string(path).unwrap_or_default();
-    assert_eq!(
-        committed,
-        telco::events::asyncapi_text(),
-        "schemas/asyncapi.json is stale: just schemas"
-    );
+fn the_asyncapi_has_one_message_per_type() {
     let doc = telco::events::asyncapi();
-    let messages = doc["channels"]["webhook"]["messages"].as_object().unwrap();
+    let count = |channel: &str| {
+        doc["channels"][channel]["messages"]
+            .as_object()
+            .unwrap()
+            .len()
+    };
     assert_eq!(
-        messages.len()
-            + doc["channels"]["usage-feed"]["messages"]
-                .as_object()
-                .unwrap()
-                .len(),
-        telco_events::CATALOGUE.len() + telco::events::ROLES.len(),
-        "one message per type and role contract"
+        count("webhook") + count("usage-feed"),
+        telco_events::CATALOGUE.len()
     );
-    for (name, urn, _) in telco::events::ROLES {
-        let key = name.strip_prefix("de.telco.").unwrap().replace('.', "-");
-        let payload = &messages[&key]["payload"]["allOf"][1]["properties"];
-        assert_eq!(payload["dataschema"]["const"], *urn, "{name}");
-    }
+    let declared = telco::events::Declared {
+        name: "de.example.thing.done",
+        dataschema: "urn:example:thing:1",
+        meaning: "A thing was done.",
+        source: telco_events::sources::CONTRACTD,
+    };
+    let doc = telco::events::asyncapi_with(&[declared]);
+    let message = &doc["channels"]["webhook"]["messages"]["de-example-thing-done"];
+    assert_eq!(
+        message["payload"]["allOf"][1]["properties"]["dataschema"]["const"],
+        "urn:example:thing:1"
+    );
 }
 
 #[test]

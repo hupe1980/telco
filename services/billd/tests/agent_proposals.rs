@@ -233,7 +233,7 @@ async fn scoped_mcp(c: &Ctx, account: &str, contact: Uuid, bill: &str) {
         name: "agent-one".into(),
         role: Role::Proposer(account.parse().unwrap()),
         secret: token.into(),
-        patterns: vec![],
+        scope: telco_service::filter::Scope::ALL,
     }]));
     let app = billd::router(c.billd_state.clone(), keys, Some(axum::Router::new()));
     let rpc = async |method: &str, params: Value| {

@@ -191,6 +191,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2.5rem 0; }
 .desk-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
 .paths { border-top: 1px solid var(--line); padding-block: 2.5rem; }
 .path-grid, .guide-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.5rem; }
+.path-grid { grid-template-columns: repeat(auto-fit,minmax(13rem,1fr)); }
 .path-grid article { border-top: 3px solid var(--accent); margin-top: 1rem; }
 .path-grid h3 { margin: 1rem 0 .5rem; }
 .hub { padding-block: 3rem; }

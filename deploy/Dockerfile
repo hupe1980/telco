@@ -33,5 +33,6 @@ COPY --from=build /out/ /usr/local/bin/
 COPY pricebooks/ pricebooks/
 COPY samples/voice/numbering.toml samples/voice/numbering.toml
 COPY deploy/operator.example.toml deploy/operator.example.toml
+ENV LOG_FORMAT=json
 USER nonroot
 EXPOSE 9401 9402 9403 9404 9405 9406 9501 9502 9503 9504 9505 9506

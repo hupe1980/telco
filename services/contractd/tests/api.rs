@@ -399,6 +399,24 @@ async fn strict_bodies_and_limits() {
     c.finish().await;
 }
 
+/// The types of the feed's events under `filter`.
+async fn feed_types(c: &common::Ctx, filter: &str) -> (StatusCode, Vec<String>) {
+    let (s, page) = c
+        .call(
+            "GET",
+            &format!("/events?{}", telco_service::testing::filter(filter)),
+            None,
+        )
+        .await;
+    let types = page["events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|e| e["type"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    (s, types)
+}
+
 #[tokio::test]
 async fn the_feed_is_ordered_complete_and_free_of_personal_data() {
     let c = ctx!(date!(2026 - 10 - 01));
@@ -475,21 +493,13 @@ async fn the_feed_is_ordered_complete_and_free_of_personal_data() {
         && e["partitionkey"] == e["subject"]
         && e["dataclassification"] == "confidential"));
 
-    // A subscriber asks for the types it cares about.
-    let (s, only) = c
-        .call(
-            "GET",
-            "/events?types=de.telco.contract.*,de.telco.customer.created",
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK, "{only}");
-    let picked: Vec<&str> = only["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["type"].as_str().unwrap())
-        .collect();
+    // A subscriber asks for the types it cares about, with a Subscriptions API filter.
+    let (s, picked) = feed_types(
+        &c,
+        r#"[{"any":[{"prefix":{"type":"de.telco.contract."}},{"exact":{"type":"de.telco.customer.created"}}]}]"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
     assert_eq!(
         picked,
         [
@@ -498,10 +508,11 @@ async fn the_feed_is_ordered_complete_and_free_of_personal_data() {
             "de.telco.contract.approved",
         ]
     );
-    let (s, bad) = c.call("GET", "/events?types=de.telco.%25", None).await;
+    let (s, _) = feed_types(&c, r#"[{"regex":{"type":"."}}]"#).await;
     assert_eq!(
-        (s, bad["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("request.invalid"))
+        s,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "an unknown dialect is refused"
     );
     c.finish().await;
 }

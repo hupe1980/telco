@@ -45,7 +45,7 @@ async fn split_session_survives_retry_and_scoped_partner_reconciliation() {
         name: key.to_owned(),
         role,
         secret: key.to_owned(),
-        patterns: vec![],
+        scope: telco_service::filter::Scope::ALL,
     });
     let app = billd::router(
         c.billd_state.clone(),

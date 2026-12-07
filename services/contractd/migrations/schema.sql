@@ -198,6 +198,9 @@ CREATE TABLE IF NOT EXISTS appointment_evidence (
     event_type text NOT NULL,
     data jsonb NOT NULL,
     recorded_on date NOT NULL,
+    -- The sender's per-reference order (CloudEvents `sequence`, zero-padded digits):
+    -- reports are read in this order, never by `time`; absent, in recording order after.
+    sequence text CHECK (sequence ~ '^[0-9]{1,32}$'),
     UNIQUE(actor,source,message_id)
 );
 CREATE INDEX IF NOT EXISTS appointment_evidence_case ON appointment_evidence(case_id,seq);
@@ -224,8 +227,9 @@ CREATE OR REPLACE VIEW appointment_details AS
  FROM appointment_cases c
  LEFT JOIN LATERAL (
     SELECT max(seq) AS last_seq, jsonb_agg(jsonb_build_object(
-        'id',message_id,'source',source,'kind',kind,'type',event_type,'data',data,'actor',actor,'recorded_on',recorded_on
-    ) ORDER BY seq) AS evidence FROM appointment_evidence WHERE case_id=c.id
+        'id',message_id,'source',source,'kind',kind,'type',event_type,'data',data,'actor',actor,'recorded_on',recorded_on,
+        'sequence',sequence
+    ) ORDER BY sequence IS NULL, sequence COLLATE "C", seq) AS evidence FROM appointment_evidence WHERE case_id=c.id
  ) e ON true
  LEFT JOIN LATERAL (
     SELECT jsonb_build_object('provider_responsible',provider_responsible,'reason',reason,'actor',actor,'decided_on',decided_on,'incident_on',incident_on) AS decision

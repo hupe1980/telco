@@ -21,17 +21,18 @@ under the same name keeps the webhook's secret, cursor and history.
 curl -sS https://contractd.example/webhooks \
   -H "Authorization: Bearer $CRM_KEY" -H "Content-Type: application/json" \
   -H "Idempotency-Key: crm-webhook-1" \
-  -d '{"name":"crm","url":"https://crm.example/telco","types":["contract","customer.moved"]}'
+  -d '{"name":"crm","url":"https://crm.example/telco",
+       "filters":[{"any":[{"prefix":{"type":"de.telco.contract."}},{"exact":{"type":"de.telco.customer.moved"}}]}]}'
 ```
 
 ```json
 {
   "name": "crm",
   "url": "https://crm.example/telco",
-  "types": ["de.telco.contract.*", "de.telco.customer.moved"],
+  "filters": [{"any": [{"prefix": {"type": "de.telco.contract."}}, {"exact": {"type": "de.telco.customer.moved"}}]}],
   "owner": "crm",
   "secret": "whsec_…",
-  "note": "the secret is shown once; telco_events::webhook::verify checks deliveries with it"
+  "note": "the secret is shown once; verify deliveries with any Standard Webhooks library"
 }
 ```
 
@@ -40,8 +41,12 @@ curl -sS https://contractd.example/webhooks \
   is stored. Re-creating the webhook gives a new one.
 - **It starts at registration.** The webhook receives what happens from then on; to fetch the
   history, [replay](#4-replay) from `0`.
-- **Types** are up to 20 patterns: a bare aggregate (`contract`) means all its types;
-  empty means every type the key's own patterns allow.
+- **Filters** are [CloudEvents Subscriptions API](https://github.com/cloudevents/spec/blob/main/subscriptions/spec.md#324-filters)
+  filters over the whole envelope: `exact`, `prefix`, `suffix`, `all`, `any`, `not`
+  and `sql` (CESQL). All must match; none means every event. At most 20. An invalid
+  filter is refused with `422 webhook.filters` and a JSON Pointer to it.
+- **The key's scope still applies.** A filter only narrows what the key may read; even
+  a `not` cannot reach past it.
 - **Only public `https` URLs.** Outside development, a URL that is not `https`, carries
   credentials, or names `localhost`, a private, loopback, link-local or CGNAT address or
   an internal single-label host is refused (`422 webhook.url-forbidden`). The resolved
@@ -96,11 +101,14 @@ Every delivery is one CloudEvents envelope ([Events](@/docs/events.md)), signed 
 `webhook-signature`. In Rust:
 
 ```rust,ignore
-let secrets = [telco_events::webhook::Secret::parse(&std::env::var("CRM_WEBHOOK_SECRET")?)?];
-telco_events::webhook::verify(&secrets, |h| headers.get(h).map(str::to_owned), &body, now_unix)?;
+// cargo add standardwebhooks telco-events --features telco-events/envelope
+let hook = standardwebhooks::Webhook::new(&std::env::var("CRM_WEBHOOK_SECRET")?)?;
+hook.verify(&body, &headers)?; // HMAC-SHA256, ±5 minutes
+let sealed: telco_events::bill::Sealed = telco_events::envelope::open_as(&body)?;
 ```
 
-Any Standard Webhooks library verifies it too. Answer `2xx` quickly and work afterwards.
+Any [Standard Webhooks library](https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries)
+verifies it. Answer `2xx` quickly and work afterwards.
 To rehearse before your endpoint exists:
 
 ```sh

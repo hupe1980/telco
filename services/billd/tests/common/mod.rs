@@ -158,7 +158,7 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
                 "billd".into(),
                 format!("{billd_url}/inbox"),
                 Secret::parse(SECRET).unwrap(),
-                Vec::new(),
+                telco_service::filter::Filters::default(),
             )],
             tenant,
         ),

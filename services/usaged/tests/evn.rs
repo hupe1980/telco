@@ -56,7 +56,7 @@ fn customers(own: Uuid) -> Keys {
             name: key.into(),
             secret: key.into(),
             role: Role::Customer(account),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         });
     }
     keys

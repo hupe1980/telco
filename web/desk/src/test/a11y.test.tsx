@@ -37,7 +37,7 @@ const HOOKS = [
   {
     name: "billd",
     url: "http://billd:9402/inbox",
-    types: [],
+    filters: [],
     owner: null,
     configured: true,
     pending: 0,
@@ -48,7 +48,7 @@ const HOOKS = [
   {
     name: "crm",
     url: "https://crm.example/telco",
-    types: ["de.telco.contract.*"],
+    filters: [{ prefix: { type: "de.telco.contract." } }],
     owner: "crm",
     configured: false,
     pending: 2,

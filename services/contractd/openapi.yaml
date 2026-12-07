@@ -608,6 +608,7 @@ components:
         subject: {type: string, format: uuid, description: The case id from the path.}
         dataschema: {const: "urn:open-utility-stack:appointment:1", type: string}
         datacontenttype: {const: application/json, type: string}
+        sequence: {type: string, pattern: "^[0-9]{1,32}$", description: "The sender's order of the reports for one case, zero-padded to one width; reports are read in this order."}
         data: {$ref: '#/components/schemas/Appointment'}
     AppointmentVisit:
       description: One report as stored, in the profile's terms.
@@ -634,6 +635,7 @@ components:
         source: {type: string}
         type: {type: string, description: "The sender's CloudEvents type."}
         kind: {enum: [agreed, done, failed, called-off]}
+        sequence: {type: [string, "null"], description: "The sender's sequence, if sent."}
         data: {$ref: '#/components/schemas/AppointmentVisit'}
         actor: {type: string}
         recorded_on: {type: string, format: date}
@@ -744,6 +746,7 @@ components:
             - appointment.ineligible
             - appointment.invalid
             - appointment.sender
+            - appointment.sequence
             - appointment.subject
             - appointment.zone
             - carrier.binding
@@ -759,6 +762,7 @@ components:
             - webhook.limit
             - webhook.unconfigured
             - webhook.orphaned
+            - webhook.filters
             - idempotency.invalid
             - idempotency.mismatch
             - idempotency.in-progress
@@ -1231,8 +1235,10 @@ paths:
         409 appointment.conflict. Refusals, each with a pointer and a fix:
         appointment.dataschema (missing or other dataschema), appointment.subject (subject,
         data.client_reference and the case in the path differ), appointment.zone (on.zone
-        not Europe/Berlin), appointment.invalid (anything else the profile forbids, or a
-        visit result or call-off dated after today). A cancelled report is stored as kind
+        not Europe/Berlin), appointment.sequence (not 1 to 32 digits), appointment.invalid
+        (anything else the profile forbids, or a visit result dated after today). Reports
+        are read in the sender's sequence, unsequenced ones after; unequal widths or one
+        sequence with different content go to review. A cancelled report is stored as kind
         called-off with by and cancelled_at; called off by the firm or the client on the
         latest agreed day, it proposes the § 58 Abs. 4 TKG award like a missed visit; by the
         customer, nothing; without cancelled_by or cancelled_at, or on another day, the case
@@ -1309,7 +1315,7 @@ paths:
     get:
       operationId: listEventTypes
       security: []
-      description: The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `profile`, `dataschema` and the `route` to send it to. The role contracts it emits (erasure@1, order@1, product-lifecycle@1) are listed under `emits` with the profile's URN as `dataschema`.
+      description: The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `name`, `dataschema` and the `route` to send it to. The role contracts it emits (erasure@1, order@1, product-lifecycle@1) are listed under `emits` with the profile's URN as `dataschema`.
       responses: { "200": { $ref: "#/components/responses/Ok" } }
   /signups:
     post:
@@ -1557,7 +1563,7 @@ paths:
     post:
       parameters: [{ $ref: "#/components/parameters/idempotency" }]
       operationId: createWebhook
-      description: "Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types its key may see. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back."
+      description: "Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types within its key's scope, narrowed by its filters. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back."
       requestBody:
         required: true
         content:
@@ -1569,7 +1575,7 @@ paths:
               properties:
                 name: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
                 url: { type: string, format: uri }
-                types: { type: array, maxItems: 20, items: { type: string }, description: "Type patterns; bill, contract.ended or de.telco.bill.* — empty means every type the key may see" }
+                filters: { type: array, maxItems: 20, items: { type: object, additionalProperties: true }, description: "CloudEvents Subscriptions API filters (exact, prefix, suffix, all, any, not, sql); all must match, empty means every event the key may read. Example: [{\"prefix\": {\"type\": \"de.telco.bill.\"}}]. An invalid one is 422 webhook.filters with a JSON Pointer." }
       responses:
         "201": { description: "The webhook, with its secret (shown once)", content: { application/json: { schema: { type: object } } } }
         "409": { $ref: "#/components/responses/Problem" }
@@ -1635,8 +1641,7 @@ paths:
       parameters:
         - { name: after, in: query, schema: { type: integer, minimum: 0 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
-        - { name: types, in: query, description: "Comma-separated type patterns, `*` any run of characters: de.telco.bill.*,de.telco.contract.ended", schema: { type: string } }
-        - { name: subjects, in: query, description: "Comma-separated subjects, at most 50: contract/<id>,billing-account/<id>", schema: { type: string } }
+        - { name: filter, in: query, description: "A CloudEvents Subscriptions API filter list as URL-encoded JSON, e.g. [{\"prefix\":{\"type\":\"de.telco.bill.\"}}]. A page reads at most 1000 stored events, so it may be empty while next moves on.", schema: { type: string } }
       description: The event feed as CloudEvents 1.0 envelopes (structured JSON), oldest first. `next` is the cursor for the following page. Types are a public contract — never renamed; `data` only gains optional fields.
       responses:
         "200":

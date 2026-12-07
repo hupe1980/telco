@@ -7,11 +7,11 @@
 //! A customer with a running contract is not erased: the operator is refused; another
 //! role's request (the inbox) is answered `pending` and completed when the contract ends.
 
+use crate::roles::{self, RoleEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
 use telco_core::period::{date_str, iso};
-use telco_service::roles::{self, RoleEvent};
 use time::{Date, Month};
 use uuid::Uuid;
 
@@ -448,7 +448,7 @@ pub async fn receive(
     tx: &mut PgConnection,
     today: Date,
     sender: &str,
-    event: &telco_events::CloudEvent,
+    event: &telco_events::envelope::CloudEvent,
     incoming: Incoming,
 ) -> Result<&'static str, Problem> {
     let ids: Vec<String> = std::iter::once(&incoming.subject)
@@ -475,8 +475,8 @@ pub async fn receive(
     )
     .bind(id)
     .bind(sender)
-    .bind(&event.source)
-    .bind(&event.id)
+    .bind(event.source())
+    .bind(event.id())
     .bind(&subject)
     .bind(&incoming.basis)
     .bind(&reference)
@@ -487,7 +487,7 @@ pub async fn receive(
     let request = Request {
         id,
         sender: sender.to_owned(),
-        event_id: event.id.clone(),
+        event_id: event.id().to_owned(),
         subject,
         basis: incoming.basis,
         reference,

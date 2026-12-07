@@ -129,8 +129,8 @@ CREATE TABLE IF NOT EXISTS events (
     seq           bigserial PRIMARY KEY,
     id            uuid NOT NULL UNIQUE,
     type          text NOT NULL,
-    -- telco's own events always name their aggregate; a role contract's subject and
-    -- partition key follow the shared profile's envelope table, and may be absent.
+    -- telco's own events always name their aggregate; a type outside the catalogue
+    -- sets subject and partition key by its own rules, and may leave them out.
     subject       text,
     partitionkey  text,
     business_date date NOT NULL,
@@ -138,8 +138,8 @@ CREATE TABLE IF NOT EXISTS events (
     -- The seller's order reference the event belongs to (CloudEvents extension
     -- `orderref`); a service that keeps orders fills it, the others leave it empty.
     orderref      text,
-    -- A shared role contract's URN (`urn:open-utility-stack:erasure:1`) when the event
-    -- carries that profile; telco's own schema for the type when empty.
+    -- The schema URI of a type outside the catalogue, which the daemon that emits it
+    -- declares; telco's own schema for the type when empty.
     dataschema    text,
     -- Provenance: the chain, the direct cause and who acted, from the writing
     -- transaction's settings (`provenance::begin`); empty when it set none (a pass).

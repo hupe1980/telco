@@ -40,7 +40,7 @@ telco complaints draft  <REGISTRY.json> <RETURN.json>… --reviewed <REVIEW_SHA2
 
 telco demo                    [--contractd URL] [--billd URL] [--accountingd URL] [--chargingd URL] [--usaged URL]
 telco why <BILL_ID> [N]       [--url URL]                         # TELCO_TOKEN
-telco listen [--types T,…] [--json] [--all]                       # TELCO_TOKEN
+telco listen [--type T,…] [--filter JSON] [--json] [--all]        # TELCO_TOKEN
 telco listen --webhook ADDR --secret S                            # TELCO_WEBHOOK_SECRET
 telco listen --subscribe [--webhook ADDR]                         # registers, receives, removes
 telco events list
@@ -181,7 +181,8 @@ Glasfaser-Anschluss
 ## listen
 
 `telco listen` follows the contract, billing and usage feeds and prints one line per
-event; `--types bill,contract.ended` filters (a bare aggregate means all its types),
+event; `--type bill,contract.ended` filters (a bare aggregate means all its types),
+`--filter '[{"exact":{"subject":"contract/…"}}]'` takes any Subscriptions API filter,
 `--json` prints the envelopes, `--all` starts from the beginning. With
 `--webhook 127.0.0.1:9199 --secret whsec_…` it receives deliveries and checks each
 signature. `--subscribe` registers a webhook on contractd and billd pointing at the

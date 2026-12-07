@@ -1,14 +1,18 @@
 //! Every event type is spelled once, in `telco-events`; a type literal here is a type the
-//! catalogue does not know. Subscription patterns (with `*`) are not types.
+//! catalogue does not know. A prefix (ending in `.`) is not a type, and the one role type
+//! billd reads is contractd's (a test in `inbox.rs` holds the two equal).
 
-/// Literal `"de.telco.…"` strings without a `*` in `text`.
+/// The role type billd consumes.
+const ROLE: &str = "de.telco.customer.erased";
+
+/// Literal `"de.telco.…"` type strings in `text`.
 fn type_literals(text: &str) -> Vec<String> {
     text.match_indices("\"de.telco.")
         .filter_map(|(i, _)| {
             let rest = &text[i + 1..];
             let end = rest.find('"')?;
             let lit = &rest[..end];
-            (!lit.contains('*')).then(|| lit.to_owned())
+            (!lit.ends_with('.') && lit != ROLE).then(|| lit.to_owned())
         })
         .collect()
 }
@@ -40,9 +44,9 @@ fn no_event_type_is_spelled_outside_the_catalogue() {
 }
 
 #[test]
-fn the_guard_sees_a_type_and_lets_a_pattern_pass() {
+fn the_guard_sees_a_type_and_lets_a_prefix_pass() {
     assert_eq!(
-        type_literals(r#"x("de.telco.bill.sealed") y("de.telco.bill.*")"#),
+        type_literals(r#"x("de.telco.bill.sealed") y("de.telco.bill.")"#),
         ["de.telco.bill.sealed"]
     );
 }

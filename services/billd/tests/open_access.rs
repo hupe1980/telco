@@ -156,7 +156,7 @@ async fn reconcile_with_partner_client(c: &Ctx, account: &str, other: &str, seal
         name: name.into(),
         role: Role::parse(&format!("bill-reader:{id}")).unwrap(),
         secret: format!("{name}-partner-test-key"),
-        patterns: Vec::new(),
+        scope: telco_service::filter::Scope::ALL,
     });
     let app = billd::router(
         c.billd_state.clone(),

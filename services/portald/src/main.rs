@@ -5,6 +5,7 @@ use telco_service::config::Environment;
 
 #[tokio::main]
 async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync>> {
+    telco_service::telemetry::init();
     let listen = env::var("TELCO_LISTEN").unwrap_or_else(|_| "127.0.0.1:9406".into());
     let ops = env::var("TELCO_OPS_LISTEN").ok();
     if env::args().nth(1).as_deref() == Some("healthcheck") {

@@ -1,8 +1,10 @@
 [package]
 name         = "telco-service"
-description  = "The scaffold every telco service is built from: tokens, problems, the clock, roles, facts and events, the feed, Standard Webhooks delivery and inbox, MCP mounting."
-publish      = false
+description  = "Build a telco-compatible service on axum and PostgreSQL: API keys and roles, RFC 9457 problems, an injected business clock, a transactional outbox with a CloudEvents feed, Standard Webhooks delivery and inbox, Subscriptions API filters, probes, metrics and MCP."
 readme       = "README.md"
+include      = ["/src", "/examples", "/README.md", "/LICENSE-*"]
+keywords     = ["cloudevents", "webhooks", "outbox", "axum", "telecom"]
+categories   = ["web-programming::http-server", "database"]
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true
@@ -13,7 +15,10 @@ homepage.workspace     = true
 
 [dependencies]
 telco-core = { workspace = true }
-telco-events = { workspace = true, features = ["webhook", "schema"] }
+telco-events = { workspace = true, features = ["envelope", "schema"] }
+cloudevents-kit = { workspace = true, features = ["json", "time", "http"] }
+standardwebhooks = { workspace = true }
+http         = { workspace = true }
 axum         = { workspace = true }
 tokio        = { workspace = true }
 tokio-util   = { version = "0.7", default-features = false }
@@ -21,10 +26,11 @@ sqlx         = { workspace = true }
 serde        = { workspace = true }
 serde_json   = { workspace = true }
 serde_path_to_error = "0.1"
-time         = { workspace = true }
+time         = { workspace = true, features = ["serde-human-readable"] }
 uuid         = { workspace = true }
 jiff         = { workspace = true }
 tracing      = { workspace = true }
+tracing-subscriber = { workspace = true }
 reqwest      = { workspace = true }
 hmac         = { workspace = true }
 sha2         = { workspace = true }
@@ -39,8 +45,15 @@ testing = []
 
 [dev-dependencies]
 tokio = { workspace = true }
-# Only to hold the AsyncAPI document's role list equal to what the services emit.
-telco = { path = "../telco" }
+tower = { workspace = true }
+telco-service = { path = ".", features = ["testing"] }
+
+[[example]]
+name = "notice"
+test = false
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

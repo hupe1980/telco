@@ -8,11 +8,11 @@
 //! subscriptions, numbered from 1 in the order sent, each naming the contract as its
 //! product. Data holds ids, states, dates and rule ids only.
 
+use crate::roles::{self, RoleEvent};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use telco_core::period::iso;
 use telco_core::rules;
-use telco_service::roles::{self, RoleEvent};
 use time::Date;
 use uuid::Uuid;
 

@@ -939,7 +939,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Record a visit agreed, done, failed or called off, from the operator or the bound field or integration principal, as a CloudEvent whose data is the open-utility-stack appointment@1 profile. contractd routes by dataschema, never by type: send your own type. The same source and id with the same content is a retry; with other content 409 appointment.conflict. Refusals, each with a pointer and a fix: appointment.dataschema (missing or other dataschema), appointment.subject (subject, data.client_reference and the case in the path differ), appointment.zone (on.zone not Europe/Berlin), appointment.invalid (anything else the profile forbids, or a visit result or call-off dated after today). A cancelled report is stored as kind called-off with by and cancelled_at; called off by the firm or the client on the latest agreed day, it proposes the § 58 Abs. 4 TKG award like a missed visit; by the customer, nothing; without cancelled_by or cancelled_at, or on another day, the case goes to review. Members the profile gained later are ignored and not stored. Operators receive case details. Reporting credentials receive only the receipt. */
+        /** @description Record a visit agreed, done, failed or called off, from the operator or the bound field or integration principal, as a CloudEvent whose data is the open-utility-stack appointment@1 profile. contractd routes by dataschema, never by type: send your own type. The same source and id with the same content is a retry; with other content 409 appointment.conflict. Refusals, each with a pointer and a fix: appointment.dataschema (missing or other dataschema), appointment.subject (subject, data.client_reference and the case in the path differ), appointment.zone (on.zone not Europe/Berlin), appointment.sequence (not 1 to 32 digits), appointment.invalid (anything else the profile forbids, or a visit result dated after today). Reports are read in the sender's sequence, unsequenced ones after; unequal widths or one sequence with different content go to review. A cancelled report is stored as kind called-off with by and cancelled_at; called off by the firm or the client on the latest agreed day, it proposes the § 58 Abs. 4 TKG award like a missed visit; by the customer, nothing; without cancelled_by or cancelled_at, or on another day, the case goes to review. Members the profile gained later are ignored and not stored. Operators receive case details. Reporting credentials receive only the receipt. */
         post: {
             parameters: {
                 query?: never;
@@ -1244,7 +1244,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `profile`, `dataschema` and the `route` to send it to. The role contracts it emits (erasure@1, order@1, product-lifecycle@1) are listed under `emits` with the profile's URN as `dataschema`. */
+        /** @description The CloudEvents types this service emits and consumes, each with its meaning, source and the JSON Schema of its data (also at `dataschema`). The types are a public contract — never renamed; `data` only gains optional fields. A shared profile it consumes under any type is listed by `name`, `dataschema` and the `route` to send it to. The role contracts it emits (erasure@1, order@1, product-lifecycle@1) are listed under `emits` with the profile's URN as `dataschema`. */
         get: operations["listEventTypes"];
         put?: never;
         post?: never;
@@ -1705,7 +1705,7 @@ export interface paths {
         /** @description The webhooks the key may see — an integration key its own, an operator every one, the configured subscribers included — with their backlog. Never a secret. */
         get: operations["listWebhooks"];
         put?: never;
-        /** @description Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types its key may see. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back. */
+        /** @description Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types within its key's scope, narrowed by its filters. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back. */
         post: operations["createWebhook"];
         delete?: never;
         options?: never;
@@ -2432,6 +2432,8 @@ export interface components {
             dataschema: "urn:open-utility-stack:appointment:1";
             /** @constant */
             datacontenttype?: "application/json";
+            /** @description The sender's order of the reports for one case, zero-padded to one width; reports are read in this order. */
+            sequence?: string;
             data: components["schemas"]["Appointment"];
         };
         /** @description One report as stored, in the profile's terms. */
@@ -2468,6 +2470,8 @@ export interface components {
             type: string;
             /** @enum {unknown} */
             kind: "agreed" | "done" | "failed" | "called-off";
+            /** @description The sender's sequence, if sent. */
+            sequence?: string | null;
             data: components["schemas"]["AppointmentVisit"];
             actor: string;
             /** Format: date */
@@ -2576,7 +2580,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "outage.conflict" | "outage.invalid" | "outage.asserted-money" | "appointment.conflict" | "appointment.dataschema" | "appointment.ineligible" | "appointment.invalid" | "appointment.sender" | "appointment.subject" | "appointment.zone" | "carrier.binding" | "carrier.conflict" | "carrier.message" | "auth.missing" | "agent.command-conflict" | "agent.switch-stale" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "signup.conflict" | "input.invalid" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "selfcare.intake-limit" | "selfcare.invalid" | "selfcare.conflict" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "inbox.source-unavailable" | "inbox.conflict" | "inbox.classification" | "erasure.contract-active";
+            code: "outage.conflict" | "outage.invalid" | "outage.asserted-money" | "appointment.conflict" | "appointment.dataschema" | "appointment.ineligible" | "appointment.invalid" | "appointment.sender" | "appointment.sequence" | "appointment.subject" | "appointment.zone" | "carrier.binding" | "carrier.conflict" | "carrier.message" | "auth.missing" | "agent.command-conflict" | "agent.switch-stale" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "webhook.filters" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "signup.conflict" | "input.invalid" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "selfcare.intake-limit" | "selfcare.invalid" | "selfcare.conflict" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "inbox.source-unavailable" | "inbox.conflict" | "inbox.classification" | "erasure.contract-active";
             detail: string;
             /** @description Legal rule id, e.g. DE-TKG-56-1-term */
             rule?: string;
@@ -3548,8 +3552,10 @@ export interface operations {
                     name: string;
                     /** Format: uri */
                     url: string;
-                    /** @description Type patterns; bill, contract.ended or de.telco.bill.* — empty means every type the key may see */
-                    types?: string[];
+                    /** @description CloudEvents Subscriptions API filters (exact, prefix, suffix, all, any, not, sql); all must match, empty means every event the key may read. Example: [{"prefix": {"type": "de.telco.bill."}}]. An invalid one is 422 webhook.filters with a JSON Pointer. */
+                    filters?: {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };
@@ -3669,10 +3675,8 @@ export interface operations {
             query?: {
                 after?: number;
                 limit?: number;
-                /** @description Comma-separated type patterns, `*` any run of characters: de.telco.bill.*,de.telco.contract.ended */
-                types?: string;
-                /** @description Comma-separated subjects, at most 50: contract/<id>,billing-account/<id> */
-                subjects?: string;
+                /** @description A CloudEvents Subscriptions API filter list as URL-encoded JSON, e.g. [{"prefix":{"type":"de.telco.bill."}}]. A page reads at most 1000 stored events, so it may be empty while next moves on. */
+                filter?: string;
             };
             header?: never;
             path?: never;

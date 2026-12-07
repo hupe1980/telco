@@ -69,12 +69,23 @@ async fn receiver() -> (Receiver, String) {
     (r, url)
 }
 
-fn subscriber(name: &str, url: &str, types: &[&str]) -> Subscriber {
+/// A configured subscriber; each of `prefixes` is a `prefix` filter on `type`, any of
+/// them matching.
+fn subscriber(name: &str, url: &str, prefixes: &[&str]) -> Subscriber {
+    let filters = if prefixes.is_empty() {
+        String::from("[]")
+    } else {
+        let any: Vec<String> = prefixes
+            .iter()
+            .map(|p| format!(r#"{{"prefix":{{"type":"{p}"}}}}"#))
+            .collect();
+        format!(r#"[{{"any":[{}]}}]"#, any.join(","))
+    };
     Subscriber::configured(
         name.into(),
         url.into(),
         Secret::parse(SECRET).unwrap(),
-        types.iter().map(|t| (*t).to_owned()).collect(),
+        telco_service::filter::parse(&filters).unwrap(),
     )
 }
 
@@ -162,7 +173,7 @@ async fn gone_pauses_a_filter_still_advances_and_one_sender_at_a_time() {
     let c = ctx!(
         date!(2026 - 10 - 01),
         vec![
-            subscriber("contracts-only", &url, &["de.telco.contract.*"]),
+            subscriber("contracts-only", &url, &["de.telco.contract."]),
             subscriber("old-crm", &gone_url, &[]),
         ]
     );

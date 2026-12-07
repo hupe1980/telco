@@ -323,7 +323,7 @@ async fn check_reads(h: &Http, r: &mut Report, ids: [&String; 4]) {
     }
 }
 
-/// The feed: envelopes, order, the creations, the type filter, a refused pattern.
+/// The feed: envelopes, source, order, the creations, then the filter.
 async fn check_feed(h: &Http, r: &mut Report) {
     let a = h.send("GET", "/events?limit=500", None, true).await;
     let events = a.body["events"].as_array().cloned().unwrap_or_default();
@@ -390,10 +390,15 @@ async fn check_feed(h: &Http, r: &mut Report) {
             "not on the feed after the creation",
         );
     }
+    check_feed_filter(h, r).await;
+}
+
+/// The feed's `filter`: a prefix on type, and a dialect it refuses.
+async fn check_feed_filter(h: &Http, r: &mut Report) {
     let a = h
         .send(
             "GET",
-            "/events?limit=500&types=de.telco.contract.*",
+            "/events?limit=500&filter=%5B%7B%22prefix%22%3A%7B%22type%22%3A%22de.telco.contract.%22%7D%7D%5D",
             None,
             true,
         )
@@ -406,18 +411,23 @@ async fn check_feed(h: &Http, r: &mut Report) {
         .map(|e| e["type"].as_str().unwrap_or("").to_owned())
         .collect();
     r.check(
-        "GET /events?types=de.telco.contract.*",
+        "GET /events with a prefix filter on type",
         a.status == 200
             && !types.is_empty()
             && types.iter().all(|t| t.starts_with("de.telco.contract.")),
         format!("{types:?}"),
     );
     let a = h
-        .send("GET", "/events?types=de.telco.%25", None, true)
+        .send(
+            "GET",
+            "/events?filter=%5B%7B%22regex%22%3A%7B%22type%22%3A%22.%22%7D%7D%5D",
+            None,
+            true,
+        )
         .await;
     let ok = is_problem(&a, 422);
     r.check(
-        "GET /events with a malformed pattern",
+        "GET /events with an unsupported filter dialect",
         ok.is_ok(),
         ok.err().unwrap_or_default(),
     );

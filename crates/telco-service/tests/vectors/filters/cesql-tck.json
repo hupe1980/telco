@@ -1,0 +1,812 @@
+{
+  "source": "cloudevents/spec cesql/cesql_tck/subscriptions_api_recreations.yaml @ 4e83ab3, Apache-2.0, transcribed",
+  "cases": [
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter (1)",
+      "filters": [
+        {
+          "prefix": {
+            "source": "https://"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "https://example.com",
+        "type": "tck.event"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter (2)",
+      "filters": [
+        {
+          "prefix": {
+            "source": "https://"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "http://example.com",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter on string extension",
+      "filters": [
+        {
+          "prefix": {
+            "myext": "custom"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "tck.event",
+        "myext": "customext"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter on missing string extension",
+      "filters": [
+        {
+          "prefix": {
+            "myext": "custom"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Suffix filter (1)",
+      "filters": [
+        {
+          "suffix": {
+            "type": ".error"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "com.github.error"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Suffix filter (2)",
+      "filters": [
+        {
+          "suffix": {
+            "type": ".error"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "com.github.success"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Suffix filter on string extension",
+      "filters": [
+        {
+          "suffix": {
+            "myext": "ext"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "tck.event",
+        "myext": "customext"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Suffix filter on missing string extension",
+      "filters": [
+        {
+          "suffix": {
+            "myext": "ext"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Exact filter (1)",
+      "filters": [
+        {
+          "exact": {
+            "id": "myId"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "/tck",
+        "type": "tck.event"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Exact filter  (2)",
+      "filters": [
+        {
+          "exact": {
+            "id": "myId"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "/tck",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Exact filter on string extension",
+      "filters": [
+        {
+          "exact": {
+            "myext": "customext"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "tck.event",
+        "myext": "customext"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Exact filter on missing string extension",
+      "filters": [
+        {
+          "exact": {
+            "myext": "customext"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter AND Suffix filter (1)",
+      "filters": [
+        {
+          "prefix": {
+            "id": "my"
+          }
+        },
+        {
+          "suffix": {
+            "source": ".ca"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://www.some-website.ca",
+        "type": "tck.event"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter AND Suffix filter (2)",
+      "filters": [
+        {
+          "prefix": {
+            "id": "my"
+          }
+        },
+        {
+          "suffix": {
+            "source": ".ca"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://www.some-website.com",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix filter AND Suffix filter (3)",
+      "filters": [
+        {
+          "prefix": {
+            "myext": "custom"
+          }
+        },
+        {
+          "suffix": {
+            "type": ".error"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "com.github.error",
+        "myext": "customext"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix AND Suffix filter (4)",
+      "filters": [
+        {
+          "prefix": {
+            "type": "example."
+          }
+        },
+        {
+          "prefix": {
+            "myext": "custom"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "tck-id",
+        "source": "/tck",
+        "type": "example.event.type"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix OR Suffix filter (1)",
+      "filters": [
+        {
+          "any": [
+            {
+              "prefix": {
+                "id": "my"
+              }
+            },
+            {
+              "suffix": {
+                "source": ".ca"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://www.some-website.ca",
+        "type": "tck.event"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix OR Suffix filter (2)",
+      "filters": [
+        {
+          "any": [
+            {
+              "prefix": {
+                "id": "my"
+              }
+            },
+            {
+              "suffix": {
+                "source": ".ca"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://www.some-website.com",
+        "type": "tck.event"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix OR Suffix filter (3)",
+      "filters": [
+        {
+          "any": [
+            {
+              "prefix": {
+                "id": "my"
+              }
+            },
+            {
+              "suffix": {
+                "source": ".ca"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "http://www.some-website.ca",
+        "type": "tck.event"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Prefix OR Suffix filter (4)",
+      "filters": [
+        {
+          "any": [
+            {
+              "prefix": {
+                "id": "my"
+              }
+            },
+            {
+              "suffix": {
+                "source": ".ca"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "http://www.some-website.com",
+        "type": "tck.event"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Disjunctive Normal Form (1)",
+      "filters": [
+        {
+          "any": [
+            {
+              "all": [
+                {
+                  "exact": {
+                    "id": "myId"
+                  }
+                },
+                {
+                  "suffix": {
+                    "type": ".success"
+                  }
+                }
+              ]
+            },
+            {
+              "all": [
+                {
+                  "exact": {
+                    "id": "notmyId"
+                  }
+                },
+                {
+                  "prefix": {
+                    "source": "http://"
+                  }
+                },
+                {
+                  "suffix": {
+                    "type": ".warning"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "/tck",
+        "type": "example.event.success"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Disjunctive Normal Form (2)",
+      "filters": [
+        {
+          "any": [
+            {
+              "all": [
+                {
+                  "exact": {
+                    "id": "myId"
+                  }
+                },
+                {
+                  "suffix": {
+                    "type": ".success"
+                  }
+                }
+              ]
+            },
+            {
+              "all": [
+                {
+                  "exact": {
+                    "id": "notmyId"
+                  }
+                },
+                {
+                  "prefix": {
+                    "source": "http://"
+                  }
+                },
+                {
+                  "suffix": {
+                    "type": ".warning"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "http://localhost.localdomain",
+        "type": "example.event.warning"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Disjunctive Normal Form (3)",
+      "filters": [
+        {
+          "any": [
+            {
+              "all": [
+                {
+                  "exact": {
+                    "id": "myId"
+                  }
+                },
+                {
+                  "suffix": {
+                    "type": ".success"
+                  }
+                }
+              ]
+            },
+            {
+              "all": [
+                {
+                  "exact": {
+                    "id": "notmyId"
+                  }
+                },
+                {
+                  "prefix": {
+                    "source": "http://"
+                  }
+                },
+                {
+                  "suffix": {
+                    "type": ".warning"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "https://localhost.localdomain",
+        "type": "example.event.warning"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Conjunctive Normal Form (1)",
+      "filters": [
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "myId"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".success"
+              }
+            }
+          ]
+        },
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "notmyId"
+              }
+            },
+            {
+              "prefix": {
+                "source": "https://"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".warning"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://localhost.localdomain",
+        "type": "example.event.warning"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Conjunctive Normal Form (2)",
+      "filters": [
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "myId"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".success"
+              }
+            }
+          ]
+        },
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "notmyId"
+              }
+            },
+            {
+              "prefix": {
+                "source": "https://"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".warning"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "http://localhost.localdomain",
+        "type": "example.event.success"
+      },
+      "expect": "match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Conjunctive Normal Form (3)",
+      "filters": [
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "myId"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".success"
+              }
+            }
+          ]
+        },
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "notmyId"
+              }
+            },
+            {
+              "prefix": {
+                "source": "https://"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".warning"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "notmyId",
+        "source": "http://localhost.localdomain",
+        "type": "example.event.warning"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Conjunctive Normal Form (4)",
+      "filters": [
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "myId"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".success"
+              }
+            }
+          ]
+        },
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "notmyId"
+              }
+            },
+            {
+              "prefix": {
+                "source": "https://"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".warning"
+              }
+            }
+          ]
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://localhost.localdomain",
+        "type": "example.event.success"
+      },
+      "expect": "no-match"
+    },
+    {
+      "name": "subscriptions_api_recreations.yaml/Conjunctive Normal Form (5)",
+      "filters": [
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "myId"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".success"
+              }
+            }
+          ]
+        },
+        {
+          "any": [
+            {
+              "exact": {
+                "id": "notmyId"
+              }
+            },
+            {
+              "prefix": {
+                "source": "https://"
+              }
+            },
+            {
+              "suffix": {
+                "type": ".warning"
+              }
+            }
+          ]
+        },
+        {
+          "exact": {
+            "myext": "customext"
+          }
+        }
+      ],
+      "event": {
+        "specversion": "1.0",
+        "id": "myId",
+        "source": "http://localhost.localdomain",
+        "type": "example.event.warning"
+      },
+      "expect": "no-match"
+    }
+  ],
+  "skipped": [
+    {
+      "name": "case_sensitivity.yaml/TRUE",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    },
+    {
+      "name": "case_sensitivity.yaml/true",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    },
+    {
+      "name": "case_sensitivity.yaml/tRuE",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    },
+    {
+      "name": "case_sensitivity.yaml/FALSE",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    },
+    {
+      "name": "case_sensitivity.yaml/false",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    },
+    {
+      "name": "case_sensitivity.yaml/FaLsE",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    },
+    {
+      "name": "case_sensitivity.yaml/String literals casing preserved",
+      "reason": "boolean/string literal expression, not expressible as exact/prefix/suffix"
+    }
+  ]
+}

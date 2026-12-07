@@ -1,14 +1,16 @@
 //! Every event type is spelled once, in `telco-events`; a type literal here is a type the
-//! catalogue does not know. Subscription patterns (with `*`) are not types.
+//! catalogue does not know. A prefix (ending in `.`) or an old `*` pattern is not a type, and the role types
+//! are declared once, in `roles.rs`.
 
-/// Literal `"de.telco.…"` strings without a `*` in `text`.
+/// Literal `"de.telco.…"` type strings in `text`.
 fn type_literals(text: &str) -> Vec<String> {
     text.match_indices("\"de.telco.")
         .filter_map(|(i, _)| {
             let rest = &text[i + 1..];
             let end = rest.find('"')?;
             let lit = &rest[..end];
-            (!lit.contains('*')).then(|| lit.to_owned())
+            (!lit.trim_end_matches('\\').ends_with('.') && !lit.contains('*'))
+                .then(|| lit.to_owned())
         })
         .collect()
 }
@@ -20,7 +22,7 @@ fn no_event_type_is_spelled_outside_the_catalogue() {
             let p = e.path();
             if p.is_dir() {
                 walk(&p, found);
-            } else if p.extension().is_some_and(|x| x == "rs") {
+            } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("roles.rs") {
                 let text = std::fs::read_to_string(&p).unwrap();
                 for lit in type_literals(&text) {
                     found.push(format!("{}: {lit}", p.display()));
@@ -40,9 +42,9 @@ fn no_event_type_is_spelled_outside_the_catalogue() {
 }
 
 #[test]
-fn the_guard_sees_a_type_and_lets_a_pattern_pass() {
+fn the_guard_sees_a_type_and_lets_a_prefix_pass() {
     assert_eq!(
-        type_literals(r#"x("de.telco.bill.sealed") y("de.telco.bill.*")"#),
+        type_literals(r#"x("de.telco.bill.sealed") y("de.telco.bill.")"#),
         ["de.telco.bill.sealed"]
     );
 }

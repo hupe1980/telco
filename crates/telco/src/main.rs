@@ -112,9 +112,13 @@ enum Command {
     },
     /// Follow contract, billing and usage events as they happen (Ctrl-C ends it).
     Listen {
-        /// Only these types: `bill.*`, `contract.ended`, `de.telco.subscription.*`.
-        #[arg(long = "types", value_delimiter = ',')]
+        /// Only these types: `bill` (every bill event), `contract.ended`, `de.telco.subscription.`.
+        #[arg(long = "type", value_delimiter = ',')]
         types: Vec<String>,
+        /// Only events matching this Subscriptions API filter list (JSON), e.g.
+        /// `[{"exact":{"subject":"contract/…"}}]`; with `--type`, both must match.
+        #[arg(long)]
+        filter: Option<String>,
         /// Print the envelopes as JSON, one per line.
         #[arg(long)]
         json: bool,
@@ -340,6 +344,7 @@ fn main() -> ExitCode {
         }
         Command::Listen {
             types,
+            filter,
             json,
             all,
             contractd,
@@ -363,8 +368,15 @@ fn main() -> ExitCode {
             } else {
                 WebhookSecret::Given(secret)
             };
+            let filters = match telco::listen::filters(&types, filter.as_deref()) {
+                Ok(f) => f,
+                Err(why) => {
+                    eprintln!("{} {why}", style.bad("✗"));
+                    return ExitCode::from(EXIT_FAILED);
+                }
+            };
             listen(
-                &types, json, all, contractd, billd, usaged, token, webhook, secret, style,
+                filters, json, all, contractd, billd, usaged, token, webhook, secret, style,
             )
         }
         Command::Events { command } => events(command, style),
@@ -1022,7 +1034,7 @@ fn events(command: EventsCommand, style: Style) -> ExitCode {
             }
         },
         EventsCommand::Asyncapi => {
-            print!("{}", telco::events::asyncapi_text());
+            print!("{}", telco::events::asyncapi_text(&[]));
             ExitCode::SUCCESS
         }
         EventsCommand::Schema {
@@ -1037,7 +1049,7 @@ fn events(command: EventsCommand, style: Style) -> ExitCode {
 
 #[allow(clippy::too_many_arguments, reason = "one argument per flag")]
 fn listen(
-    types: &[String],
+    filters: cloudevents_kit::filter::Filters,
     json: bool,
     all: bool,
     contractd: String,
@@ -1051,11 +1063,13 @@ fn listen(
     let Ok(rt) = tokio::runtime::Runtime::new() else {
         return ExitCode::from(EXIT_FAILED);
     };
-    let types: Vec<String> = types.iter().map(|t| telco::listen::pattern(t)).collect();
     let colour = style.colour();
-    let print = move |e: &telco_events::CloudEvent| {
+    let print = move |e: &cloudevents_kit::Event| {
         if json {
-            println!("{}", serde_json::to_string(e).unwrap_or_default());
+            println!(
+                "{}",
+                String::from_utf8_lossy(&cloudevents_kit::json::to_vec(e))
+            );
         } else {
             println!("{}", telco::listen::line(e, colour));
         }
@@ -1068,7 +1082,7 @@ fn listen(
             secret,
             &services,
             token.as_deref().unwrap_or_default(),
-            types,
+            filters,
             print,
             style,
         );
@@ -1081,7 +1095,7 @@ fn listen(
             ("usaged", usaged, "/usage/events"),
         ],
         &token.unwrap_or_default(),
-        &types,
+        &filters,
         all,
         print,
         style,
@@ -1096,8 +1110,8 @@ fn receive(
     secret: WebhookSecret,
     services: &[(&'static str, String)],
     token: &str,
-    types: Vec<String>,
-    print: impl Fn(&telco_events::CloudEvent) + Clone + Send + Sync + 'static,
+    filters: cloudevents_kit::filter::Filters,
+    print: impl Fn(&cloudevents_kit::Event) + Clone + Send + Sync + 'static,
     style: Style,
 ) -> ExitCode {
     use telco::listen::{self, Received};
@@ -1110,7 +1124,7 @@ fn receive(
             );
             return ExitCode::from(EXIT_FAILED);
         }
-        WebhookSecret::Given(Some(s)) => match telco_events::webhook::Secret::parse(&s) {
+        WebhookSecret::Given(Some(s)) => match standardwebhooks::Webhook::new(&s) {
             Ok(s) => Some(s),
             Err(why) => {
                 eprintln!("{} {why}", style.bad("✗"));
@@ -1136,7 +1150,7 @@ fn receive(
             let url = format!("http://{addr}/");
             let mut secrets = Vec::new();
             for (service, base) in services {
-                match listen::subscribe(&client, service, base, token, &name, &url, &types).await {
+                match listen::subscribe(&client, service, base, token, &name, &url, &filters).await {
                     Ok((r, s)) => {
                         registered.push(r);
                         secrets.push(s);
@@ -1157,11 +1171,11 @@ fn receive(
             );
             secrets
         };
-        let wanted = types;
+        let wanted = filters;
         let refused = style.bad("refused");
         let app = listen::receiver(secrets, listen::now_unix, move |r| match r {
             Received::Event(e) => {
-                if wanted.is_empty() || wanted.iter().any(|p| telco_events::matches(p, &e.kind)) {
+                if wanted.matches(&e) {
                     print(&e);
                 }
             }
@@ -1199,9 +1213,9 @@ fn follow(
     rt: &tokio::runtime::Runtime,
     services: [(&'static str, String, &str); 3],
     token: &str,
-    types: &[String],
+    filters: &cloudevents_kit::filter::Filters,
     all: bool,
-    print: impl Fn(&telco_events::CloudEvent),
+    print: impl Fn(&cloudevents_kit::Event),
     style: Style,
 ) -> ExitCode {
     use telco::listen::{self, Feed};
@@ -1222,16 +1236,16 @@ fn follow(
         eprintln!(
             "{} following contractd, billd and usaged{} — Ctrl-C ends it",
             style.ok("●"),
-            if types.is_empty() {
+            if filters.is_empty() {
                 String::new()
             } else {
-                format!(" ({})", types.join(", "))
+                format!(" ({filters})")
             }
         );
         loop {
             let mut batch = Vec::new();
             for (i, (feed, skip)) in feeds.iter_mut().enumerate() {
-                match listen::poll(&client, feed, token, types).await {
+                match listen::poll(&client, feed, token, filters).await {
                     Ok(events) => {
                         if !feed.up && said_waiting[i] {
                             eprintln!("{} {} answers again", style.ok("●"), feed.name);

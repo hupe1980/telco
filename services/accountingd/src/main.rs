@@ -69,7 +69,7 @@ async fn subcommand(command: &str, vars: &BTreeMap<String, String>) -> Result<()
 
 #[tokio::main]
 async fn main() -> Result<(), StartupError> {
-    tracing_subscriber::fmt().init();
+    telco_service::telemetry::init();
     let vars: BTreeMap<String, String> = std::env::vars().collect();
     if let Some(command) = std::env::args().nth(1) {
         return subcommand(&command, &vars).await;
@@ -173,7 +173,7 @@ mod tests {
             name: "preparer".into(),
             role: Role::Finance,
             secret: "example-preparer-key".into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         }];
         let origin = "https://billd.example/";
         let private = "example-private-close-reader";

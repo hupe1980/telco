@@ -31,6 +31,11 @@ fn order(reference: &str) -> Value {
     })
 }
 
+async fn of_type(c: &common::Ctx, kind: &str) -> Value {
+    let filter = telco_service::testing::of_type(kind);
+    c.call("GET", &format!("/events?{filter}"), None).await.1
+}
+
 async fn count(c: &common::Ctx, table: &str) -> i64 {
     let sql = match table {
         "customers" => "SELECT count(*) FROM customers",
@@ -95,9 +100,7 @@ async fn a_sold_contract_is_taken_once_and_every_event_names_the_order() {
         )
         .await;
     assert_eq!(s, StatusCode::OK, "{v}");
-    let (_, feed) = c
-        .call("GET", "/events?types=de.telco.subscription.activated", None)
-        .await;
+    let feed = of_type(&c, "de.telco.subscription.activated").await;
     assert_eq!(feed["events"][0]["orderref"], "SHOP-2026-0042", "{feed}");
 
     // The same order again: the first answer, nothing new.
@@ -142,9 +145,7 @@ async fn a_sold_contract_is_taken_once_and_every_event_names_the_order() {
     }
     // Customers made directly carry no order.
     c.signup().await;
-    let (_, feed) = c
-        .call("GET", "/events?types=de.telco.customer.created", None)
-        .await;
+    let feed = of_type(&c, "de.telco.customer.created").await;
     assert!(
         feed["events"]
             .as_array()

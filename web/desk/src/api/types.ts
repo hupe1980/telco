@@ -124,7 +124,8 @@ export type BookDiff = {
 export type Webhook = {
   name: string;
   url: string;
-  types: string[];
+  /** CloudEvents Subscriptions API filters; all must match, empty means every event. */
+  filters: Filter[];
   owner: string | null;
   configured: boolean;
   pending: number;
@@ -180,3 +181,6 @@ export type SignupAnswer = {
   subscriptions: { id: string; plan: string; state: string }[];
   request_digest: string;
 };
+
+/** One Subscriptions API filter, as the services store it (canonical form). */
+export type Filter = { [dialect: string]: unknown };

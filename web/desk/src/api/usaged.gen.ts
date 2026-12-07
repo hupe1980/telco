@@ -297,8 +297,8 @@ export interface operations {
             query?: {
                 after?: number;
                 limit?: number;
-                types?: string;
-                subjects?: string;
+                /** @description A CloudEvents Subscriptions API filter list as URL-encoded JSON */
+                filter?: string;
             };
             header?: never;
             path?: never;

@@ -155,22 +155,6 @@ pub const OPEN: &[&str] = &[
 /// The `OpenAPI` 3.1 description of [`ROUTES`].
 pub const OPENAPI: &str = include_str!("../../openapi.yaml");
 
-/// Shared profiles contractd takes, under any event type, routed by their `dataschema`.
-pub const CONSUMES: &[feed::Profile] = &[
-    feed::Profile {
-        name: "appointment@1",
-        dataschema: appointments::PROFILE,
-        meaning: "A field visit was agreed (confirmed), done (completed), failed or called off (cancelled): evidence for the § 58 Abs. 4 TKG case it names in client_reference. Members the profile gained later are ignored.",
-        route: "POST /appointment-cases/{id}/evidence",
-    },
-    feed::Profile {
-        name: "erasure@1",
-        dataschema: telco_service::roles::ERASURE,
-        meaning: "Another role erased a person: the customers whose hand-over that sender made are erased, and the answer is a de.telco.erasure.confirmed (erased, retained, pending until the last contract ends, or none-held).",
-        route: "POST /inbox",
-    },
-];
-
 fn appointment_routes() -> Router<AppState> {
     Router::new()
         .route(
@@ -308,9 +292,9 @@ async fn openapi() -> impl IntoResponse {
 async fn event_types(State(s): State<AppState>) -> Json<serde_json::Value> {
     Json(feed::catalogue(
         &s.hub,
-        telco_service::roles::EMITTED,
+        crate::roles::EMITTED,
         &[],
-        CONSUMES,
+        crate::profiles::CONTRACTD,
     ))
 }
 

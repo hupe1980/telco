@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.3.0 — 2026-12-07
+
+A hard cut: recreate a local database with `just db-reset`, and update subscribers,
+keys and `TELCO_SUBSCRIBER_*` configuration as below.
+
+### Added
+
+- `telco-service` is published: build your own service with telco's keys, problems,
+  outbox, feed, Standard Webhooks delivery and inbox, probes and metrics. Guide and
+  example service: [Build a service](https://hupe1980.github.io/telco/docs/build-a-service/).
+- CloudEvents Subscriptions API filters (`exact`, `prefix`, `suffix`, `all`, `any`,
+  `not`, `sql`) on the feed (`?filter=`), on webhooks (`filters`) and on configured
+  subscribers (`TELCO_SUBSCRIBER_<NAME>_FILTERS`).
+- `telco listen --filter`; `--type` takes a full type or a prefix.
+- `appointment@1` evidence takes `sequence`; contractd decides each case in the
+  sender's sequence order, not in recording order (`422 appointment.sequence`).
+- Structured logs with `LOG_FORMAT=json` (the default in the image); `RUST_LOG` filters.
+
+### Changed
+
+- **Breaking:** `telco-events` without features is the `no_std` catalogue (`find`, `all`,
+  `SCHEMA_BASE`); `serde` adds the payloads, `envelope` builds and opens envelopes through
+  `cloudevents-kit`. `CloudEvent`, `envelope()`, `describe`, `dataschema` and the
+  `*` pattern matcher are gone.
+- **Breaking:** webhooks take `filters` instead of `types`; a key's scope (the fourth
+  field of `TELCO_API_KEYS`) lists full types or prefixes ending in `.`, and `*` is refused.
+- **Breaking:** signing and verification use the `standardwebhooks` crate; the
+  `telco_events::webhook` module is removed.
+- **Breaking:** metrics are `telco_http_server_requests_total` and
+  `telco_http_server_request_duration_seconds`; `TELCO_LOG` is now `RUST_LOG`.
+- The role contracts (`erasure@1`, `order@1`, `product-lifecycle@1`) live in contractd;
+  the published crates name no external stack.
+- Built on `billing` 0.20, `en16931` 0.13 and `agentplane` 0.62.
+
 ## 0.2.0 — 2026-12-04
 
 Recreate a local database with `just db-reset`: the schemas of contractd, billd and the ledger changed.

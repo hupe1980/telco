@@ -1,6 +1,7 @@
 //! `POST /customers/{id}/erasure` (an operator) and `POST /inbox` (another role's
 //! `erasure@1`, signed with that sender's own secret).
 
+use crate::roles;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -9,7 +10,7 @@ use serde_json::{Value, json};
 use telco_service::auth::Caller;
 use telco_service::inbox::{self, Outcome as Taken};
 use telco_service::problem::Problem;
-use telco_service::{roles, webhook};
+use telco_service::webhook;
 
 use super::{AppState, Body, Id};
 use crate::erasure::{self, Command, Erasure, Incoming, Outcome};
@@ -82,8 +83,8 @@ pub async fn receive(
         return Ok(Json(json!({ "outcome": Taken::Duplicate })));
     }
     let mut answer = Value::Null;
-    let taken = if event.dataschema == roles::ERASURE {
-        let incoming: Incoming = serde_json::from_value(event.data.clone()).map_err(|_| {
+    let taken = if event.dataschema() == Some(roles::ERASURE) {
+        let incoming: Incoming = event.data_as().map_err(|_| {
             Problem::invalid("request.invalid", "the data is not an erasure@1 document")
         })?;
         incoming.check()?;

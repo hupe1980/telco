@@ -37,31 +37,20 @@ pub fn write_schemas(dir: &Path) -> Result<usize, String> {
     Ok(telco_events::ALL.len())
 }
 
-/// The role-contract types telco emits, all from contractd: type, the shared profile's
-/// URN (the event's `dataschema`), meaning. `telco-service`'s tests hold it equal to the
-/// list the services emit.
-pub const ROLES: &[(&str, &str, &str)] = &[
-    (
-        "de.telco.customer.erased",
-        "urn:open-utility-stack:erasure:1",
-        "A customer's personal data was erased; consumers erase or anonymise their copies.",
-    ),
-    (
-        "de.telco.erasure.confirmed",
-        "urn:open-utility-stack:erasure:1#/$defs/Confirmation",
-        "telco's answer to another role's erasure: erased, retained, pending or none-held.",
-    ),
-    (
-        "de.telco.order.changed",
-        "urn:open-utility-stack:order:1",
-        "A signup hand-over was acknowledged, is in progress, completed, partly done, failed or cancelled.",
-    ),
-    (
-        "de.telco.product.changed",
-        "urn:open-utility-stack:product-lifecycle:1",
-        "A contract was created, became active, is terminating, ended or was voided.",
-    ),
-];
+/// A type outside the catalogue that a service declares and emits: its `type`, the URI
+/// of its data's schema (`dataschema`), one sentence, and the catalogue source it comes
+/// from (`telco_events::sources::CONTRACTD`).
+#[derive(Debug, Clone, Copy)]
+pub struct Declared<'a> {
+    /// The `type`.
+    pub name: &'a str,
+    /// The schema of `data`.
+    pub dataschema: &'a str,
+    /// One sentence.
+    pub meaning: &'a str,
+    /// The emitting service's catalogue source.
+    pub source: &'a str,
+}
 
 /// The `source` a service's events may carry: the catalogue's URN, or the service under
 /// the deployment's `TELCO_SOURCE`.
@@ -116,8 +105,8 @@ fn message(t: &telco_events::Type, webhook: bool) -> serde_json::Value {
         t.name,
         t.meaning,
         t.source,
-        &telco_events::dataschema(t.name),
-        &json!({ "$ref": telco_events::dataschema(t.name) }),
+        t.dataschema,
+        &json!({ "$ref": t.dataschema }),
     );
     if webhook {
         message["headers"] = json!({"$ref":"#/components/schemas/webhook-headers"});
@@ -125,13 +114,21 @@ fn message(t: &telco_events::Type, webhook: bool) -> serde_json::Value {
     message
 }
 
-/// The published event contract, including webhook deliveries and the usage cursor feed.
+/// The event contract of telco's own types, including webhook deliveries and the usage
+/// cursor feed.
+#[must_use]
+pub fn asyncapi() -> serde_json::Value {
+    asyncapi_with(&[])
+}
+
+/// [`asyncapi`] with the types outside the catalogue that a deployment's services
+/// declare, each with its own `dataschema`.
 #[must_use]
 #[allow(
     clippy::too_many_lines,
     reason = "one JSON document, read top to bottom"
 )]
-pub fn asyncapi() -> serde_json::Value {
+pub fn asyncapi_with(declared: &[Declared<'_>]) -> serde_json::Value {
     use serde_json::{Map, Value, json};
     let mut messages = Map::new();
     let mut refs = Vec::new();
@@ -151,18 +148,19 @@ pub fn asyncapi() -> serde_json::Value {
             messages.insert(key, message(t, true));
         }
     }
-    for (name, urn, meaning) in ROLES {
-        let key = name
+    for d in declared {
+        let key = d
+            .name
             .strip_prefix("de.telco.")
-            .unwrap_or(name)
+            .unwrap_or(d.name)
             .replace('.', "-");
         refs.push(json!({"$ref":format!("#/channels/webhook/messages/{key}")}));
         let mut message = envelope_message(
-            name,
-            meaning,
-            telco_events::sources::CONTRACTD,
-            urn,
-            &json!({ "type": "object", "description": "The shared profile's document; see open-utility-stack contracts." }),
+            d.name,
+            d.meaning,
+            d.source,
+            d.dataschema,
+            &json!({ "type": "object", "description": "The document its dataschema names." }),
         );
         message["headers"] = json!({"$ref":"#/components/schemas/webhook-headers"});
         messages.insert(key, message);
@@ -173,7 +171,7 @@ pub fn asyncapi() -> serde_json::Value {
         "info": {
             "title": "telco events",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed. Each service's source is urn:telco:<service>, or <TELCO_SOURCE>/<service> when the deployment names its tenant. contractd also emits the open-utility-stack role contracts erasure@1, order@1 and product-lifecycle@1, each with its profile's URN as dataschema.",
+            "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed. Each service's source is urn:telco:<service>, or <TELCO_SOURCE>/<service> when the deployment names its tenant. A type outside the catalogue carries its own dataschema.",
             "license": { "name": "MIT OR Apache-2.0" },
             "externalDocs": { "url": "https://hupe1980.github.io/telco/docs/webhooks/" }
         },
@@ -216,11 +214,11 @@ pub fn asyncapi() -> serde_json::Value {
                         "id": { "type": "string", "maxLength": 256, "description": "With source, what a subscriber de-duplicates on; telco writes a UUID." },
                         "source": str_,
                         "type": str_,
-                        "subject": { "type": "string", "description": "On telco's own types always the aggregate: contract/{id}, bill/{id}, …. A role contract follows the open-utility-stack envelope table: product.id (product-lifecycle@1), client_reference (order@1, erasure@1 when set; never the person), the erasure's id (erasure@1 confirmation)." },
+                        "subject": { "type": "string", "description": "On telco's own types always the aggregate: contract/{id}, bill/{id}, …. A type outside the catalogue sets it as its contract says, and may leave it out." },
                         "time": { "type": "string", "format": "date-time" },
                         "datacontenttype": { "const": "application/json" },
-                        "dataschema": { "type": "string", "format": "uri", "description": "telco's schema with its major (…/schemas/events/v1/<type>.json), or a role contract's URN." },
-                        "partitionkey": { "type": "string", "description": "Events with one key are in order. On telco's own types always equal to subject; a role contract follows the open-utility-stack envelope table (product.id, the order's client_reference), and erasure@1 has none." },
+                        "dataschema": { "type": "string", "format": "uri", "description": "telco's schema with its major (…/schemas/events/v1/<type>.json), or the URI a type outside the catalogue declares." },
+                        "partitionkey": { "type": "string", "description": "Events with one key are in order. On telco's own types always equal to subject; a type outside the catalogue sets it as its contract says, and may leave it out." },
                         "dataclassification": { "enum": ["public", "internal", "confidential", "restricted"] },
                         "dataregulation": { "const": "GDPR" },
                         "datacategory": { "enum": ["standard", "sensitive", "special-category"] },
@@ -247,10 +245,10 @@ pub fn asyncapi() -> serde_json::Value {
     })
 }
 
-/// [`asyncapi`] as the committed file holds it: pretty JSON and a final newline.
+/// [`asyncapi_with`] as a file holds it: pretty JSON and a final newline.
 #[must_use]
-pub fn asyncapi_text() -> String {
-    let mut document = asyncapi();
+pub fn asyncapi_text(declared: &[Declared<'_>]) -> String {
+    let mut document = asyncapi_with(declared);
     document.sort_all_objects();
     serde_json::to_string_pretty(&document).unwrap_or_default() + "\n"
 }

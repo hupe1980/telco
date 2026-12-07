@@ -43,7 +43,7 @@ Each daemon serves these on its operations listener (`TELCO_OPS_LISTEN`, default
 | `GET /readyz` | 200 when the database answers, otherwise 503 `database: unavailable`. Route on this one |
 | `GET /metrics` | OpenMetrics text (`application/openmetrics-text; version=1.0.0`) |
 
-Metrics: `telco_http_requests_total{service,route,method,status}`, `telco_http_request_duration_seconds{service,route,method}` (histogram; `route` is the template such as `/contracts/{id}`, or `unmatched`), and, read at scrape time, `telco_outbox_pending_events{service,subscriber}` and `telco_delivery_failures{service,subscriber}` (consecutive failures). No label carries a path, id, account or address. `<service> healthcheck` asks `/readyz` (for container probes). contractd's authenticated `GET /status` shows the business date, the clock and each subscriber's backlog.
+Metrics: `telco_http_server_requests_total{service,route,method,status}`, `telco_http_server_request_duration_seconds{service,route,method}` (histogram; `route` is the template such as `/contracts/{id}`, or `unmatched`), and, read at scrape time, `telco_outbox_pending_events{service,subscriber}` and `telco_delivery_failures{service,subscriber}` (consecutive failures). No label carries a path, id, account or address. `<service> healthcheck` asks `/readyz` (for container probes). contractd's authenticated `GET /status` shows the business date, the clock and each subscriber's backlog.
 
 ### Configuration
 
@@ -55,7 +55,7 @@ Metrics: `telco_http_requests_total{service,route,method,status}`, `telco_http_r
 | `TELCO_DATABASE_URL` | The runtime role (`<service>_app`): DML on its own schema only |
 | `TELCO_MIGRATION_URL` | The owner role (`<service>_owner`). When set, the schema is applied and the runtime role granted |
 | `TELCO_RUNTIME_ROLE` | Default: the service name + `_app` |
-| `TELCO_API_KEYS` / `TELCO_API_KEYS_FILE` | Named keys, `;`- or line-separated: `name role secret [patterns]`; secrets of at least 16 characters. See [Keys and roles](#keys-and-roles) |
+| `TELCO_API_KEYS` / `TELCO_API_KEYS_FILE` | Named keys, `;`- or line-separated: `name role secret [scope]`; secrets of at least 16 characters. See [Keys and roles](#keys-and-roles) |
 | `TELCO_WEBHOOK_KEY` | Master key for webhook secrets (≥ 32 bytes); webhooks need it |
 | `TELCO_CLOCK` | `system` (the Europe/Berlin date) or `test:YYYY-MM-DD` |
 | `TELCO_ENVIRONMENT` | `production` (default; refuses a test clock and plain-http links), `development` or `test` |
@@ -63,6 +63,8 @@ Metrics: `telco_http_requests_total{service,route,method,status}`, `telco_http_r
 | `TELCO_OPERATOR` | **Required.** TOML file with the operator every document names ([example](../../examples/operator.example.toml)); a field § 62 TKG or § 14 UStG requires that is missing stops the start |
 | `TELCO_PUBLIC_PLANS` | Pinned tariffs for billd's anonymous `/mcp/public`, comma-separated. Default empty |
 | `TELCO_MCP` | `on` enables the [MCP tools](#mcp). Default off |
+| `RUST_LOG` | What is logged, as a `tracing` filter. Default `info,sqlx::postgres::notice=warn` |
+| `LOG_FORMAT` | `text` (default) or `json`, one object per line; the image sets `json` |
 
 contractd:
 
@@ -71,7 +73,7 @@ contractd:
 | `TELCO_RENEWAL_NOTICE_LEAD_DAYS` | Default 30 |
 | `TELCO_SUBSCRIBERS` | Where events go: `billd=https://billd.example/inbox,crm=…` |
 | `TELCO_SUBSCRIBER_<NAME>_SECRET` (or `…_SECRET_FILE`) | Signing secret per subscriber: `whsec_` + base64, or at least 32 bytes |
-| `TELCO_SUBSCRIBER_<NAME>_TYPES` | Optional type patterns, e.g. `de.telco.contract.*` |
+| `TELCO_SUBSCRIBER_<NAME>_FILTERS` | Optional [Subscriptions API filters](@/docs/webhooks.md#1-register) as JSON, e.g. `[{"prefix":{"type":"de.telco.contract."}}]` |
 | `TELCO_CONTRACTD_INBOX_<SENDER>` (or `…_FILE`) | A sender's `whsec_…` secrets for `POST /inbox`, comma-separated. [Another system's erasure](@/docs/erasure.md#another-system-s-erasure) |
 
 billd:
@@ -181,7 +183,7 @@ TELCO_API_KEYS="desk operator $DESK_KEY; crm integration $CRM_KEY contract,custo
 | `customer:<account-uuid>` | One account's portal, invoices, itemisation, prepaid wallet and meters; held by the customer portal |
 | `carrier` | Its own orders and S/PRI messages. [Open-access provisioning](@/docs/open-access.md) |
 
-A missing or wrong token is `401 auth.missing` with a Bearer challenge; a role that may not call the route is `403 auth.forbidden`, naming the key, its role and the route. Optional patterns (`contract,customer.moved`; a bare aggregate means all its types) limit the events a key sees on `GET /events` and on its webhooks; no pattern grants all. Keys are compared in constant time and never logged.
+A missing or wrong token is `401 auth.missing` with a Bearer challenge; a role that may not call the route is `403 auth.forbidden`, naming the key, its role and the route. An optional scope limits the events a key reads on `GET /events` and on its webhooks: comma-separated full types (`de.telco.customer.moved`) or prefixes ending in `.` (`de.telco.contract.`); none grants all. Keys are compared in constant time and never logged.
 
 ### Rotate an API credential
 
@@ -195,7 +197,7 @@ export TELCO_API_KEYS="${TELCO_API_KEYS:?existing entries required}; crm integra
 2. Switch the client to the new secret. Its webhooks still belong to `crm`, and an idempotent retry still returns its original answer.
 3. Remove the old entry and roll out again; the old secret then gets `401 auth.missing`.
 
-Inline and `TELCO_API_KEYS_FILE` entries are validated together: every secret is unique, and entries sharing a name must have the same role and patterns.
+Inline and `TELCO_API_KEYS_FILE` entries are validated together: every secret is unique, and entries sharing a name must have the same role and scope.
 
 ### Retrying safely
 
@@ -231,6 +233,7 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="webhook.limit"></a>`webhook.limit` | 409 | A key owns at most 20 webhooks |
 | <a id="webhook.unconfigured"></a>`webhook.unconfigured` | 503 | The service has no `TELCO_WEBHOOK_KEY` |
 | <a id="webhook.orphaned"></a>`webhook.orphaned` | 409 | The key that owns the webhook is not configured |
+| <a id="webhook.filters"></a>`webhook.filters` | 422 | A filter is not valid CloudEvents Subscriptions JSON; the pointer names it |
 | <a id="signup.conflict"></a>`signup.conflict` | 409 | The order reference was signed up with another request; the same request again gets the first answer |
 | <a id="contract.term-too-long"></a>`contract.term-too-long` | 422 | § 56 Abs. 1 TKG |
 | <a id="contract.notice-too-long"></a>`contract.notice-too-long` | 422 | § 309 Nr. 9 lit. c BGB |
@@ -382,6 +385,7 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="appointment.ineligible"></a>`appointment.ineligible` | 422 | The workflow covers consumer contracts with a verified fixed monthly fee. |
 | <a id="appointment.invalid"></a>`appointment.invalid` | 422 | Check the binding, tariff reference, or the `appointment@1` member the pointer names. |
 | <a id="appointment.sender"></a>`appointment.sender` | 403 | The reporting credential is assigned to a different visit. |
+| <a id="appointment.sequence"></a>`appointment.sequence` | 422 | `sequence` is 1 to 32 digits, zero-padded to one width per `client_reference`. |
 | <a id="appointment.subject"></a>`appointment.subject` | 422 | `subject` and `data.client_reference` must both be the case ID in the path. |
 | <a id="appointment.zone"></a>`appointment.zone` | 422 | Give the visit day in `Europe/Berlin`. |
 

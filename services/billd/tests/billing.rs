@@ -869,7 +869,7 @@ async fn sealed_bill_evidence_and_replays_stay_bound_to_the_original_account() {
             name: "portal".into(),
             role: Role::Customer(owner),
             secret: common::TOKEN.into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         }]));
         billd::router(c.billd_state.clone(), keys, None)
     };

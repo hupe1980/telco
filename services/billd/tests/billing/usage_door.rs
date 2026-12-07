@@ -62,7 +62,7 @@ async fn dispute(c: &common::Ctx, bill: &str, line: &Value, account: &str) -> Uu
         name: "customer".into(),
         role: Role::Customer(account.parse().unwrap()),
         secret: "customer-secret-key".into(),
-        patterns: vec![],
+        scope: telco_service::filter::Scope::ALL,
     });
     let app = billd::router(c.billd_state.clone(), keys, None);
     let id = Uuid::now_v7();
@@ -150,7 +150,7 @@ async fn a_real_switch_call_reaches_the_invoice_and_statement_then_expires_after
         name: "reader".into(),
         role: Role::Customer(account.parse().unwrap()),
         secret: "customer-secret-key".into(),
-        patterns: vec![],
+        scope: telco_service::filter::Scope::ALL,
     });
     let app = usaged::router(state.clone(), keys.clone());
     json_call(&app,"PUT",&format!("/evn/preferences/{sub}"),common::TOKEN,Some(json!({"mode":"shortened","include_bundled":true,"declaration":"household_informed","evidence_ref":Uuid::now_v7()}))).await;

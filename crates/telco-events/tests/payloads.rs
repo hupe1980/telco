@@ -1,9 +1,10 @@
 //! The payloads are the contract: one per type, strict, free of personal data, and the
 //! only way to make an event.
 
-use telco_events::{
-    ALL, CloudEvent, DataError, Event, Payload, bill, contract, customer, validate,
-};
+#![cfg(feature = "envelope")]
+
+use telco_events::envelope::{Envelope, Required, data_as};
+use telco_events::{ALL, DataError, Event, Payload, bill, contract, customer, validate};
 use uuid::Uuid;
 
 fn id(n: u128) -> Uuid {
@@ -57,25 +58,31 @@ fn reading_the_wrong_type_is_refused() {
         renewed_on: time::macros::date!(2028 - 10 - 01),
         rule: "DE-TKG-56-3-renewed".into(),
     });
-    let e = telco_events::envelope(
-        telco_events::sources::CONTRACTD,
-        id(3),
-        p.kind().to_owned(),
-        format!("contract/{}", id(2)),
-        time::OffsetDateTime::UNIX_EPOCH,
-        time::macros::date!(2028 - 10 - 01),
-        p.data().clone(),
-    );
-    let back: contract::Renewed = e.data().unwrap();
+    let aggregate = format!("contract/{}", id(2));
+    let event_id = id(3).to_string();
+    let e = Envelope::new(
+        &p,
+        &aggregate,
+        Required {
+            source: telco_events::sources::CONTRACTD,
+            id: &event_id,
+            time: time::OffsetDateTime::UNIX_EPOCH,
+            business_date: time::macros::date!(2028 - 10 - 01),
+            correlation: None,
+            actor: None,
+        },
+    )
+    .build()
+    .unwrap();
+    let back: contract::Renewed = data_as(&e).unwrap();
     assert_eq!(back.rule, "DE-TKG-56-3-renewed");
     assert_eq!(
-        e.data::<bill::Sealed>(),
+        data_as::<bill::Sealed>(&e),
         Err(DataError::WrongType {
             expected: bill::SEALED,
             found: contract::RENEWED.into()
         })
     );
-    let _: &CloudEvent = &e;
     assert_eq!(<contract::Renewed as Event>::TYPE, contract::RENEWED);
 }
 

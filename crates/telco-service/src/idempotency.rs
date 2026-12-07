@@ -93,7 +93,7 @@ pub async fn remember(State(pool): State<PgPool>, req: Request, next: Next) -> R
     // Bind the saved response to the authorization that produced it.
     let mut h = Sha256::new();
     if let Some(c) = parts.extensions.get::<Caller>() {
-        let scope = serde_json::json!([c.role, c.patterns]).to_string();
+        let scope = serde_json::json!([c.role, c.scope]).to_string();
         h.update(scope);
         h.update([0]);
     }

@@ -79,7 +79,7 @@ async fn scoped_customer_access(c: &common::Ctx, account: &str, path: &str) {
         name: name.into(),
         role: Role::Customer(id),
         secret: format!("{name}-customer-test-token"),
-        patterns: Vec::new(),
+        scope: telco_service::filter::Scope::ALL,
     });
     let router = billd::router(
         c.billd_state.clone(),

@@ -6,8 +6,10 @@ Instructions for coding agents working in this repository. People: see CONTRIBUT
 
 telco: telecom billing for operators in Germany, as a toolkit. Published crates:
 `crates/telco-core` (pure rating and contract law), `crates/telco-events` (the event
-contract), `crates/telco-render` (HTML, PDF, e-invoice) and `crates/telco` (the `telco`
-CLI). Replaceable services on the unpublished scaffold `crates/telco-service`:
+catalogue and envelope), `crates/telco-render` (HTML, PDF, e-invoice), `crates/telco` (the
+`telco` CLI) and `crates/telco-service` (the service shell; its example is
+`examples/notice.rs`). Published crates name no external stack (`check-neutral`); the
+role contracts live in `services/contractd`. Replaceable services on the shell:
 `contractd` 9401, `billd` 9402, `usaged` 9403, `accountingd` 9404, `chargingd` 9405,
 the stateless customer gateway `portald` 9406 and the optional billing investigator
 `agentd` 9408 (all under `services/`). The Desk (`web/desk`, React) and the customer kit

@@ -53,7 +53,7 @@ fn network_keys() -> telco_service::auth::Keys {
         name: "foreign-network".into(),
         role: Role::ChargingClient,
         secret: "foreign-charging-client".into(),
-        patterns: Vec::new(),
+        scope: telco_service::filter::Scope::ALL,
     });
     keys
 }

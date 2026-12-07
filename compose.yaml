@@ -15,12 +15,12 @@ x-telco: &telco
 x-env: &env
   TELCO_ENVIRONMENT: development
   # The Desk's key, and a scoped integration key to try roles and webhooks with.
-  TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 contract,customer; fieldlink field dev-fieldlink-token-0123456789"
+  TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789"
   TELCO_WEBHOOK_KEY: dev-webhook-key-0123456789-abcdef
   TELCO_CLOCK: ${TELCO_CLOCK:-test:2026-10-01}
   TELCO_OPERATOR: deploy/operator.example.toml
   TELCO_MCP: "on"
-  TELCO_LOG: info,sqlx::postgres::notice=warn
+  RUST_LOG: info,sqlx::postgres::notice=warn
 
 services:
   postgres:
@@ -45,7 +45,7 @@ services:
     entrypoint: ["/usr/local/bin/contractd"]
     environment:
       <<: *env
-      TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 contract,customer; fieldlink field dev-fieldlink-token-0123456789; billd booking dev-posting-token-0123456789; bill-source billing-source dev-billing-source-0123456789; fault-desk fault-desk dev-fault-desk-0123456789; ${TELCO_CUSTOMER_KEY:-}"
+      TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789; billd booking dev-posting-token-0123456789; bill-source billing-source dev-billing-source-0123456789; fault-desk fault-desk dev-fault-desk-0123456789; ${TELCO_CUSTOMER_KEY:-}"
       TELCO_ACCOUNTINGD_URL: http://accountingd:9404
       TELCO_ACCOUNTINGD_TOKEN: dev-outage-receipt-0123456789
       TELCO_LISTEN: 0.0.0.0:9401
@@ -83,7 +83,7 @@ services:
     entrypoint: ["/usr/local/bin/billd"]
     environment:
       <<: *env
-      TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 contract,customer; fieldlink field dev-fieldlink-token-0123456789; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789; ${TELCO_CUSTOMER_KEY:-}"
+      TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789; ${TELCO_CUSTOMER_KEY:-}"
       TELCO_LISTEN: 0.0.0.0:9402
       TELCO_DATABASE_URL: postgres://billd_app:billd_app@postgres:5432/telco
       TELCO_MIGRATION_URL: postgres://billd_owner:billd_owner@postgres:5432/telco

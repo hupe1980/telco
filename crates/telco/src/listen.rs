@@ -7,16 +7,75 @@
 
 use std::time::Duration;
 
-use telco_events::CloudEvent;
-use telco_events::webhook::{self, Secret};
+use cloudevents_kit::Event as CloudEvent;
+use cloudevents_kit::filter::{Filter, Filters};
+use standardwebhooks::Webhook;
 
 /// How often the feeds are asked.
 pub const POLL: Duration = Duration::from_millis(500);
 
-/// `bill` and `bill.*` are short for `de.telco.bill.*` (see [`telco_events::expand`]).
-#[must_use]
-pub fn pattern(p: &str) -> String {
-    telco_events::expand(p)
+/// One `--type` as a filter on `type`: `bill` (or `bill.*`) is the prefix
+/// `de.telco.bill.`, `contract.ended` the exact `de.telco.contract.ended`; a full type
+/// (`de.…`) is exact, or a prefix when it ends in `.` or `.*`.
+///
+/// # Errors
+/// A type that is not one.
+pub fn type_filter(t: &str) -> Result<Filter, String> {
+    let t = t.trim();
+    let full = if t.starts_with("de.") {
+        t.to_owned()
+    } else {
+        format!("de.telco.{t}")
+    };
+    let (value, prefix) = match full.strip_suffix(".*").or_else(|| full.strip_suffix('.')) {
+        Some(stem) => (format!("{stem}."), true),
+        None if !t.contains('.') => (format!("{full}."), true),
+        None => (full, false),
+    };
+    // `*` or `de.telco.` would be every event: leave `--type` out for that.
+    let ok = !t.is_empty()
+        && value != "de.telco."
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b));
+    if !ok {
+        return Err(format!(
+            "`{t}` is not a type such as bill or contract.ended"
+        ));
+    }
+    if prefix {
+        Filter::prefix("type", &value)
+    } else {
+        Filter::exact("type", &value)
+    }
+    .map_err(|e| format!("`{t}`: {e}"))
+}
+
+/// `--type` and `--filter` as one filter list: any of the types, and every filter.
+///
+/// # Errors
+/// What is wrong with a type or the filter, in one sentence.
+pub fn filters(types: &[String], filter: Option<&str>) -> Result<Filters, String> {
+    let mut all: Vec<Filter> = match filter {
+        Some(json) => Filters::parse(json)
+            .map_err(|e| format!("--filter: {e}"))?
+            .iter()
+            .cloned()
+            .collect(),
+        None => Vec::new(),
+    };
+    if !types.is_empty() {
+        let any = types
+            .iter()
+            .map(|t| type_filter(t))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut any = any.into_iter();
+        all.push(match (any.next(), any.len()) {
+            (Some(one), 0) => one,
+            (first, _) => Filter::any(first.into_iter().chain(any)).map_err(|e| e.to_string())?,
+        });
+    }
+    Ok(Filters::new(all))
 }
 
 /// Text from an event, safe for a terminal: control characters are shown escaped, so a
@@ -63,19 +122,26 @@ fn colour(aggregate: &str) -> &'static str {
 /// `14:02:11 02.11.2027  bill.sealed   bill/…de6ba4c9   kind=invoice number=RE-2027-000023`
 #[must_use]
 pub fn line(e: &CloudEvent, colour_on: bool) -> String {
-    let kind = escape(e.kind.strip_prefix("de.telco.").unwrap_or(&e.kind));
+    let kind = escape(e.ty().strip_prefix("de.telco.").unwrap_or(e.ty()));
     let aggregate = kind.split('.').next().unwrap_or_default().to_owned();
-    let clock = e.time.get(11..19).unwrap_or(&e.time);
-    let day = match e.businessdate.split('-').collect::<Vec<_>>()[..] {
+    let time = e.time().map(|t| t.as_str().to_owned()).unwrap_or_default();
+    let clock = time.get(11..19).unwrap_or(&time);
+    let businessdate = e
+        .extension("businessdate")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    let day = match businessdate.split('-').collect::<Vec<_>>()[..] {
         [y, m, d] => format!("{d}.{m}.{y}"),
-        _ => e.businessdate.clone(),
+        _ => businessdate.to_owned(),
     };
-    let subject = e.subject.as_deref().unwrap_or("—");
+    let subject = e.subject().unwrap_or("—");
     let subject = match subject.split_once('/') {
         Some((a, id)) => format!("{a}/{}", short(id)),
         None => subject.to_owned(),
     };
-    let mut ordered = e.data.clone();
+    let mut ordered = e
+        .data_as::<serde_json::Value>()
+        .unwrap_or(serde_json::Value::Null);
     ordered.sort_all_objects();
     let data = match &ordered {
         serde_json::Value::Object(m) => m
@@ -140,7 +206,7 @@ pub async fn poll(
     client: &reqwest::Client,
     feed: &mut Feed,
     token: &str,
-    types: &[String],
+    filters: &Filters,
 ) -> Result<Vec<CloudEvent>, String> {
     let mut out = Vec::new();
     loop {
@@ -149,8 +215,9 @@ pub async fn poll(
         url.query_pairs_mut()
             .append_pair("after", &feed.after.to_string())
             .append_pair("limit", "500");
-        if !types.is_empty() {
-            url.query_pairs_mut().append_pair("types", &types.join(","));
+        if !filters.is_empty() {
+            url.query_pairs_mut()
+                .append_pair("filter", &filters.to_string());
         }
         let res = client
             .get(url)
@@ -174,12 +241,13 @@ pub async fn poll(
             .map_err(|e| format!("{}: {e}", feed.name))?;
         let events: Vec<CloudEvent> = serde_json::from_value(page["events"].clone())
             .map_err(|e| format!("{}: {e}", feed.name))?;
-        let n = events.len();
+        let before = feed.after;
         if let Some(next) = page["next"].as_i64() {
             feed.after = next;
         }
         out.extend(events);
-        if n < 500 {
+        // A filtered page may be empty while the feed moves on: ask until it stops.
+        if feed.after == before {
             return Ok(out);
         }
     }
@@ -188,7 +256,7 @@ pub async fn poll(
 /// Merges feed pages into one order: by time; the sort is stable, so events of one feed
 /// with the same time keep their feed order.
 pub fn merge(mut events: Vec<CloudEvent>) -> Vec<CloudEvent> {
-    events.sort_by(|a, b| a.time.cmp(&b.time));
+    events.sort_by_key(|e| e.time().map(|t| (t.unix_seconds(), t.subsec_nanos())));
     events
 }
 
@@ -202,9 +270,9 @@ pub enum Received {
 }
 
 /// The webhook receiver: verifies each delivery's Standard Webhooks signature against
-/// `secrets` and `now`, answers 204 for a good one and 401 otherwise, and hands every
-/// outcome to `sink`.
-pub fn receiver<F>(secrets: Vec<Secret>, now: fn() -> i64, sink: F) -> axum::Router
+/// `secrets` (any one may sign, as during a rotation) and `now`, answers 204 for a good
+/// one and 401 otherwise, and hands every outcome to `sink`.
+pub fn receiver<F>(secrets: Vec<Webhook>, now: fn() -> i64, sink: F) -> axum::Router
 where
     F: Fn(Received) + Clone + Send + Sync + 'static,
 {
@@ -213,22 +281,25 @@ where
         move |headers: HeaderMap, body: axum::body::Bytes| {
             let (secrets, sink) = (secrets.clone(), sink.clone());
             async move {
-                let header = |h: &'static str| {
-                    headers
-                        .get(h)
-                        .and_then(|v| v.to_str().ok())
-                        .map(str::to_owned)
-                };
-                if let Err(why) = webhook::verify(&secrets, header, &body, now()) {
-                    sink(Received::Refused(why.to_string()));
+                let mut why = String::from("no secret");
+                let verified = secrets.iter().any(|w| {
+                    w.verify_with_timestamp(&body, &headers, now())
+                        .map_err(|e| why = e.to_string())
+                        .is_ok()
+                });
+                if !verified {
+                    sink(Received::Refused(why));
                     return StatusCode::UNAUTHORIZED;
                 }
-                if let Ok(e) = serde_json::from_slice::<CloudEvent>(&body) {
-                    sink(Received::Event(Box::new(e)));
-                    StatusCode::NO_CONTENT
-                } else {
-                    sink(Received::Refused("not a CloudEvent".to_owned()));
-                    StatusCode::BAD_REQUEST
+                match cloudevents_kit::json::from_slice(&body) {
+                    Ok(e) => {
+                        sink(Received::Event(Box::new(e)));
+                        StatusCode::NO_CONTENT
+                    }
+                    Err(e) => {
+                        sink(Received::Refused(format!("not a CloudEvent: {e}")));
+                        StatusCode::BAD_REQUEST
+                    }
                 }
             }
         },
@@ -247,16 +318,15 @@ pub fn now_unix() -> i64 {
 mod tests {
     use super::*;
 
-    fn event(kind: &str, subject: &str, data: serde_json::Value) -> CloudEvent {
-        telco_events::envelope(
-            telco_events::sources::BILLD,
-            uuid::Uuid::nil(),
-            kind.to_owned(),
-            subject.to_owned(),
-            time::OffsetDateTime::UNIX_EPOCH,
-            time::macros::date!(2027 - 11 - 02),
-            data,
-        )
+    fn event(kind: &str, subject: &str, data: &serde_json::Value) -> CloudEvent {
+        CloudEvent::builder("1", telco_events::sources::BILLD, kind)
+            .subject(subject)
+            .time(time::OffsetDateTime::UNIX_EPOCH)
+            .datacontenttype("application/json")
+            .extension("businessdate", "2027-11-02")
+            .data(cloudevents_kit::Data::json(data).unwrap())
+            .build()
+            .unwrap()
     }
 
     #[test]
@@ -264,7 +334,7 @@ mod tests {
         let e = event(
             "de.telco.bill.sealed",
             "bill/01a1f89d-c28a-70d1-8045-3741de6ba4c9",
-            serde_json::json!({ "id": "01a1f89d-c28a-70d1-8045-3741de6ba4c9", "number": "RE-2027-000023", "kind": "invoice", "billing_account": "01a1f89d-c298-7497-9d0a-00c91ac72f0f" }),
+            &serde_json::json!({ "id": "01a1f89d-c28a-70d1-8045-3741de6ba4c9", "number": "RE-2027-000023", "kind": "invoice", "billing_account": "01a1f89d-c298-7497-9d0a-00c91ac72f0f" }),
         );
         assert_eq!(
             line(&e, false),
@@ -277,8 +347,8 @@ mod tests {
     fn control_characters_from_an_event_are_shown_escaped() {
         let e = event(
             "de.telco.bill.sealed",
-            "bill/\x1b]0;owned\x07",
-            serde_json::json!({ "number": "\x1b[2J" }),
+            "bill/1",
+            &serde_json::json!({ "number": "\x1b[2J", "kind": "\x1b]0;owned\x07" }),
         );
         let l = line(&e, false);
         assert!(!l.chars().any(char::is_control), "{l:?}");
@@ -286,15 +356,32 @@ mod tests {
     }
 
     #[test]
-    fn short_patterns_mean_telco_types() {
-        assert_eq!(pattern("bill.*"), "de.telco.bill.*");
+    fn short_types_are_telco_filters() {
+        let f = |t: &str| type_filter(t).unwrap().to_string();
+        assert_eq!(f("bill"), r#"{"prefix":{"type":"de.telco.bill."}}"#);
+        assert_eq!(f("bill.*"), r#"{"prefix":{"type":"de.telco.bill."}}"#);
         assert_eq!(
-            pattern("de.telco.contract.ended"),
-            "de.telco.contract.ended"
+            f("billing-account"),
+            r#"{"prefix":{"type":"de.telco.billing-account."}}"#
         );
-        assert_eq!(pattern("*"), "*");
-        assert_eq!(pattern("bill"), "de.telco.bill.*");
-        assert_eq!(pattern("billing-account"), "de.telco.billing-account.*");
+        assert_eq!(
+            f("contract.ended"),
+            r#"{"exact":{"type":"de.telco.contract.ended"}}"#
+        );
+        assert_eq!(
+            f("de.telco.contract.ended"),
+            r#"{"exact":{"type":"de.telco.contract.ended"}}"#
+        );
+        assert!(type_filter("*").is_err());
+        let both = filters(
+            &["bill".into(), "contract.ended".into()],
+            Some(r#"[{"exact":{"subject":"bill/1"}}]"#),
+        )
+        .unwrap();
+        assert_eq!(both.len(), 2);
+        let e = event("de.telco.bill.sealed", "bill/1", &serde_json::json!({}));
+        assert!(both.matches(&e));
+        assert!(filters(&[], Some("[{")).is_err());
     }
 }
 
@@ -328,12 +415,17 @@ pub async fn subscribe(
     token: &str,
     name: &str,
     url: &str,
-    types: &[String],
-) -> Result<(Registered, Secret), String> {
+    filters: &Filters,
+) -> Result<(Registered, Webhook), String> {
     let res = client
         .post(format!("{}/webhooks", base.trim_end_matches('/')))
         .bearer_auth(token)
-        .json(&serde_json::json!({ "name": name, "url": url, "types": types }))
+        .json(&serde_json::json!({
+            "name": name,
+            "url": url,
+            "filters": serde_json::from_str::<serde_json::Value>(&filters.to_string())
+                .unwrap_or_default(),
+        }))
         .send()
         .await
         .map_err(|_| format!("{service} does not answer at {base}"))?;
@@ -349,7 +441,7 @@ pub async fn subscribe(
     let secret = body["secret"]
         .as_str()
         .ok_or_else(|| format!("{service} answered no secret"))
-        .and_then(|s| Secret::parse(s).map_err(|e| format!("{service}: {e}")))?;
+        .and_then(|s| Webhook::new(s).map_err(|e| format!("{service}: {e}")))?;
     Ok((
         Registered {
             service,

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { billd, contractd, ok } from "../api/client";
-import type { Attempt, Ping, Webhook } from "../api/types";
+import type { Attempt, Filter, Ping, Webhook } from "../api/types";
 import { Badge, Button, Card, Empty, Field, Loading, Page, Problem, Sheet } from "../ui/bits";
 
 type Service = "contractd" | "billd";
@@ -13,6 +13,40 @@ const SERVICES: { service: Service; what: string }[] = [
 // The webhook routes are the same on both services (telco-service serves them), so one
 // client type speaks for either.
 const api = (s: Service) => (s === "contractd" ? contractd : (billd as unknown as typeof contractd));
+
+/**
+ * Event types as people type them, as filters: `bill` is every bill event (prefix
+ * `de.telco.bill.`), `contract.ended` one type; a full `de.…` type stays as written.
+ */
+export function toFilters(text: string): Filter[] {
+  const types = text
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => (t.startsWith("de.") ? t : `de.telco.${t}`))
+    .map(
+      (t): Filter =>
+        t.endsWith(".") || t.split(".").length === 3
+          ? { prefix: { type: t.endsWith(".") ? t : `${t}.` } }
+          : { exact: { type: t } },
+    );
+  return types.length <= 1 ? types : [{ any: types }];
+}
+
+/** Filters in short: `bill.*, contract.ended`; anything else as its JSON. */
+export function summary(filters: Filter[]): string {
+  if (filters.length === 0) return "alle Ereignisse";
+  const short = (f: Filter): string => {
+    const prefix = f.prefix as { type?: string } | undefined;
+    const exact = f.exact as { type?: string } | undefined;
+    if (prefix && Object.keys(prefix).length === 1 && prefix.type)
+      return `${prefix.type.replace(/^de\.telco\./, "")}*`;
+    if (exact && Object.keys(exact).length === 1 && exact.type) return exact.type.replace(/^de\.telco\./, "");
+    if (Array.isArray(f.any)) return (f.any as Filter[]).map(short).join(", ");
+    return JSON.stringify(f);
+  };
+  return filters.map(short).join(" · ");
+}
 
 function list(s: Service) {
   return ok<Webhook[]>(s, api(s).GET("/webhooks"));
@@ -121,11 +155,7 @@ function Row({ service, w }: { service: Service; w: Webhook }) {
             )}
           </p>
           <p className="truncate font-mono text-xs text-muted">{w.url}</p>
-          <p className="text-xs text-muted">
-            {w.types.length === 0
-              ? "alle Ereignisse"
-              : w.types.map((t) => t.replace(/^de\.telco\./, "")).join(", ")}
-          </p>
+          <p className="text-xs text-muted">{summary(w.filters)}</p>
         </div>
         <State w={w} />
       </div>
@@ -181,7 +211,7 @@ function Row({ service, w }: { service: Service; w: Webhook }) {
   );
 }
 
-/** A new webhook: name, URL, types; the secret is shown once, with a copy button. */
+/** A new webhook: name, URL, event types; the secret is shown once, with a copy button. */
 function Create({ service }: { service: Service }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -197,10 +227,7 @@ function Create({ service }: { service: Service }) {
           body: {
             name,
             url,
-            types: types
-              .split(",")
-              .map((t) => t.trim())
-              .filter(Boolean),
+            filters: toFilters(types),
           },
         }),
       ),

@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, path::Path, str::FromStr, sync::Arc, time::Dura
 use telco_service::{auth::Keys, config::Reader, db};
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    tracing_subscriber::fmt().init();
+    telco_service::telemetry::init();
     let vars: BTreeMap<String, String> = std::env::vars().collect();
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         let code = telco_service::health::probe(

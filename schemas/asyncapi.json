@@ -653,7 +653,7 @@
               {
                 "properties": {
                   "data": {
-                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "description": "The document its dataschema names.",
                     "type": "object"
                   },
                   "dataschema": {
@@ -738,11 +738,11 @@
               {
                 "properties": {
                   "data": {
-                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "description": "The document its dataschema names.",
                     "type": "object"
                   },
                   "dataschema": {
-                    "const": "urn:open-utility-stack:erasure:1#/$defs/Confirmation"
+                    "const": "urn:open-utility-stack:erasure:1:confirmation"
                   },
                   "source": {
                     "anyOf": [
@@ -781,7 +781,7 @@
               {
                 "properties": {
                   "data": {
-                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "description": "The document its dataschema names.",
                     "type": "object"
                   },
                   "dataschema": {
@@ -824,7 +824,7 @@
               {
                 "properties": {
                   "data": {
-                    "description": "The shared profile's document; see open-utility-stack contracts.",
+                    "description": "The document its dataschema names.",
                     "type": "object"
                   },
                   "dataschema": {
@@ -1417,7 +1417,7 @@
             "const": "GDPR"
           },
           "dataschema": {
-            "description": "telco's schema with its major (…/schemas/events/v1/<type>.json), or a role contract's URN.",
+            "description": "telco's schema with its major (…/schemas/events/v1/<type>.json), or the URI a type outside the catalogue declares.",
             "format": "uri",
             "type": "string"
           },
@@ -1431,7 +1431,7 @@
             "type": "string"
           },
           "partitionkey": {
-            "description": "Events with one key are in order. On telco's own types always equal to subject; a role contract follows the open-utility-stack envelope table (product.id, the order's client_reference), and erasure@1 has none.",
+            "description": "Events with one key are in order. On telco's own types always equal to subject; a type outside the catalogue sets it as its contract says, and may leave it out.",
             "type": "string"
           },
           "source": {
@@ -1441,7 +1441,7 @@
             "const": "1.0"
           },
           "subject": {
-            "description": "On telco's own types always the aggregate: contract/{id}, bill/{id}, …. A role contract follows the open-utility-stack envelope table: product.id (product-lifecycle@1), client_reference (order@1, erasure@1 when set; never the person), the erasure's id (erasure@1 confirmation).",
+            "description": "On telco's own types always the aggregate: contract/{id}, bill/{id}, …. A type outside the catalogue sets it as its contract says, and may leave it out.",
             "type": "string"
           },
           "time": {
@@ -1494,7 +1494,7 @@
   },
   "defaultContentType": "application/cloudevents+json",
   "info": {
-    "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed. Each service's source is urn:telco:<service>, or <TELCO_SOURCE>/<service> when the deployment names its tenant. contractd also emits the open-utility-stack role contracts erasure@1, order@1 and product-lifecycle@1, each with its profile's URN as dataschema.",
+    "description": "CloudEvents from contractd and billd reach signed webhooks and their event feeds. usaged publishes batch completion on its authenticated usage feed. Each service's source is urn:telco:<service>, or <TELCO_SOURCE>/<service> when the deployment names its tenant. A type outside the catalogue carries its own dataschema.",
     "externalDocs": {
       "url": "https://hupe1980.github.io/telco/docs/webhooks/"
     },

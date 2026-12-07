@@ -14,22 +14,10 @@ use telco_service::clock::{Clock, SystemClock, TestClock};
 use telco_service::config::ClockConfig;
 use telco_service::db;
 use tokio_util::sync::CancellationToken;
-use tracing_subscriber::{EnvFilter, filter::filter_fn, prelude::*};
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    tracing_subscriber::registry()
-        .with(
-            EnvFilter::try_from_env("TELCO_LOG")
-                .unwrap_or_else(|_| EnvFilter::new("info,sqlx::postgres::notice=warn")),
-        )
-        // The MCP SDK traces raw request parameters, including caller-supplied receipts.
-        .with(
-            tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
-                !metadata.target().starts_with("rmcp::")
-            })),
-        )
-        .init();
+    telco_service::telemetry::init();
     let vars: BTreeMap<String, String> = std::env::vars().collect();
     // The image's health check: no shell, no curl, so the binary asks itself.
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {

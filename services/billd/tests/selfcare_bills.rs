@@ -23,7 +23,7 @@ impl Customer {
             name: "portal".into(),
             role: Role::Customer(account),
             secret: "customer-key".into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         };
         Self {
             app: billd::router(s.clone(), Keys(Arc::new(vec![key])), None),

@@ -18,12 +18,11 @@ serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 telco-core.workspace = true
-telco-events.workspace = true
+telco-events = { workspace = true, features = ["envelope"] }
 telco-service.workspace = true
 time = { workspace = true, features = ["serde-well-known"] }
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

@@ -12,7 +12,7 @@
   "runtimePlatform": "Rust {{ config.extra.msrv | default(value='1.94') }}",
   "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
   "author": { "@type": "Person", "name": "{{ config.extra.author }}" },
-  "keywords": "telecom, billing, rating, tariff, BSS, VAT, Rust"
+  "keywords": "telecom billing, rating engine, tariff, BSS, XRechnung, CloudEvents, Standard Webhooks, Germany, Rust"
 }{% endblock %}
 
 {% block content %}
@@ -55,6 +55,7 @@
     <article><h3>Write a tariff</h3><p>Describe prices, allowances and discounts in TOML. Test the expected invoice lines before using a book.</p><a href="{{ get_url(path='@/playground.md') | safe }}">Try the tariff playground</a></article>
     <article><h3>Connect a partner</h3><p>Start wholesale billing on carrier completion, or let a partner retrieve its sealed invoices through TMF678.</p><a href="{{ get_url(path='@/docs/open-access.md') | safe }}">Connect a carrier</a></article>
     <article><h3>Embed the engine</h3><p>Pass a price book and usage records to the Rust library to calculate a month of charges in your own application.</p><a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Rate a month in Rust</a></article>
+    <article><h3>Replace a service</h3><p>Write your own service with the same feed, signed webhooks, keys and problems as telco’s, so subscribers cannot tell the difference.</p><a href="{{ get_url(path='@/docs/build-a-service.md') | safe }}">Build a service</a></article>
   </div>
 </section>
 {% endblock content %}

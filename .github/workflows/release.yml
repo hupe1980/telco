@@ -1,6 +1,6 @@
 name: Release
 
-# On a `v*` tag: the gates again, the four crates by crates.io Trusted Publishing (an
+# On a `v*` tag: the gates again, the five crates by crates.io Trusted Publishing (an
 # OIDC token that lives minutes — no stored registry token), and the service and portal images on GHCR
 # with BuildKit provenance and an SBOM, each attested in the public transparency log:
 #
@@ -51,11 +51,11 @@ jobs:
           toolchain: "1.94"
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
-      - name: Publish telco-core, telco-events, telco-render, telco (a version already up is not an error)
+      - name: Publish telco-core, telco-events, telco-render, telco, telco-service (a version already up is not an error)
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          for crate in telco-core telco-events telco-render telco; do
+          for crate in telco-core telco-events telco-render telco telco-service; do
             out=$(cargo publish -p "$crate" --locked 2>&1) && rc=0 || rc=$?
             echo "$out"
             if [ "$rc" -ne 0 ] && ! echo "$out" | grep -qE "already (uploaded|exists)"; then exit "$rc"; fi

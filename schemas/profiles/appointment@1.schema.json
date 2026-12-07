@@ -44,7 +44,7 @@
       ]
     },
     "on": {
-      "description": "Per status: `confirmed` the agreed day; `completed` and `failed` the day of the visit; `cancelled` the day it was called off (the day that was called off is the latest `confirmed`'s `on`).",
+      "description": "Per status: `confirmed` the agreed day; `completed` and `failed` the day of the visit; `cancelled` the agreed day that is called off (`cancelled_at` says when it was called off).",
       "$ref": "urn:open-utility-stack:common:time:1#/$defs/ZonedDate"
     },
     "from": {
@@ -75,7 +75,7 @@
       "maxLength": 200
     },
     "cancelled_at": {
-      "description": "When it was called off. Set on `cancelled` whenever the emitter knows it: a receiver decides by it whether the call-off came late (§ 58 TKG).",
+      "description": "When it was called off. Set on `cancelled` whenever the emitter knows it. The profile sets no deadline: a receiver that awards for a late call-off (§ 58 TKG) applies its own rule to `cancelled_at` against the agreed day and slot.",
       "$ref": "urn:open-utility-stack:common:time:1#/$defs/Instant"
     },
     "cancelled_by": {
@@ -138,8 +138,20 @@
             }
           ]
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "completed",
+              "failed"
+            ]
+          }
+        }
       },
-      "else": {
+      "then": {
         "not": {
           "anyOf": [
             {
@@ -155,6 +167,31 @@
             {
               "required": [
                 "half_day"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "cancelled"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "responsible"
+              ]
+            },
+            {
+              "required": [
+                "disputed"
               ]
             }
           ]

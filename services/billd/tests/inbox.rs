@@ -881,3 +881,11 @@ async fn mcp_tools_are_read_only_twins_of_the_rest_routes() {
     );
     c.finish().await;
 }
+
+#[test]
+fn billd_reads_the_erasure_type_contractd_emits() {
+    assert_eq!(
+        billd::api::CUSTOMER_ERASED,
+        contractd::roles::CUSTOMER_ERASED
+    );
+}

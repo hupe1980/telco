@@ -101,7 +101,7 @@ async fn portal(
             name: name.into(),
             secret: token.into(),
             role: Role::Customer(owner),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         });
     }
     let (service, owner_server) = listen(contractd::router(state, keys, None)).await;

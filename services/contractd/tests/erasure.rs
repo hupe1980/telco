@@ -153,7 +153,14 @@ async fn everything(c: &common::Ctx) -> String {
 
 async fn role_events(c: &common::Ctx, kind: &str) -> Vec<Value> {
     let (_, feed) = c
-        .call("GET", &format!("/events?types={kind}&limit=500"), None)
+        .call(
+            "GET",
+            &format!(
+                "/events?{}&limit=500",
+                telco_service::testing::of_type(kind)
+            ),
+            None,
+        )
         .await;
     feed["events"].as_array().unwrap().clone()
 }
@@ -421,7 +428,7 @@ async fn another_roles_erasure_is_answered_pending_then_final() {
     let pending = &answers[0]["data"];
     assert_eq!(
         answers[0]["dataschema"],
-        "urn:open-utility-stack:erasure:1#/$defs/Confirmation"
+        "urn:open-utility-stack:erasure:1:confirmation"
     );
     // The confirmation's subject is the erasure answered; no partition key.
     assert_eq!(answers[0]["subject"], "esales-erasure-1");

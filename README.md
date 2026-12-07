@@ -47,6 +47,7 @@ Open [the Desk](http://localhost:9400). The demo plays a year of activity throug
 | [telco-events](crates/telco-events) | The CloudEvents contract with one typed payload per event type |
 | [telco-render](crates/telco-render) | HTML, PDF/UA-1 + PDF/A-3b, XRechnung and ZUGFeRD |
 | [telco](crates/telco) | The `telco` command: tariff tests, invoice replay, finance and migration checks |
+| [telco-service](crates/telco-service) | Build your own service: keys, problems, an outbox with a filtered CloudEvents feed, Standard Webhooks, probes ([guide](site/content/docs/build-a-service.md)) |
 
 ```sh
 cargo install telco
@@ -74,7 +75,7 @@ Use Rust 1.94 or later. `just doctor` checks local prerequisites.
 telco is the platform for the telco vertical: contracts, rating and billing in the [Open
 Utility Stack](https://hupe1980.github.io/open-utility-stack/), open source for energy,
 e-mobility and telco. Its services are a reference implementation: run them as they are,
-or build your own on `telco-events`, `telco-service` and the libraries. It speaks the
+or [build your own](site/content/docs/build-a-service.md) on `telco-service`, `telco-events` and the libraries. It speaks the
 stack's role contracts (`product-lifecycle@1`, `bill-section@1`, `collection-terms@1`,
 `appointment@1`, `erasure@1`), so any system that speaks them can work beside it or take
 its place. See the

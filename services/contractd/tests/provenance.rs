@@ -192,7 +192,7 @@ async fn the_actor_is_the_keys_name() {
         name: "support".into(),
         role: Role::Operator,
         secret: "support-secret-0123456789".into(),
-        patterns: vec![],
+        scope: telco_service::filter::Scope::ALL,
     }]));
     let app = contractd::router(c.state.clone(), keys, None);
     let (s, v, _) = send(

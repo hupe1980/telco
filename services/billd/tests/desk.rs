@@ -84,7 +84,16 @@ async fn search_contracts_timeline_holds_and_books() {
     // The timeline: only the account's subjects.
     let subjects = format!("billing-account/{account},contract/{contract}");
     let (_, feed) = c
-        .call("GET", &format!("/events?subjects={subjects}"), None)
+        .call(
+            "GET",
+            &format!(
+                "/events?{}",
+                telco_service::testing::filter(&format!(
+                    r#"[{{"any":[{{"exact":{{"subject":"billing-account/{account}"}}}},{{"exact":{{"subject":"contract/{contract}"}}}}]}}]"#
+                ))
+            ),
+            None,
+        )
         .await;
     let events = feed["events"].as_array().unwrap();
     assert!(!events.is_empty());

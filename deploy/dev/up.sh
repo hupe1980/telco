@@ -36,10 +36,10 @@ if [ ! -d web/desk/node_modules ]; then step "installing the Desk's packages"; (
 prefix() { while IFS= read -r line; do printf '\e[%sm%-9s│\e[0m %s\n' "$2" "$1" "$line"; done; }
 
 export TELCO_ENVIRONMENT=development \
-  TELCO_API_KEYS="desk operator dev-token-0123456789; crm integration crm-token-0123456789 contract,customer; fieldlink field dev-fieldlink-token-0123456789" \
+  TELCO_API_KEYS="desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789" \
   TELCO_WEBHOOK_KEY=dev-webhook-key-0123456789-abcdef \
   TELCO_CLOCK=${TELCO_CLOCK:-test:2026-10-01} TELCO_OPERATOR=deploy/operator.example.toml TELCO_MCP=on \
-  TELCO_LOG=${TELCO_LOG:-info,sqlx::postgres::notice=warn}
+  RUST_LOG=${RUST_LOG:-info,sqlx::postgres::notice=warn}
 secret=dev-inbox-secret-0123456789-abcdef
 database_url() { printf 'postgres://%s:%s@127.0.0.1:%s/telco' "$1" "$1" "${TELCO_DEV_PG_PORT:-55432}"; }
 

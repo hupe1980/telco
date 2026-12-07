@@ -26,6 +26,8 @@ pub const ROLES: &[&str] = &[
     "chargingd_app",
     "billd_owner",
     "billd_app",
+    "notice_owner",
+    "notice_app",
 ];
 
 /// A fresh database on the test cluster.
@@ -72,7 +74,7 @@ pub async fn database() -> Option<TestDb> {
         .expect("create database");
     admin
         .execute(sqlx::raw_sql(AssertSqlSafe(format!(
-            "GRANT CREATE ON DATABASE {name} TO usaged_owner, contractd_owner, billd_owner, accountingd_owner, chargingd_owner"
+            "GRANT CREATE ON DATABASE {name} TO usaged_owner, contractd_owner, billd_owner, accountingd_owner, chargingd_owner, notice_owner"
         ))))
         .await
         .expect("grant create");
@@ -148,8 +150,8 @@ impl TestDb {
 
 /// Every event in the pool's schema reads back strictly as its payload type: the proof
 /// that what a service emitted is what its published schema says. Test harnesses call it
-/// when a test finishes, so every event every test emits is checked. Role-contract events
-/// (a profile's URN as `dataschema`) are the profile's, checked against it instead.
+/// when a test finishes, so every event every test emits is checked. Events of a type
+/// outside the catalogue (their own `dataschema`) are checked by the daemon that declares them.
 ///
 /// # Panics
 /// Naming each event whose data does not fit its type.
@@ -260,12 +262,36 @@ pub fn keys(operator_token: &str) -> crate::auth::Keys {
                 name: name.into(),
                 role,
                 secret: secret.into(),
-                patterns: if role == Role::Integration {
-                    vec!["de.telco.contract.*".into()]
+                scope: if role == Role::Integration {
+                    crate::filter::Scope::of(&["de.telco.contract."])
                 } else {
-                    vec![]
+                    crate::filter::Scope::ALL
                 },
             })
             .collect(),
     ))
+}
+
+/// `filter=<list>` for a feed URL, the list percent-encoded:
+/// `format!("/events?{}", filter(r#"[{"exact":{"type":"de.telco.bill.sealed"}}]"#))`.
+#[must_use]
+pub fn filter(list: &str) -> String {
+    let mut out = String::from("filter=");
+    for b in list.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            out.push('%');
+            out.push(char::from(HEX[usize::from(b >> 4)]));
+            out.push(char::from(HEX[usize::from(b & 15)]));
+        }
+    }
+    out
+}
+
+/// [`filter`] for events of one exact `type`.
+#[must_use]
+pub fn of_type(kind: &str) -> String {
+    filter(&format!(r#"[{{"exact":{{"type":"{kind}"}}}}]"#))
 }

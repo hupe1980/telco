@@ -5,7 +5,8 @@
 //!   HMAC-SHA256(`TELCO_WEBHOOK_KEY`, source ‖ name ‖ creation time). Returned once, at
 //!   creation; a deleted and re-created webhook gets a new one.
 //! - **Owned by the creating key**: an integration key sees and manages its own webhooks
-//!   only; deliveries carry only types within the owner's patterns.
+//!   only; deliveries carry only types within the owner's scope, narrowed by the
+//!   webhook's Subscriptions API filters.
 //! - **Public endpoints only** outside development: `https`, and an address that is not
 //!   private, loopback or link-local — checked at creation and again by the resolver of
 //!   every delivery, so a name that later points inward is not followed.
@@ -37,7 +38,7 @@ pub const SQL: &str = r"
 CREATE TABLE IF NOT EXISTS webhooks (
     name        text PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9-]{0,31}$'),
     url         text NOT NULL CHECK (length(url) <= 2048),
-    types       text[] NOT NULL DEFAULT '{}',
+    filters     jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(filters) = 'array'),
     owner       text NOT NULL,
     created_at  timestamptz NOT NULL
 );
@@ -233,7 +234,7 @@ impl Hub {
 struct Row {
     name: String,
     url: String,
-    types: Vec<String>,
+    filters: Value,
     owner: String,
     created_at: OffsetDateTime,
 }
@@ -249,12 +250,17 @@ impl Row {
         if crate::auth::forbidden(owner.role, &axum::http::Method::GET, "/events") {
             return None;
         }
+        // Stored filters were parsed before insert; one that no longer parses delivers
+        // nothing rather than everything.
+        let filters = crate::filter::from_value(&self.filters)
+            .inspect_err(|e| tracing::error!(webhook = %self.name, error = %e, "stored filters do not parse"))
+            .ok()?;
         Some(Subscriber {
             name: self.name.clone(),
             url: self.url.clone(),
             secret: key.derive(hub.service, &self.name, self.created_at.unix_timestamp()),
-            types: self.types.clone(),
-            scope: owner.patterns,
+            filters,
+            scope: owner.scope,
             public: true,
         })
     }
@@ -263,7 +269,7 @@ impl Row {
 /// Every subscriber a drain sends to: the configured ones and the webhooks.
 pub async fn subscribers(pool: &PgPool, hub: &Hub) -> Result<Vec<Subscriber>, sqlx::Error> {
     let rows: Vec<Row> =
-        sqlx::query_as("SELECT name, url, types, owner, created_at FROM webhooks ORDER BY name")
+        sqlx::query_as("SELECT name, url, filters, owner, created_at FROM webhooks ORDER BY name")
             .fetch_all(pool)
             .await?;
     Ok(hub
@@ -317,7 +323,7 @@ struct NewWebhook {
     name: String,
     url: String,
     #[serde(default)]
-    types: Vec<String>,
+    filters: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -370,11 +376,12 @@ fn need_key(hub: &Hub) -> Result<&WebhookKey, Problem> {
 
 /// The row of `name` if `caller` may see it.
 async fn visible(pool: &PgPool, caller: &Caller, name: &str) -> Result<Row, Problem> {
-    let row: Option<Row> =
-        sqlx::query_as("SELECT name, url, types, owner, created_at FROM webhooks WHERE name = $1")
-            .bind(name)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT name, url, filters, owner, created_at FROM webhooks WHERE name = $1",
+    )
+    .bind(name)
+    .fetch_optional(pool)
+    .await?;
     match row {
         Some(r) if caller.is_operator() || r.owner == caller.name => Ok(r),
         _ => Err(not_found()),
@@ -385,7 +392,7 @@ async fn view(pool: &PgPool, r: &Row) -> Result<Value, Problem> {
     let backlog = delivery::backlog(pool).await?;
     let b = backlog.iter().find(|b| b.subscriber == r.name);
     Ok(json!({
-        "name": r.name, "url": r.url, "types": r.types, "owner": r.owner,
+        "name": r.name, "url": r.url, "filters": r.filters, "owner": r.owner,
         "created_at": r.created_at.format(&time::format_description::well_known::Rfc3339).unwrap_or_default(),
         "configured": false,
         "pending": b.map_or(0, |b| b.pending), "attempts": b.map_or(0, |b| b.attempts),
@@ -412,13 +419,13 @@ async fn create(
         ));
     }
     check_url(&n.url, hub.allow_private)?;
-    let types: Vec<String> = n.types.iter().map(|t| telco_events::expand(t)).collect();
-    if types.len() > 20 || types.iter().any(|t| !telco_events::is_pattern(t)) {
-        return Err(Problem::invalid(
-            "request.invalid",
-            "types: at most 20 patterns such as bill or contract.ended",
-        ));
-    }
+    let filters = match &n.filters {
+        None => crate::filter::Filters::default(),
+        Some(v) => {
+            crate::filter::from_value(v).map_err(|e| e.problem("webhook.filters", "/filters"))?
+        }
+    };
+    let filters = crate::filter::canonical(&filters);
     let owned: i64 = sqlx::query_scalar("SELECT count(*) FROM webhooks WHERE owner = $1")
         .bind(&caller.name)
         .fetch_one(&pool)
@@ -432,12 +439,12 @@ async fn create(
     let created = crate::clock::wall_time();
     let mut tx = pool.begin().await?;
     let inserted = sqlx::query(
-        "INSERT INTO webhooks (name, url, types, owner, created_at) VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO webhooks (name, url, filters, owner, created_at) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (name) DO NOTHING",
     )
     .bind(&n.name)
     .bind(&n.url)
-    .bind(&types)
+    .bind(&filters)
     .bind(&caller.name)
     .bind(created)
     .execute(&mut *tx)
@@ -464,9 +471,9 @@ async fn create(
     Ok((
         StatusCode::CREATED,
         Json(json!({
-            "name": n.name, "url": n.url, "types": types, "owner": caller.name,
+            "name": n.name, "url": n.url, "filters": filters, "owner": caller.name,
             "secret": secret.reveal(),
-            "note": "the secret is shown once; telco_events::webhook::verify checks deliveries with it",
+            "note": "the secret is shown once; verify deliveries with any Standard Webhooks library",
         })),
     ))
 }
@@ -476,7 +483,7 @@ async fn list(
     Extension(caller): Extension<Caller>,
 ) -> Result<Json<Value>, Problem> {
     let rows: Vec<Row> =
-        sqlx::query_as("SELECT name, url, types, owner, created_at FROM webhooks ORDER BY name")
+        sqlx::query_as("SELECT name, url, filters, owner, created_at FROM webhooks ORDER BY name")
             .fetch_all(&pool)
             .await?;
     let mut out = Vec::new();
@@ -485,7 +492,7 @@ async fn list(
         for s in &hub.configured {
             let b = backlog.iter().find(|b| b.subscriber == s.name);
             out.push(json!({
-                "name": s.name, "url": crate::config::redact_url(&s.url), "types": s.types, "owner": null,
+                "name": s.name, "url": crate::config::redact_url(&s.url), "filters": crate::filter::canonical(&s.filters), "owner": null,
                 "configured": true, "pending": b.map_or(0, |b| b.pending), "attempts": b.map_or(0, |b| b.attempts),
                 "last_error": b.and_then(|b| b.last_error.clone()), "paused": b.is_some_and(|b| b.paused),
             }));
@@ -557,21 +564,25 @@ async fn test(
         webhook: name.clone(),
     });
     let now = crate::clock::wall_time();
-    let mut event = telco_events::envelope(
-        &hub.source,
-        uuid::Uuid::now_v7(),
-        payload.kind().to_owned(),
-        format!("webhook/{name}"),
-        now,
-        now.date(),
-        payload.data().clone(),
-    );
-    if let Some(p) = crate::provenance::current() {
-        event.correlationid = Some(p.correlationid);
-        event.causationid = Some(p.causationid);
-        event.authtype = p.authtype.map(str::to_owned);
-        event.authid = p.authid;
-    }
+    let id = uuid::Uuid::now_v7().to_string();
+    let p = crate::provenance::current();
+    let r = telco_events::envelope::Required {
+        source: &hub.source,
+        id: &id,
+        time: now,
+        business_date: now.date(),
+        correlation: p.as_ref().map(|p| telco_events::envelope::Correlation {
+            correlationid: &p.correlationid,
+            causationid: &p.causationid,
+        }),
+        actor: p
+            .as_ref()
+            .and_then(|p| p.authid.as_deref())
+            .map(telco_events::envelope::Actor::ApiKey),
+    };
+    let event = telco_events::envelope::Envelope::new(&payload, &format!("webhook/{name}"), r)
+        .build()
+        .map_err(|e| Problem::invalid("request.invalid", e.to_string()))?;
     let outcome = delivery::deliver(&pool, &hub, &s, &event, 0).await?;
     Ok(Json(json!({
         "delivered": outcome.status.is_some_and(|c| (200..300).contains(&c)),
@@ -700,7 +711,7 @@ mod tests {
         let row = Row {
             name: "crm-hook".into(),
             url: "https://crm.example/telco".into(),
-            types: vec![],
+            filters: json!([]),
             owner: "crm".into(),
             created_at: OffsetDateTime::UNIX_EPOCH,
         };
@@ -710,7 +721,7 @@ mod tests {
             name: "crm".into(),
             role: crate::auth::Role::Integration,
             secret: "fedcba9876543210".into(),
-            patterns: vec!["de.telco.contract.*".into()],
+            scope: crate::filter::Scope::of(&["de.telco.contract."]),
         }]));
         for role in [
             crate::auth::Role::BillReader(uuid::Uuid::nil()),
@@ -726,7 +737,11 @@ mod tests {
             assert!(row.subscriber(&with(Keys(Arc::new(restricted)))).is_none());
         }
         let s = row.subscriber(&with(crm)).expect("the owner is configured");
-        assert_eq!(s.scope, ["de.telco.contract.*"], "scoped by its owner");
+        assert_eq!(
+            s.scope.entries(),
+            ["de.telco.contract."],
+            "scoped by its owner"
+        );
         assert!(
             row.subscriber(&with(Keys::operator("0123456789abcdef")))
                 .is_none(),

@@ -16,7 +16,7 @@ use axum::http::{HeaderMap, HeaderValue};
 use axum::middleware::Next;
 use axum::response::Response;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
-use telco_events::CloudEvent;
+use telco_events::envelope::CloudEvent;
 use uuid::Uuid;
 
 /// The request header a caller names its chain with, echoed on the response.
@@ -61,14 +61,14 @@ impl Provenance {
     /// invalid one), the event as the cause, the sender as the actor.
     pub fn delivery(event: &CloudEvent, sender: &str) -> Self {
         let correlationid = event
-            .correlationid
-            .as_deref()
+            .correlation()
+            .and_then(|c| c.correlationid)
             .filter(|c| is_valid(c))
-            .unwrap_or(&event.id)
+            .unwrap_or(event.id())
             .to_owned();
         Self {
             correlationid,
-            causationid: event.id.clone(),
+            causationid: event.id().to_owned(),
             authtype: Some("service_account"),
             authid: Some(sender.to_owned()),
         }
@@ -178,24 +178,31 @@ mod tests {
 
     #[test]
     fn a_delivery_continues_the_senders_chain() {
-        let mut e = telco_events::envelope(
-            telco_events::sources::CONTRACTD,
-            Uuid::now_v7(),
-            "de.telco.subscription.activated".into(),
-            "subscription/1".into(),
-            time::OffsetDateTime::UNIX_EPOCH,
-            time::macros::date!(2026 - 12 - 01),
-            serde_json::json!({}),
-        );
+        let event = |correlationid: Option<&str>| {
+            let mut b = CloudEvent::builder(
+                "0193a4e2-7c1a-7000-8000-000000000001",
+                telco_events::sources::CONTRACTD,
+                "de.telco.subscription.activated",
+            );
+            if let Some(c) = correlationid {
+                b = b.extension("correlationid", c);
+            }
+            b.build().unwrap()
+        };
+        let e = event(None);
         let p = Provenance::delivery(&e, "contractd");
-        assert_eq!(p.correlationid, e.id);
-        assert_eq!(p.causationid, e.id);
+        assert_eq!(p.correlationid, e.id());
+        assert_eq!(p.causationid, e.id());
         assert_eq!(p.authtype, Some("service_account"));
         assert_eq!(p.authid.as_deref(), Some("contractd"));
-        e.correlationid = Some("order-4711".into());
-        assert_eq!(Provenance::delivery(&e, "x").correlationid, "order-4711");
-        e.correlationid = Some("a\nb".into());
-        assert_eq!(Provenance::delivery(&e, "x").correlationid, e.id);
+        assert_eq!(
+            Provenance::delivery(&event(Some("order-4711")), "x").correlationid,
+            "order-4711"
+        );
+        assert_eq!(
+            Provenance::delivery(&event(Some(&"a".repeat(129))), "x").correlationid,
+            e.id()
+        );
     }
 
     #[tokio::test]

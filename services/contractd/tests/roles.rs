@@ -5,8 +5,8 @@
 mod common;
 
 use axum::http::StatusCode;
+use contractd::roles;
 use serde_json::{Value, json};
-use telco_service::roles;
 use telco_service::testing::CRM_TOKEN;
 use time::macros::date;
 
@@ -69,7 +69,12 @@ async fn feed(c: &common::Ctx, kind: &str, subject: &str) -> Vec<Value> {
     let (s, feed) = c
         .call(
             "GET",
-            &format!("/events?types={kind}&subjects={subject}&limit=500"),
+            &format!(
+                "/events?{}&limit=500",
+                telco_service::testing::filter(&format!(
+                    r#"[{{"exact":{{"type":"{kind}","subject":"{subject}"}}}}]"#
+                ))
+            ),
             None,
         )
         .await;

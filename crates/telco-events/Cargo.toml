@@ -1,6 +1,6 @@
 [package]
 name         = "telco-events"
-description  = "The CloudEvents contract of telco: one typed payload per de.telco.* event type, the envelope a subscriber reads and the subscription-pattern matcher. No I/O."
+description  = "The CloudEvents contract of telco: the catalogue of de.telco.* types (no_std, no dependencies), their typed payloads, and envelopes built and opened through cloudevents-kit. No I/O."
 readme       = "README.md"
 include      = ["/src", "/README.md", "/LICENSE-*"]
 keywords     = ["cloudevents", "telecom", "billing", "events", "webhooks"]
@@ -13,25 +13,32 @@ repository.workspace   = true
 rust-version.workspace = true
 homepage.workspace     = true
 
+# Without features: `no_std`, no dependencies — the catalogue alone.
 [dependencies]
-serde      = { workspace = true }
-serde_json = { workspace = true }
-time       = { workspace = true }
-uuid       = { version = "1", default-features = false, features = ["serde"] }
-schemars   = { workspace = true, optional = true, features = ["uuid1"] }
-hmac       = { workspace = true, optional = true }
-sha2       = { workspace = true, optional = true }
-base64     = { workspace = true, optional = true }
-subtle     = { workspace = true, optional = true }
+serde           = { workspace = true, optional = true }
+serde_json      = { workspace = true, optional = true }
+time            = { workspace = true, optional = true }
+uuid            = { version = "1", default-features = false, features = ["serde"], optional = true }
+schemars        = { workspace = true, optional = true, features = ["uuid1"] }
+cloudevents-kit = { workspace = true, optional = true, features = ["json", "time"] }
 
 [features]
+# The typed payloads (`bill::Sealed`, …), `Payload` and `validate`.
+serde = ["dep:serde", "dep:serde_json", "dep:time", "dep:uuid"]
+# Build and open `CloudEvents` 1.0 envelopes (through `cloudevents-kit`): the catalogue's
+# classification as a floor, the partition key, the chain and the actor as required
+# arguments; `open` refuses an envelope without them.
+envelope = ["serde", "dep:cloudevents-kit"]
 # The JSON Schema of every payload (`schema(kind)`), for the committed `schemas/events/v1/`.
-schema = ["dep:schemars"]
-# Standard Webhooks signing and verification, for a subscriber's endpoint.
-webhook = ["dep:hmac", "dep:sha2", "dep:base64", "dep:subtle"]
+schema = ["serde", "dep:schemars"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dev-dependencies]
-uuid = { version = "1", default-features = false, features = ["serde", "std"] }
+serde_json = { workspace = true }
+time       = { workspace = true }
+uuid       = { version = "1", default-features = false, features = ["serde", "std"] }
 
 [lints]
 workspace = true

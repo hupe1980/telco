@@ -8,7 +8,7 @@
 
 use axum::http::{HeaderMap, StatusCode};
 use sqlx::PgConnection;
-use telco_events::CloudEvent;
+use telco_events::envelope::CloudEvent;
 
 use crate::problem::Problem;
 use crate::webhook::{self, Secret};
@@ -78,28 +78,26 @@ pub fn accept(
             r.to_string(),
         )
     })?;
-    let not_cloudevent = || {
-        Problem::invalid(
-            "request.invalid",
-            "the delivery is not a CloudEvents 1.0 envelope",
-        )
-    };
-    let raw: serde_json::Value = serde_json::from_slice(body).map_err(|_| not_cloudevent())?;
-    if raw
-        .get("dataclassification")
-        .and_then(|c| serde_json::from_value::<telco_events::Classification>(c.clone()).ok())
-        .is_none()
-    {
-        return Err(Problem::invalid(
-            "inbox.classification",
-            "the event needs dataclassification: public, internal, confidential or restricted",
-        ));
-    }
-    let event: CloudEvent = serde_json::from_value(raw).map_err(|_| not_cloudevent())?;
-    if event.specversion != "1.0" || event.id != id || event.id.is_empty() || event.id.len() > 256 {
+    let event = telco_events::envelope::open(body).map_err(|r| {
+        if matches!(
+            r.attribute(),
+            Some("dataclassification" | "dataregulation" | "datacategory")
+        ) {
+            Problem::invalid(
+                "inbox.classification",
+                format!("the event needs a known dataclassification: {r}"),
+            )
+        } else {
+            Problem::invalid(
+                "request.invalid",
+                format!("the delivery is not a CloudEvents 1.0 envelope telco reads: {r}"),
+            )
+        }
+    })?;
+    if event.id() != id {
         return Err(Problem::invalid(
             "request.invalid",
-            "the envelope's specversion must be 1.0 and its id the webhook-id, at most 256 characters",
+            "the envelope's id must be the webhook-id",
         ));
     }
     Ok(event)
@@ -114,8 +112,8 @@ pub async fn seen(
 ) -> Result<bool, Problem> {
     let senders: Vec<String> =
         sqlx::query_scalar("SELECT sender FROM inbox WHERE source = $1 AND id = $2")
-            .bind(&event.source)
-            .bind(&event.id)
+            .bind(event.source())
+            .bind(event.id())
             .fetch_all(conn)
             .await?;
     if senders.iter().any(|s| s != sender) {
@@ -146,10 +144,10 @@ pub async fn claim(
          ON CONFLICT (sender, source, id) DO NOTHING",
     )
     .bind(sender)
-    .bind(&event.source)
-    .bind(&event.id)
-    .bind(&event.kind)
-    .bind(&event.subject)
+    .bind(event.source())
+    .bind(event.id())
+    .bind(event.ty())
+    .bind(event.subject())
     .bind(stored.as_str())
     .execute(conn)
     .await?

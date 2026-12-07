@@ -73,7 +73,7 @@ pub struct Common {
     pub migration_url: Option<String>,
     /// The runtime role the schema grants DML to (`<service>_app` by default).
     pub runtime_role: String,
-    /// The API keys: name, role, secret, event patterns.
+    /// The API keys: name, role, secret, event scope.
     pub keys: Vec<crate::auth::Key>,
     /// The clock.
     pub clock: ClockConfig,
@@ -266,7 +266,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
     }
 
     /// `TELCO_API_KEYS` (and `_FILE`): entries separated by `;` or new lines, each
-    /// `name role secret [patterns]` — `crm integration s3cr3t… contract,customer`.
+    /// `name role secret [scope]` — `crm integration s3cr3t… contract,customer`.
     fn keys(&mut self, environment: Environment) -> Vec<crate::auth::Key> {
         use crate::auth::{Key, Role};
         let mut text = self.get("TELCO_API_KEYS").unwrap_or_default();
@@ -294,7 +294,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 (fields.first(), fields.get(1), fields.get(2))
             else {
                 self.findings
-                    .push(format!("{at}: expected `name role secret [patterns]`"));
+                    .push(format!("{at}: expected `name role secret [scope]`"));
                 continue;
             };
             if !crate::delivery::is_name(name) {
@@ -311,18 +311,12 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 self.findings
                     .push(format!("{at}: the secret must have at least 16 characters"));
             }
-            let mut patterns = Vec::new();
+            let mut scope = crate::filter::Scope::ALL;
             if let Some(raw) = fields.get(3) {
-                for pattern in raw.split(',') {
-                    let expanded = telco_events::expand(pattern);
-                    if pattern.is_empty() || !telco_events::is_pattern(&expanded) {
-                        self.findings.push(format!("{at}: not a type pattern"));
-                        break;
-                    }
-                    patterns.push(expanded);
+                match crate::filter::Scope::parse(raw) {
+                    Ok(s) => scope = s,
+                    Err(e) => self.findings.push(format!("{at}: scope {e}")),
                 }
-                patterns.sort_unstable();
-                patterns.dedup();
             }
             if fields.len() > 4 {
                 self.findings.push(format!("{at}: more than four fields"));
@@ -333,17 +327,17 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
             }
             if keys
                 .iter()
-                .any(|key| key.name == *name && (key.role != role || key.patterns != patterns))
+                .any(|key| key.name == *name && (key.role != role || key.scope != scope))
             {
                 self.findings.push(format!(
-                    "{at}: overlapping credentials must have the same role and event patterns"
+                    "{at}: overlapping credentials must have the same role and scope"
                 ));
             }
             keys.push(Key {
                 name: (*name).to_owned(),
                 role,
                 secret: (*secret).to_owned(),
-                patterns,
+                scope,
             });
         }
         if keys.is_empty() && environment != Environment::Development {
@@ -652,19 +646,19 @@ mod tests {
             "16 characters",
             "a known role (for example operator, read, finance or customer:<account-uuid>)",
             "[a-z][a-z0-9-]",
-            "not a type pattern",
+            "neither a full type",
         ] {
             assert!(f.iter().any(|m| m.contains(want)), "{want}: {f:?}");
         }
     }
 
     #[test]
-    fn keys_carry_a_role_and_patterns_in_full() {
+    fn keys_carry_a_role_and_a_scope() {
         let c = read(
             &[
                 ("TELCO_OPERATOR", "op.toml"),
                 ("TELCO_DATABASE_URL", "postgres://x"),
-                ("TELCO_API_KEYS", "desk operator 0123456789abcdef-a\ncrm integration 0123456789abcdef-b contract,customer.moved\nedge prepaid-oss 0123456789abcdef-c"),
+                ("TELCO_API_KEYS", "desk operator 0123456789abcdef-a\ncrm integration 0123456789abcdef-b de.telco.contract.,de.telco.customer.moved\nedge prepaid-oss 0123456789abcdef-c"),
             ],
             "",
         )
@@ -673,8 +667,8 @@ mod tests {
         assert_eq!(c.keys[2].role, crate::auth::Role::PrepaidOss);
         assert_eq!(c.keys[1].role, crate::auth::Role::Integration);
         assert_eq!(
-            c.keys[1].patterns,
-            ["de.telco.contract.*", "de.telco.customer.moved"]
+            c.keys[1].scope.entries(),
+            ["de.telco.contract.", "de.telco.customer.moved"]
         );
     }
 
@@ -683,10 +677,12 @@ mod tests {
         use crate::auth::Keys;
         let old = "old-credential-012345";
         let new = "new-credential-012345";
-        let line = format!("crm integration {new} de.telco.customer.*,contract,contract");
+        let line = format!(
+            "crm integration {new} de.telco.customer.,de.telco.contract.,de.telco.contract."
+        );
         let env = with(&[("TELCO_API_KEYS_FILE", "keys")]);
         let mut combined = env.clone();
-        let old_line = format!("crm integration {old} contract,customer");
+        let old_line = format!("crm integration {old} de.telco.contract.,de.telco.customer.");
         combined.push(("TELCO_API_KEYS", &old_line));
         let overlap = Keys(read(&combined, &line).unwrap().keys.into());
         let caller = overlap.named("crm").unwrap();
@@ -705,17 +701,20 @@ mod tests {
             (KEY, "already used"),
             ("desk read replacement-token-01234", "same role"),
             (
-                "desk operator replacement-token-01234 contract",
-                "event patterns",
+                "desk operator replacement-token-01234 de.telco.contract.",
+                "same role and scope",
             ),
-            ("other read replacement-token-01234 ,", "not a type pattern"),
             (
-                "other read replacement-token-01234 customer,",
-                "not a type pattern",
+                "other read replacement-token-01234 ,",
+                "neither a full type",
+            ),
+            (
+                "other read replacement-token-01234 de.telco.customer.*",
+                "write the prefix `de.telco.customer.`",
             ),
             (
                 "other read replacement-token-01234 bad@scope",
-                "not a type pattern",
+                "neither a full type",
             ),
         ] {
             let findings = read(&env, entry).unwrap_err().join("\n");

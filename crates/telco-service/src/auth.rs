@@ -1,4 +1,4 @@
-//! Named keys with a role and event patterns, compared in constant time, never logged.
+//! Named keys with a role and an event scope, compared in constant time, never logged.
 //!
 //! Every request carries its [`Caller`] — who, in which role, seeing which events — so a
 //! handler, the feed and the webhooks decide by it. The role table ([`forbidden`]) is
@@ -140,8 +140,8 @@ pub struct Key {
     pub role: Role,
     /// The bearer secret, at least 16 characters.
     pub secret: String,
-    /// The event types it may see (`de.telco.contract.*`); empty means all.
-    pub patterns: Vec<String>,
+    /// The event types it may read (`de.telco.contract.`); empty means all.
+    pub scope: crate::filter::Scope,
 }
 
 impl std::fmt::Debug for Key {
@@ -149,20 +149,20 @@ impl std::fmt::Debug for Key {
         f.debug_struct("Key")
             .field("name", &self.name)
             .field("role", &self.role)
-            .field("patterns", &self.patterns)
+            .field("scope", &self.scope)
             .finish_non_exhaustive()
     }
 }
 
-/// Who is calling: the key's name, role and patterns.
+/// Who is calling: the key's name, role and scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
     /// The key's name (`development` when keys are off).
     pub name: String,
     /// Its role.
     pub role: Role,
-    /// The event types it may see; empty means all.
-    pub patterns: Vec<String>,
+    /// The event types it may read; empty means all.
+    pub scope: crate::filter::Scope,
 }
 
 impl Caller {
@@ -171,13 +171,13 @@ impl Caller {
         Self {
             name: "development".into(),
             role: Role::Operator,
-            patterns: Vec::new(),
+            scope: crate::filter::Scope::ALL,
         }
     }
 
     /// Whether this caller may see an event of `kind`.
     pub fn sees(&self, kind: &str) -> bool {
-        self.patterns.is_empty() || self.patterns.iter().any(|p| telco_events::matches(p, kind))
+        self.scope.allows(kind)
     }
 
     /// Whether this caller manages every webhook, not only its own.
@@ -207,7 +207,7 @@ impl Keys {
             name: "operator".into(),
             role: Role::Operator,
             secret: secret.into(),
-            patterns: Vec::new(),
+            scope: crate::filter::Scope::ALL,
         }]))
     }
 
@@ -219,7 +219,7 @@ impl Keys {
                 found = Some(Caller {
                     name: k.name.clone(),
                     role: k.role,
-                    patterns: k.patterns.clone(),
+                    scope: k.scope.clone(),
                 });
             }
         }
@@ -231,7 +231,7 @@ impl Keys {
         self.0.iter().find(|k| k.name == name).map(|k| Caller {
             name: k.name.clone(),
             role: k.role,
-            patterns: k.patterns.clone(),
+            scope: k.scope.clone(),
         })
     }
 }
@@ -649,13 +649,13 @@ mod tests {
                 name: "desk".into(),
                 role: Role::Operator,
                 secret: "0123456789abcdef".into(),
-                patterns: vec![],
+                scope: crate::filter::Scope::ALL,
             },
             Key {
                 name: "crm".into(),
                 role: Role::Integration,
                 secret: "fedcba9876543210".into(),
-                patterns: vec!["de.telco.contract.*".into()],
+                scope: crate::filter::Scope::of(&["de.telco.contract."]),
             },
         ]))
     }
@@ -677,7 +677,7 @@ mod tests {
     }
 
     #[test]
-    fn a_caller_sees_its_patterns_only() {
+    fn a_caller_sees_its_scope_only() {
         let crm = keys().named("crm").unwrap();
         assert!(crm.sees("de.telco.contract.ended"));
         assert!(!crm.sees("de.telco.bill.sealed"));

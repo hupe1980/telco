@@ -8,7 +8,7 @@ rust-version = "1.94.1"
 publish = false
 
 [dependencies]
-agentplane = { version = "0.61", default-features = false, features = ["providers", "redb"] }
+agentplane = { version = "0.62", default-features = false, features = ["providers", "redb"] }
 async-trait = "0.1"
 axum.workspace = true
 tokio.workspace = true

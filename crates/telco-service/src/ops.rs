@@ -93,6 +93,8 @@ pub async fn record(State(service): State<&'static str>, req: Request, next: Nex
     let res = next.run(req).await;
     let elapsed = started.elapsed().as_secs_f64();
     let status = res.status().as_u16();
+    // The route template, never the path: a path can carry an id.
+    tracing::debug!(service, %route, method, status, seconds = elapsed, "answered");
     let mut r = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
     *r.requests
         .entry((service, route.clone(), method, status))
@@ -129,15 +131,15 @@ pub async fn exposition(service: &'static str, pool: Option<&PgPool>) -> String 
     let mut out = String::new();
     {
         let r = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
-        out.push_str("# TYPE telco_http_requests counter\n# HELP telco_http_requests HTTP requests answered, by route template and status.\n");
+        out.push_str("# TYPE telco_http_server_requests counter\n# HELP telco_http_server_requests HTTP requests answered, by route template and status.\n");
         for ((s, route, method, status), n) in &r.requests {
             let _ = writeln!(
                 out,
-                "telco_http_requests_total{{service=\"{s}\",route=\"{}\",method=\"{method}\",status=\"{status}\"}} {n}",
+                "telco_http_server_requests_total{{service=\"{s}\",route=\"{}\",method=\"{method}\",status=\"{status}\"}} {n}",
                 escape(route)
             );
         }
-        out.push_str("# TYPE telco_http_request_duration_seconds histogram\n# HELP telco_http_request_duration_seconds Time to answer, by route template.\n# UNIT telco_http_request_duration_seconds seconds\n");
+        out.push_str("# TYPE telco_http_server_request_duration_seconds histogram\n# HELP telco_http_server_request_duration_seconds Time to answer, by route template.\n# UNIT telco_http_server_request_duration_seconds seconds\n");
         for ((s, route, method), h) in &r.durations {
             let labels = format!(
                 "service=\"{s}\",route=\"{}\",method=\"{method}\"",
@@ -146,12 +148,12 @@ pub async fn exposition(service: &'static str, pool: Option<&PgPool>) -> String 
             for (le, n) in BUCKETS.iter().zip(h.buckets) {
                 let _ = writeln!(
                     out,
-                    "telco_http_request_duration_seconds_bucket{{{labels},le=\"{le:?}\"}} {n}"
+                    "telco_http_server_request_duration_seconds_bucket{{{labels},le=\"{le:?}\"}} {n}"
                 );
             }
             let _ = writeln!(
                 out,
-                "telco_http_request_duration_seconds_bucket{{{labels},le=\"+Inf\"}} {}\ntelco_http_request_duration_seconds_count{{{labels}}} {}\ntelco_http_request_duration_seconds_sum{{{labels}}} {}",
+                "telco_http_server_request_duration_seconds_bucket{{{labels},le=\"+Inf\"}} {}\ntelco_http_server_request_duration_seconds_count{{{labels}}} {}\ntelco_http_server_request_duration_seconds_sum{{{labels}}} {}",
                 h.count, h.count, h.sum
             );
         }

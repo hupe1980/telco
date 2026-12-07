@@ -1832,7 +1832,7 @@ export interface paths {
         /** @description The webhooks the key may see — an integration key its own, an operator every one, the configured subscribers included — with their backlog. Never a secret. */
         get: operations["listWebhooks"];
         put?: never;
-        /** @description Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types its key may see. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back. */
+        /** @description Subscribe an endpoint to this service's events. The secret is answered once; deliveries are Standard Webhooks signed with it. An integration key's webhook gets only the types within its key's scope, narrowed by its filters. The endpoint must be https on a public host outside development. Starts at the current end of the feed; replay reaches back. */
         post: operations["createWebhook"];
         delete?: never;
         options?: never;
@@ -2948,7 +2948,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "auth.missing" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "input.invalid" | "rate.unknown-plan" | "agent.already-decided" | "agent.proposal-conflict" | "agent.invalid" | "agent.stale" | "agent.unavailable" | "agent.evidence-stale" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "mobile.coverage-conflict" | "mobile.roaming-control" | "mobile.usage-held" | "mobile.warning-conflict" | "prepaid.amount" | "prepaid.conflict" | "prepaid.future" | "prepaid.ineligible" | "selfcare.invalid" | "selfcare.conflict" | "selfcare.busy" | "selfcare.replay-format" | "prepaid.pending" | "voice.batch-conflict" | "bill.replay-expired" | "dispatch.month-open" | "dispatch.scope-limit" | "bill.dispatch-conflict" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "quote.busy" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "outage.credit-refused" | "appointment.credit-refused" | "inbox.source-unavailable";
+            code: "auth.missing" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "webhook.filters" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "input.invalid" | "rate.unknown-plan" | "agent.already-decided" | "agent.proposal-conflict" | "agent.invalid" | "agent.stale" | "agent.unavailable" | "agent.evidence-stale" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "mobile.coverage-conflict" | "mobile.roaming-control" | "mobile.usage-held" | "mobile.warning-conflict" | "prepaid.amount" | "prepaid.conflict" | "prepaid.future" | "prepaid.ineligible" | "selfcare.invalid" | "selfcare.conflict" | "selfcare.busy" | "selfcare.replay-format" | "prepaid.pending" | "voice.batch-conflict" | "bill.replay-expired" | "dispatch.month-open" | "dispatch.scope-limit" | "bill.dispatch-conflict" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "quote.busy" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "outage.credit-refused" | "appointment.credit-refused" | "inbox.source-unavailable";
             detail: string;
             /** @description Legal rule id, e.g. DE-TKG-56-1-term */
             rule?: string;
@@ -4823,8 +4823,10 @@ export interface operations {
                     name: string;
                     /** Format: uri */
                     url: string;
-                    /** @description Type patterns; bill, contract.ended or de.telco.bill.* — empty means every type the key may see */
-                    types?: string[];
+                    /** @description CloudEvents Subscriptions API filters (exact, prefix, suffix, all, any, not, sql); all must match, empty means every event the key may read. Example: [{"prefix": {"type": "de.telco.bill."}}]. An invalid one is 422 webhook.filters with a JSON Pointer. */
+                    filters?: {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };
@@ -4944,10 +4946,8 @@ export interface operations {
             query?: {
                 after?: number;
                 limit?: number;
-                /** @description Comma-separated type patterns, `*` any run of characters: de.telco.bill.*,de.telco.contract.ended */
-                types?: string;
-                /** @description Comma-separated subjects, at most 50: contract/<id>,billing-account/<id> */
-                subjects?: string;
+                /** @description A CloudEvents Subscriptions API filter list as URL-encoded JSON, e.g. [{"prefix":{"type":"de.telco.bill."}}]. A page reads at most 1000 stored events, so it may be empty while next moves on. */
+                filter?: string;
             };
             header?: never;
             path?: never;

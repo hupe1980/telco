@@ -1,0 +1,1945 @@
+{
+ "source": "knative/eventing pkg/eventfilter/subscriptionsapi/*_test.go @ db0b85a, Apache-2.0, transcribed",
+ "cases": [
+  {
+   "name": "TestExactMatchFilter/Wrong type",
+   "filters": [
+    {
+     "exact": {
+      "type": "some-other-type"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestExactMatchFilter/Wrong source",
+   "filters": [
+    {
+     "exact": {
+      "source": "some-other-source"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestExactMatchFilter/Wrong extension",
+   "filters": [
+    {
+     "exact": {
+      "myextension": "some-other-extension"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestExactMatchFilter/Match type",
+   "filters": [
+    {
+     "exact": {
+      "type": "dev.knative.example"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestExactMatchFilter/Match extension",
+   "filters": [
+    {
+     "exact": {
+      "myextension": "my-extension-value"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestExactMatchFilter/Missing attribute",
+   "filters": [
+    {
+     "exact": {
+      "missingattribute": "missingvalue"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleExactMatchFilters/Wrong type and source",
+   "filters": [
+    {
+     "exact": {
+      "type": "some-other-type",
+      "source": "some-other-source"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleExactMatchFilters/Match type and wrong source",
+   "filters": [
+    {
+     "exact": {
+      "type": "dev.knative.example",
+      "source": "some-other-source"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleExactMatchFilters/Match type and match source",
+   "filters": [
+    {
+     "exact": {
+      "type": "dev.knative.example",
+      "source": "knativesource"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestMultipleExactMatchFilters/Match type and miss extension",
+   "filters": [
+    {
+     "exact": {
+      "type": "dev.knative.example",
+      "myextension": "my-extension-value"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleExactMatchFilters/Match type and match extension",
+   "filters": [
+    {
+     "exact": {
+      "type": "dev.knative.example",
+      "myextension": "my-extension-value"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestExactTimeMatchIsStable/exact time",
+   "filters": [
+    {
+     "exact": {
+      "time": "2020-03-21T12:34:56.78Z"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "full-event",
+    "source": "http://example.com/source",
+    "type": "com.example.FullEvent",
+    "time": "2020-03-21T12:34:56.78Z",
+    "dataschema": "http://example.com/schema",
+    "subject": "topic",
+    "datacontenttype": "text/json",
+    "exbool": true,
+    "exint": 42,
+    "exstring": "exstring",
+    "exbinary": "AAECAw==",
+    "exurl": "http://example.com/source",
+    "extime": "2020-03-21T12:34:56.78Z",
+    "data": "hello"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestPrefixFilter/Missing attribute",
+   "filters": [
+    {
+     "prefix": {
+      "some-other-attribute": "wrong.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "invalid",
+   "knative": "no-match",
+   "reason": "attribute name is not a valid CloudEvents name; Knative does not validate names and treats it as a missing attribute"
+  },
+  {
+   "name": "TestPrefixFilter/Wrong type prefix",
+   "filters": [
+    {
+     "prefix": {
+      "type": "wrong.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestPrefixFilter/Wrong source prefix",
+   "filters": [
+    {
+     "prefix": {
+      "source": "wrong.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestPrefixFilter/Wrong extension prefix",
+   "filters": [
+    {
+     "prefix": {
+      "myextension": "wrong.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestPrefixFilter/Match type prefix",
+   "filters": [
+    {
+     "prefix": {
+      "type": "dev.knative"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestPrefixFilter/Match extension prefix",
+   "filters": [
+    {
+     "prefix": {
+      "myextension": "my-extension"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestMultiplePrefixFilters/Wrong type and source",
+   "filters": [
+    {
+     "prefix": {
+      "type": "wrong.prefix",
+      "source": "wrong.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultiplePrefixFilters/Match type and wrong source",
+   "filters": [
+    {
+     "prefix": {
+      "type": "dev.knative",
+      "source": "wrong.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultiplePrefixFilters/Match type and match source",
+   "filters": [
+    {
+     "prefix": {
+      "type": "dev.knative",
+      "source": "knative"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestMultiplePrefixFilters/Match type and missing extension",
+   "filters": [
+    {
+     "prefix": {
+      "type": "dev.knative",
+      "myextension": "attri.prefix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultiplePrefixFilters/Match type and match extension",
+   "filters": [
+    {
+     "prefix": {
+      "type": "dev.knative",
+      "myextension": "my-extension"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestSuffixFilter/Missing attribute",
+   "filters": [
+    {
+     "suffix": {
+      "some-other-attribute": "wrong.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "invalid",
+   "knative": "no-match",
+   "reason": "attribute name is not a valid CloudEvents name; Knative does not validate names and treats it as a missing attribute"
+  },
+  {
+   "name": "TestSuffixFilter/Wrong type suffix",
+   "filters": [
+    {
+     "suffix": {
+      "type": "wrong.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestSuffixFilter/Wrong source suffix",
+   "filters": [
+    {
+     "suffix": {
+      "source": "wrong.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestSuffixFilter/Wrong extension suffix",
+   "filters": [
+    {
+     "suffix": {
+      "myextension": "wrong.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestSuffixFilter/Match type suffix",
+   "filters": [
+    {
+     "suffix": {
+      "type": ".knative.example"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestSuffixFilter/Match extension suffix",
+   "filters": [
+    {
+     "suffix": {
+      "myextension": "extension-value"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestMultipleSuffixFilters/Wrong type and source",
+   "filters": [
+    {
+     "suffix": {
+      "type": "wrong.suffix",
+      "source": "wrong.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleSuffixFilters/Match type and wrong source",
+   "filters": [
+    {
+     "suffix": {
+      "type": ".knative.example",
+      "source": "wrong.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleSuffixFilters/Match type and match source",
+   "filters": [
+    {
+     "suffix": {
+      "type": ".knative.example",
+      "source": "source"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestMultipleSuffixFilters/Match type and missing extension",
+   "filters": [
+    {
+     "suffix": {
+      "type": ".knative.example",
+      "myextension": "attri.suffix"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestMultipleSuffixFilters/Match type and match extension",
+   "filters": [
+    {
+     "suffix": {
+      "type": ".knative.example",
+      "myextension": "extension-value"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAllFilter_Flat/Empty",
+   "filters": [
+    {
+     "all": []
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "invalid",
+   "knative": "match",
+   "reason": "Knative materializes an empty all as NoFilter (fail-open)"
+  },
+  {
+   "name": "TestAllFilter_Flat/One Pass",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAllFilter_Flat/One Fail",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_Flat/Pass and Fail",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_Flat/Pass and Pass",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAllFilter_Flat/Fail and Fail",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(All(Pass))",
+   "filters": [
+    {
+     "all": [
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(All(Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Pass,All(Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Pass,All(Pass))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Fail,All(Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Fail,All(Pass))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Pass,All(Pass,Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Pass,All(Pass,Pass))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Pass,All(Fail,Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Fail,All(Pass,Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Fail,All(Pass,Pass))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAllFilter_WithNestedAll/All(Fail,All(Fail,Fail))",
+   "filters": [
+    {
+     "all": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "all": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAnyFilter_Flat/Empty",
+   "filters": [
+    {
+     "any": []
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "invalid",
+   "knative": "match",
+   "reason": "Knative materializes an empty any as NoFilter (fail-open)"
+  },
+  {
+   "name": "TestAnyFilter_Flat/One Pass",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_Flat/One Fail",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAnyFilter_Flat/Pass and Fail",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_Flat/Pass and Pass",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_Flat/Fail and Fail",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Any(Pass))",
+   "filters": [
+    {
+     "any": [
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Any(Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Pass,Any(Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Pass,Any(Pass))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Fail,Any(Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Fail,Any(Pass))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Pass,Any(Pass,Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Pass,Any(Pass,Pass))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Pass,Any(Fail,Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "dev.knative.example"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Fail,Any(Pass,Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Fail,Any(Pass,Pass))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        },
+        {
+         "exact": {
+          "type": "dev.knative.example"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestAnyFilter_WithNestedAny/Any(Fail,Any(Fail,Fail))",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "some-other-type"
+       }
+      },
+      {
+       "any": [
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        },
+        {
+         "exact": {
+          "type": "some-other-type"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestNotFilter/Empty",
+   "filters": [
+    {
+     "not": {}
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "invalid",
+   "knative": "match",
+   "reason": "Knative materializes not with an empty nested filter as NoFilter (fail-open)"
+  },
+  {
+   "name": "TestNotFilter/Not Pass",
+   "filters": [
+    {
+     "not": {
+      "exact": {
+       "type": "dev.knative.example"
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestNotFilter/Not Fail",
+   "filters": [
+    {
+     "not": {
+      "exact": {
+       "type": "some-other-type"
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestNoFilter/no filter",
+   "filters": [],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestCESQLFilter/Missing expression",
+   "filters": [
+    {
+     "cesql": ""
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "invalid",
+   "knative": "match",
+   "reason": "an empty expression does not parse [CESQL §2.1]; Knative treats it as no filter, which matches everything"
+  },
+  {
+   "name": "TestCESQLFilter/Wrong type",
+   "filters": [
+    {
+     "cesql": "type = 'wrong.type'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestCESQLFilter/Wrong extension prefix",
+   "filters": [
+    {
+     "cesql": "myextension = 'wrong.extension'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestCESQLFilter/Match type",
+   "filters": [
+    {
+     "cesql": "type = 'dev.knative.example'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestCESQLFilter/Match extension",
+   "filters": [
+    {
+     "cesql": "myextension = 'my-extension-value'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20,
+    "myextension": "my-extension-value"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestCESQLFilter/Match numeric extension",
+   "filters": [
+    {
+     "cesql": "knativebrokerttl < 30"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestCESQLFilter/Match type OR Source",
+   "filters": [
+    {
+     "cesql": "(type = 'dev.knative.example') OR (source = 'some-other-source')"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "match"
+  },
+  {
+   "name": "TestCESQLFilter/Missing attribute less than comparison",
+   "filters": [
+    {
+     "cesql": "missingattribute < 5"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "TestCESQLFilter/Missing attribute equals comparison",
+   "filters": [
+    {
+     "cesql": "missingattribute = missinsvalue"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1234",
+    "source": "knativesource",
+    "type": "dev.knative.example",
+    "knativebrokerttl": 20
+   },
+   "expect": "no-match"
+  }
+ ],
+ "skipped": [
+  {
+   "name": "TestFiltersMap",
+   "reason": "tests the FiltersMap Set/Get/Delete store, no filter evaluation"
+  }
+ ]
+}

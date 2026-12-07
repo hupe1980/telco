@@ -52,8 +52,8 @@ Choose Fibre, Mobile or Business, then pick a scenario. Open a charge in the inv
 The release workflow uses crates.io Trusted Publishing and creates provenance attestations for binaries and images. To verify a released artifact, substitute its tag and filename below.
 
 ```sh
-gh attestation verify telco-v0.2.0-aarch64-apple-darwin --repo hupe1980/telco
-gh attestation verify oci://ghcr.io/hupe1980/telco:v0.2.0 --repo hupe1980/telco
+gh attestation verify telco-v0.3.0-aarch64-apple-darwin --repo hupe1980/telco
+gh attestation verify oci://ghcr.io/hupe1980/telco:v0.3.0 --repo hupe1980/telco
 ```
 
 ## Verify a customer invoice

@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::{AppState, Body, Id, Params};
 
 /// The `dataschema` of field evidence: the stack's `appointment@1` profile (TMF646).
-pub const PROFILE: &str = "urn:open-utility-stack:appointment:1";
+pub use crate::profiles::APPOINTMENT as PROFILE;
 /// The business zone every visit day is a day in.
 const ZONE: &str = "Europe/Berlin";
 
@@ -111,9 +111,26 @@ fn dates_for(reports: &[Value], kind: &str) -> std::collections::BTreeSet<String
         .collect()
 }
 
+/// Whether the sender's order cannot be trusted: sequences are compared as text (`CloudEvents`
+/// `sequence`), which is the numeric order only at equal length, and one sequence must not
+/// carry two different reports.
+fn ambiguous_order(reports: &[Value]) -> bool {
+    let sequenced: Vec<(&str, &Value)> = reports
+        .iter()
+        .filter_map(|r| r["sequence"].as_str().map(|s| (s, r)))
+        .collect();
+    let lengths: std::collections::BTreeSet<usize> =
+        sequenced.iter().map(|(s, _)| s.len()).collect();
+    lengths.len() > 1
+        || sequenced.windows(2).any(|w| {
+            w[0].0 == w[1].0
+                && (w[0].1["kind"] != w[1].1["kind"] || w[0].1["data"] != w[1].1["data"])
+        })
+}
+
 /// A call-off decides alone: beside a failed or done visit, or told two ways, it needs a
-/// finding. The day called off is the latest agreement's day, in the order the reports were
-/// recorded. The provider's side (the firm or its client) calling off that day missed the
+/// finding. The day called off is the latest agreement's day, in the sender's order
+/// (`sequence`, then the order recorded). The provider's side (the firm or its client) calling off that day missed the
 /// appointment; the customer calling off is the customer's own doing; a call-off that does
 /// not say who and when, or that falls on another day, needs a finding.
 fn called_off(reports: &[Value], agreed_on: Option<&str>) -> (&'static str, Option<Date>) {
@@ -151,6 +168,18 @@ fn assessment(
     reports: &[Value],
     decision: Option<&Value>,
 ) -> (&'static str, Option<Date>, Vec<String>) {
+    // The sender's order: by `sequence`, reports without one after them as recorded.
+    let mut ordered = reports.to_vec();
+    ordered.sort_by(|a, b| {
+        let key = |r: &Value| {
+            (
+                r["sequence"].is_null(),
+                r["sequence"].as_str().map(str::to_owned),
+            )
+        };
+        key(a).cmp(&key(b))
+    });
+    let reports = ordered.as_slice();
     let agreed = dates_for(reports, AGREED);
     let failed = dates_for(reports, FAILED);
     let agreed_on = reports
@@ -179,6 +208,9 @@ fn assessment(
             date,
             candidates,
         );
+    }
+    if ambiguous_order(reports) {
+        return ("review", None, candidates);
     }
     if calloff {
         let (state, incident) = called_off(reports, agreed_on);
@@ -360,6 +392,8 @@ pub(super) struct Evidence {
     subject: Option<String>,
     dataschema: Option<String>,
     datacontenttype: Option<String>,
+    /// The sender's order among the reports of one reference (`CloudEvents` `sequence`).
+    sequence: Option<String>,
     data: Value,
 }
 
@@ -473,25 +507,7 @@ impl Evidence {
     /// The stored kind and report, or the first refusal in the order a sender fixes them:
     /// the profile, its shape, the case, the zone, the status, then the profile's rules.
     fn accept(&self, case: Uuid, today: Date) -> Result<(&'static str, Report), Problem> {
-        if self.dataschema.as_deref() != Some(PROFILE) {
-            return Err(refused(
-                "appointment.dataschema",
-                "Terminnachweise werden nur im Profil appointment@1 angenommen.",
-                "dataschema auf urn:open-utility-stack:appointment:1 setzen und data als appointment@1 senden.",
-                "/dataschema",
-            ));
-        }
-        if self.specversion != "1.0"
-            || !bounded(&self.id, 200)
-            || !bounded(&self.source, 255)
-            || !bounded(&self.kind, 255)
-            || self
-                .datacontenttype
-                .as_deref()
-                .is_some_and(|t| t != "application/json")
-        {
-            return Err(invalid().pointer(""));
-        }
+        self.envelope()?;
         let a: Visit =
             telco_service::extract::typed(self.data.clone(), "/data", "appointment.invalid")?;
         let case = case.to_string();
@@ -517,7 +533,6 @@ impl Evidence {
             Status::Failed => FAILED,
             Status::Cancelled => CALLED_OFF,
         };
-        let agreed = a.status == Status::Confirmed;
         let cancelled = a.status == Status::Cancelled;
         let visit = a.appointment.map(|v| v.id);
         let valid = a.profile == "appointment@1"
@@ -534,10 +549,20 @@ impl Evidence {
             && (a.half_day.is_none() || a.from.is_none() && a.until.is_none())
             && a.cancelled_at.as_deref().is_none_or(instant)
             && (cancelled || a.cancelled_at.is_none() && a.cancelled_by.is_none())
-            && if agreed {
-                a.reason.is_none() && a.responsible.is_none() && a.disputed.is_none()
-            } else {
-                a.from.is_none() && a.until.is_none() && a.half_day.is_none() && a.on.date <= today
+            && match a.status {
+                // The agreed day and slot; a call-off names the agreed day it calls off,
+                // which may lie ahead, and may repeat the slot.
+                Status::Confirmed => {
+                    a.reason.is_none() && a.responsible.is_none() && a.disputed.is_none()
+                }
+                Status::Cancelled => a.responsible.is_none() && a.disputed.is_none(),
+                // What happened on a visit day: no slot, never in the future.
+                Status::Completed | Status::Failed => {
+                    a.from.is_none()
+                        && a.until.is_none()
+                        && a.half_day.is_none()
+                        && a.on.date <= today
+                }
             };
         if !valid {
             return Err(invalid().pointer("/data"));
@@ -558,6 +583,42 @@ impl Evidence {
                 appointment: visit,
             },
         ))
+    }
+
+    /// The envelope: the profile, its shape and the sequence.
+    fn envelope(&self) -> Result<(), Problem> {
+        if self.dataschema.as_deref() != Some(PROFILE) {
+            return Err(refused(
+                "appointment.dataschema",
+                "Terminnachweise werden nur im Profil appointment@1 angenommen.",
+                "dataschema auf urn:open-utility-stack:appointment:1 setzen und data als appointment@1 senden.",
+                "/dataschema",
+            ));
+        }
+        if self.specversion != "1.0"
+            || !bounded(&self.id, 200)
+            || !bounded(&self.source, 255)
+            || !bounded(&self.kind, 255)
+            || self
+                .datacontenttype
+                .as_deref()
+                .is_some_and(|t| t != "application/json")
+        {
+            return Err(invalid().pointer(""));
+        }
+        if self
+            .sequence
+            .as_deref()
+            .is_some_and(|q| q.is_empty() || q.len() > 32 || !q.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Err(refused(
+                "appointment.sequence",
+                "Die Reihenfolge eines Nachweises (sequence) besteht aus 1 bis 32 Ziffern.",
+                "sequence je client_reference fortlaufend und mit führenden Nullen gleich lang senden, z. B. 0001.",
+                "/sequence",
+            ));
+        }
+        Ok(())
     }
 }
 pub(super) async fn evidence(
@@ -585,8 +646,8 @@ pub(super) async fn evidence(
         ));
     }
     let inserted = sqlx::query(
-        "INSERT INTO appointment_evidence(case_id,actor,source,message_id,kind,event_type,data,recorded_on)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(actor,source,message_id) DO NOTHING",
+        "INSERT INTO appointment_evidence(case_id,actor,source,message_id,kind,event_type,data,recorded_on,sequence)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(actor,source,message_id) DO NOTHING",
     )
     .bind(id)
     .bind(&c.name)
@@ -596,13 +657,15 @@ pub(super) async fn evidence(
     .bind(&e.kind)
     .bind(&report)
     .bind(s.today())
+    .bind(&e.sequence)
     .execute(&mut *tx)
     .await?
     .rows_affected();
     if inserted == 0 {
         let same: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT FROM appointment_evidence WHERE actor=$1 AND source=$2
-             AND message_id=$3 AND case_id=$4 AND kind=$5 AND event_type=$6 AND data=$7)",
+             AND message_id=$3 AND case_id=$4 AND kind=$5 AND event_type=$6 AND data=$7
+             AND sequence IS NOT DISTINCT FROM $8)",
         )
         .bind(&c.name)
         .bind(&e.source)
@@ -611,6 +674,7 @@ pub(super) async fn evidence(
         .bind(kind)
         .bind(&e.kind)
         .bind(&report)
+        .bind(&e.sequence)
         .fetch_one(&mut *tx)
         .await?;
         if !same {
@@ -859,6 +923,7 @@ mod tests {
             subject: Some(CASE.into()),
             dataschema: Some(PROFILE.into()),
             datacontenttype: None,
+            sequence: None,
             data,
         }
     }
@@ -994,7 +1059,9 @@ mod tests {
                 json!({"cancelled_at":"2026-11-04T07:15:00+01:00"}),
             ),
             ("cancelled", json!({"cancelled_by":"dso"})),
-            ("cancelled", json!({"half_day":"morning"})),
+            ("cancelled", json!({"responsible":"firm"})),
+            ("cancelled", json!({"disputed":true})),
+            ("cancelled", json!({"half_day":"morning","from":"08:00"})),
             ("failed", json!({"cancelled_by":"firm"})),
             ("completed", json!({"cancelled_at":"2026-11-04T06:15:00Z"})),
             ("confirmed", json!({"cancelled_by":"customer"})),
@@ -1007,14 +1074,18 @@ mod tests {
                 "{status} {extra}"
             );
         }
+        // A call-off names the agreed day it calls off, which may lie ahead, and may
+        // repeat the slot.
+        let (kind, report) = accept(visit(
+            "cancelled",
+            "2026-11-05",
+            &json!({"half_day":"morning","cancelled_at":"2026-11-04T06:15:00Z","cancelled_by":"firm"}),
+        ))
+        .unwrap();
+        assert_eq!(kind, CALLED_OFF);
         assert_eq!(
-            refused(visit(
-                "cancelled",
-                "2026-11-05",
-                &json!({"cancelled_at":"2026-11-04T06:15:00Z","cancelled_by":"firm"})
-            )),
-            Some("appointment.invalid"),
-            "a call-off is not told before the day it happened"
+            serde_json::to_value(report).unwrap(),
+            json!({"on":"2026-11-05","half_day":"morning","by":"firm","cancelled_at":"2026-11-04T06:15:00Z"})
         );
         let (kind, report) = accept(visit(
             "confirmed",
@@ -1027,6 +1098,83 @@ mod tests {
             serde_json::to_value(report).unwrap(),
             json!({"on":"2026-11-06","half_day":"afternoon"})
         );
+    }
+
+    #[test]
+    fn a_moved_visit_is_read_in_the_senders_order_whatever_the_arrival() {
+        let agreed = |seq: &str, on: &str| json!({"kind":AGREED,"sequence":seq,"data":{"on":on}});
+        let off = json!({"kind":CALLED_OFF,"sequence":"0003","data":{"on":"2026-11-12","by":"firm","cancelled_at":"2026-11-11T06:15:00Z"}});
+        let first = agreed("0001", "2026-11-10");
+        let moved = agreed("0002", "2026-11-12");
+        let orders = [
+            [&first, &moved, &off],
+            [&first, &off, &moved],
+            [&moved, &first, &off],
+            [&moved, &off, &first],
+            [&off, &first, &moved],
+            [&off, &moved, &first],
+        ];
+        for rows in orders {
+            let rows: Vec<Value> = rows.into_iter().cloned().collect();
+            let (state, incident, _) = assessment(&rows, None);
+            assert_eq!((state, incident), ("proposed", Some(date!(2026 - 11 - 12))));
+        }
+        // Without sequences, the order recorded decides as before: the last agreement.
+        let unsequenced = |r: &Value| {
+            let mut r = r.clone();
+            r.as_object_mut().unwrap().remove("sequence");
+            r
+        };
+        let rows: Vec<Value> = [&moved, &first, &off]
+            .into_iter()
+            .map(unsequenced)
+            .collect();
+        assert_eq!(assessment(&rows, None).0, "review");
+    }
+
+    #[test]
+    fn an_order_that_text_cannot_decide_goes_to_review() {
+        let agreed = |seq: &str, on: &str| json!({"kind":AGREED,"sequence":seq,"data":{"on":on}});
+        let off = |seq: &str| json!({"kind":CALLED_OFF,"sequence":seq,"data":{"on":"2026-11-10","by":"firm","cancelled_at":"2026-11-09T06:15:00Z"}});
+        // "10" sorts before "9" as text: unequal lengths are not an order.
+        let rows = [
+            agreed("9", "2026-11-12"),
+            agreed("10", "2026-11-10"),
+            off("11"),
+        ];
+        assert_eq!(assessment(&rows, None).0, "review");
+        // One sequence, two different reports.
+        let rows = [
+            agreed("01", "2026-11-12"),
+            agreed("01", "2026-11-10"),
+            off("02"),
+        ];
+        assert_eq!(assessment(&rows, None).0, "review");
+        // The same report twice under one sequence is not a conflict.
+        let rows = [
+            agreed("01", "2026-11-10"),
+            agreed("01", "2026-11-10"),
+            off("02"),
+        ];
+        assert_eq!(assessment(&rows, None).0, "proposed");
+    }
+
+    #[test]
+    fn a_sequence_is_one_to_thirty_two_digits() {
+        let with = |q: &str| {
+            let mut e = visit(
+                "confirmed",
+                "2026-11-10",
+                &json!({"from":"08:00","until":"12:00"}),
+            );
+            e.sequence = Some(q.into());
+            code(&e)
+        };
+        assert_eq!(with("0001"), "accepted");
+        assert_eq!(with(&"9".repeat(32)), "accepted");
+        for bad in ["", "1a", "-1", " 1", &"9".repeat(33)] {
+            assert_eq!(with(bad), "appointment.sequence", "{bad:?}");
+        }
     }
 
     #[test]

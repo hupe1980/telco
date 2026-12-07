@@ -115,7 +115,7 @@ customers by the order references in `subject` and `also_known_as` among the sig
 `id` from another sender is `409 inbox.conflict`.
 
 contractd answers on its feed with a `de.telco.erasure.confirmed`: `dataschema`
-`urn:open-utility-stack:erasure:1#/$defs/Confirmation`, `subject` the id of the erasure
+`urn:open-utility-stack:erasure:1:confirmation`, `subject` the id of the erasure
 event it answers, no `partitionkey`; its data names the sender's subject and event
 (`erasure`):
 

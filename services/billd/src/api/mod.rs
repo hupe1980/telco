@@ -25,6 +25,7 @@ mod documents;
 mod finance_close;
 pub(crate) use documents::bill_pdf;
 mod inbox;
+pub use inbox::CUSTOMER_ERASED;
 pub(crate) mod meter;
 mod mobile;
 mod product_usage;
@@ -177,12 +178,12 @@ pub const OPEN: &[&str] = &[
 /// The `OpenAPI` 3.1 description of [`ROUTES`].
 pub const OPENAPI: &str = include_str!("../../openapi.yaml");
 
-/// The contract facts billd consumes.
+/// The contract facts billd consumes: prefixes of their types.
 pub const CONSUMES: &[&str] = &[
-    "de.telco.customer.*",
-    "de.telco.billing-account.*",
-    "de.telco.contract.*",
-    "de.telco.subscription.*",
+    "de.telco.billing-account.",
+    "de.telco.contract.",
+    "de.telco.customer.",
+    "de.telco.subscription.",
 ];
 
 fn mobile_routes() -> Router<AppState> {

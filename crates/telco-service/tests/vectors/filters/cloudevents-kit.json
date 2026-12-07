@@ -1,0 +1,952 @@
+{
+ "source": "cloudevents-kit: the semantics this crate defines where the Subscriptions API is silent, and where it refuses what Knative skips (fail-open). Every case is our own.",
+ "cases": [
+  {
+   "name": "missing attribute is false for exact",
+   "filters": [
+    {
+     "exact": {
+      "subject": "x"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "missing attribute is false for prefix",
+   "filters": [
+    {
+     "prefix": {
+      "subject": "x"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "not of a missing attribute is true",
+   "filters": [
+    {
+     "not": {
+      "exact": {
+       "subject": "x"
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "an empty filter list matches everything",
+   "filters": [],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "filters in the list are and-ed",
+   "filters": [
+    {
+     "exact": {
+      "type": "com.example.order.placed"
+     }
+    },
+    {
+     "exact": {
+      "source": "/other"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "entries of one exact are and-ed",
+   "filters": [
+    {
+     "exact": {
+      "type": "com.example.order.placed",
+      "source": "/shop/eu"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "exact is case-sensitive",
+   "filters": [
+    {
+     "exact": {
+      "type": "COM.EXAMPLE.ORDER.PLACED"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "prefix and suffix may overlap",
+   "filters": [
+    {
+     "all": [
+      {
+       "prefix": {
+        "subject": "aba"
+       }
+      },
+      {
+       "suffix": {
+        "subject": "bab"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "subject": "abab"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "prefix equal to the whole value matches",
+   "filters": [
+    {
+     "prefix": {
+      "subject": "abc"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "subject": "abc"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "prefix longer than the value does not match",
+   "filters": [
+    {
+     "prefix": {
+      "subject": "abcd"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "subject": "abc"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "integer extension compared by canonical string",
+   "filters": [
+    {
+     "exact": {
+      "sequence": "42"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "sequence": 42
+   },
+   "expect": "match"
+  },
+  {
+   "name": "negative integer canonical string",
+   "filters": [
+    {
+     "prefix": {
+      "sequence": "-4"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "sequence": -42
+   },
+   "expect": "match"
+  },
+  {
+   "name": "boolean extension compared by canonical string",
+   "filters": [
+    {
+     "exact": {
+      "flag": "true"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "flag": true
+   },
+   "expect": "match"
+  },
+  {
+   "name": "boolean canonical string is lower case",
+   "filters": [
+    {
+     "exact": {
+      "flag": "True"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "flag": true
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "specversion is filterable",
+   "filters": [
+    {
+     "exact": {
+      "specversion": "1.0"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "time compared by its text as sent",
+   "filters": [
+    {
+     "prefix": {
+      "time": "2026-12-06T"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "time": "2026-12-06T09:30:00Z"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "datacontenttype compared as sent",
+   "filters": [
+    {
+     "exact": {
+      "datacontenttype": "text/plain"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "datacontenttype": "text/plain",
+    "data": "x"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "multi-byte suffix on a character boundary",
+   "filters": [
+    {
+     "suffix": {
+      "subject": "ä"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "subject": "aä"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "any with one match",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "x"
+       }
+      },
+      {
+       "suffix": {
+        "source": "/eu"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "any with no match",
+   "filters": [
+    {
+     "any": [
+      {
+       "exact": {
+        "type": "x"
+       }
+      },
+      {
+       "suffix": {
+        "source": "/us"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "double negation",
+   "filters": [
+    {
+     "not": {
+      "not": {
+       "exact": {
+        "id": "1"
+       }
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "empty all is refused, never match-all",
+   "filters": [
+    {
+     "all": []
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "empty any is refused, never match-all",
+   "filters": [
+    {
+     "any": []
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "empty exact is refused",
+   "filters": [
+    {
+     "exact": {}
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "empty value is refused",
+   "filters": [
+    {
+     "prefix": {
+      "type": ""
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "upper-case attribute name is refused",
+   "filters": [
+    {
+     "exact": {
+      "Type": "x"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "attribute name with an underscore is refused",
+   "filters": [
+    {
+     "exact": {
+      "order_id": "x"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "non-string value is refused",
+   "filters": [
+    {
+     "exact": {
+      "sequence": 42
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "sequence": 42
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "two dialects in one filter are refused",
+   "filters": [
+    {
+     "exact": {
+      "id": "1"
+     },
+     "prefix": {
+      "id": "1"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "a filter that is not an object is refused",
+   "filters": [
+    "exact"
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "not takes one filter, not a list",
+   "filters": [
+    {
+     "not": [
+      {
+       "exact": {
+        "id": "1"
+       }
+      }
+     ]
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "all takes a list",
+   "filters": [
+    {
+     "all": {
+      "exact": {
+       "id": "1"
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "unknown dialect is refused",
+   "filters": [
+    {
+     "regex": {
+      "type": ".*"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "nesting at the depth limit is accepted",
+   "filters": [
+    {
+     "not": {
+      "not": {
+       "exact": {
+        "id": "1"
+       }
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "limits": {
+    "filter_depth": 3
+   },
+   "expect": "match"
+  },
+  {
+   "name": "nesting beyond the depth limit is refused",
+   "filters": [
+    {
+     "not": {
+      "not": {
+       "not": {
+        "exact": {
+         "id": "1"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "limits": {
+    "filter_depth": 3
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "more nodes than the limit are refused",
+   "filters": [
+    {
+     "exact": {
+      "id": "1",
+      "type": "t",
+      "source": "s"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "limits": {
+    "filter_nodes": 3
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "sql matches",
+   "filters": [
+    {
+     "sql": "type LIKE 'com.example.%' AND source = '/shop/eu'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "sql does not match",
+   "filters": [
+    {
+     "sql": "type = 'com.example.order.cancelled'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "cesql is read as sql",
+   "filters": [
+    {
+     "cesql": "EXISTS id AND NOT EXISTS subject"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "sql with an error never passes, even under NOT",
+   "filters": [
+    {
+     "sql": "NOT (subject = 'x')"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "sql with a String result never passes",
+   "filters": [
+    {
+     "sql": "type"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "sql with a cast error never passes",
+   "filters": [
+    {
+     "sql": "NOT 10"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "sql short-circuits OR: the missing attribute on the right is not evaluated",
+   "filters": [
+    {
+     "sql": "type = 'com.example.order.placed' OR missing = 1"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "a not filter inverts the verdict of sql, including a no-match from an error",
+   "filters": [
+    {
+     "not": {
+      "sql": "subject = 'x'"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "sql compares an Integer extension as an Integer",
+   "filters": [
+    {
+     "sql": "sequence > 9 AND sequence < 11"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "sequence": 10
+   },
+   "expect": "match"
+  },
+  {
+   "name": "sql casts a String extension to the right operand's type",
+   "filters": [
+    {
+     "sql": "sequence = 10"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed",
+    "sequence": "10"
+   },
+   "expect": "match"
+  },
+  {
+   "name": "sql and simple dialects are and-ed",
+   "filters": [
+    {
+     "prefix": {
+      "type": "com.example."
+     }
+    },
+    {
+     "sql": "source = '/other'"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "no-match"
+  },
+  {
+   "name": "sql calling an unknown function is refused",
+   "filters": [
+    {
+     "sql": "NOPE(type)"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "sql calling a function with the wrong arity is refused",
+   "filters": [
+    {
+     "sql": "CONCAT_WS() = ''"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "sql that does not parse is refused",
+   "filters": [
+    {
+     "sql": "type = 'a' AND"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "sql whose LIKE pattern is not a literal is refused",
+   "filters": [
+    {
+     "sql": "type LIKE subject"
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "sql takes a string",
+   "filters": [
+    {
+     "sql": 1
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid"
+  },
+  {
+   "name": "sql nesting counts toward filter_depth",
+   "filters": [
+    {
+     "not": {
+      "sql": "NOT NOT TRUE"
+     }
+    }
+   ],
+   "event": {
+    "specversion": "1.0",
+    "id": "1",
+    "source": "/shop/eu",
+    "type": "com.example.order.placed"
+   },
+   "expect": "invalid",
+   "limits": {
+    "filter_depth": 3
+   }
+  }
+ ],
+ "skipped": []
+}

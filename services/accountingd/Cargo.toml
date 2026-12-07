@@ -24,7 +24,6 @@ uuid.workspace = true
 sha2.workspace = true
 roxmltree = "0.21"
 tracing.workspace = true
-tracing-subscriber.workspace = true
 
 [dev-dependencies]
 telco-service = { workspace = true, features = ["testing"] }

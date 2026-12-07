@@ -55,6 +55,7 @@ guards:
     cargo run -q -p xtask -- check-citations
     cargo run -q -p xtask -- check-sql-clock
     cargo run -q -p xtask -- check-cents
+    cargo run -q -p xtask -- check-neutral
     cargo test -q -p xtask
     python3 -B scripts/test-recovery.py
 
@@ -132,7 +133,7 @@ wasm:
 # 🧾 Regenerate schemas/events/v1/*.json and schemas/asyncapi.json from the payload types
 schemas:
     cargo run -q -p telco -- events schema --out schemas/events/v1
-    cargo run -q -p telco -- events asyncapi > schemas/asyncapi.json
+    UPDATE_SCHEMAS=1 cargo test -q -p contractd --test asyncapi
 
 # 🔗 Refresh schemas/profiles from a sibling open-utility-stack checkout
 profiles stack="../open-utility-stack/contracts":
@@ -170,7 +171,7 @@ recovery rpo_seconds rto_seconds *options:
 
 # 🧪 Service integration against PostgreSQL: their tests, the walk across them, the conformance kit
 test-db: db-up
-    TELCO_TEST_DATABASE_URL=postgres://telco_owner:telco_owner@127.0.0.1:${TELCO_DEV_PG_PORT:-55432}/telco RUST_TEST_THREADS=4 cargo test -p contractd -p billd -p accountingd -p chargingd -p usaged -p telco-cutover
+    TELCO_TEST_DATABASE_URL=postgres://telco_owner:telco_owner@127.0.0.1:${TELCO_DEV_PG_PORT:-55432}/telco RUST_TEST_THREADS=4 cargo test -p telco-service -p contractd -p billd -p accountingd -p chargingd -p usaged -p telco-cutover
 
 # 🖥️ The Desk alone on http://127.0.0.1:5179, its edge adding the dev token (just dev runs it too)
 desk:

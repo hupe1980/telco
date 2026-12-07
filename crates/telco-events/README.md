@@ -1,39 +1,54 @@
 # telco-events
 
 The CloudEvents 1.0 contract telco emits: every type under `de.telco.<aggregate>.<fact>`
-with one typed payload, the envelope a subscriber reads, the catalogue with each type's
-emitter and meaning, and the pattern matcher behind the feed's `types` filter. No I/O, no clock.
+with its emitter, meaning, schema URI and classification; one typed payload per type; and
+envelopes built and opened through [`cloudevents-kit`](https://crates.io/crates/cloudevents-kit).
+No I/O, no clock.
 
 ```sh
-cargo add telco-events serde_json
+cargo add telco-events --features envelope
 ```
 
 `contractd` emits `customer`, `billing-account`, `contract` and `subscription` types,
 `billd` emits `bill` types, and `usaged` publishes voice batch completion on its feed.
-contractd also emits the open-utility-stack role contracts `erasure@1`, `order@1` and
-`product-lifecycle@1`.
 
 ```rust
-use telco_events::{CloudEvent, subscription};
+use telco_events::envelope::{self, Actor, Correlation, Envelope, Required};
+use telco_events::{Payload, subscription};
 
-let json = r#"{"specversion":"1.0","id":"0193a4e2-7c1a-7000-8000-000000000002",
-  "source":"urn:telco:contractd","type":"de.telco.subscription.activated",
-  "subject":"subscription/0193a4e2-7c1a-7000-8000-000000000007","time":"2026-11-03T07:12:00Z",
-  "datacontenttype":"application/json",
-  "dataschema":"https://hupe1980.github.io/telco/schemas/events/v1/de.telco.subscription.activated.json",
-  "partitionkey":"subscription/0193a4e2-7c1a-7000-8000-000000000007","dataclassification":"confidential",
-  "dataregulation":"GDPR","datacategory":"standard","businessdate":"2026-11-03",
-  "data":{"id":"0193a4e2-7c1a-7000-8000-000000000007","state":"active"}}"#;
-let event: CloudEvent = serde_json::from_str(json)?;
-let activated: subscription::Activated = event.data()?; // refused for another type or other data
-assert_eq!(activated.state, "active");
+// A subscriber opens what a webhook delivered: refused for another type, without `time`,
+// `partitionkey` or a known classification, or with data that does not fit.
+let activated = subscription::Activated {
+    id: uuid::Uuid::nil(),
+    state: "active".into(),
+};
+let sent = Envelope::new(
+    &Payload::of(&activated),
+    "subscription/0193a4e2-7c1a-7000-8000-000000000007",
+    Required {
+        source: "urn:telco:contractd",
+        id: "0193a4e2-7c1a-7000-8000-000000000002",
+        time: time::macros::datetime!(2026-11-03 07:12 UTC),
+        business_date: time::macros::date!(2026 - 11 - 03),
+        correlation: Some(Correlation { correlationid: "signup-17", causationid: "req-3" }),
+        actor: Some(Actor::ApiKey("shop")),
+    },
+)
+.build()?;
+let body = cloudevents_kit::json::to_vec(&sent);
+let read: subscription::Activated = envelope::open_as(&body)?;
+assert_eq!(read.state, "active");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 | Feature | Adds |
 |---|---|
+| (none) | `no_std`, no dependencies: `CATALOGUE`, `find`, `all`, `emitted_by`, one constant per type, `sources`, `Classification`, `Category` |
+| `serde` | the typed payloads (`bill::Sealed`, …), `Payload`, `validate` |
+| `envelope` | `Envelope::new` (partition key, chain and actor as required arguments; the catalogue's classification as a floor), `open`, `open_as`, `data_as` |
 | `schema` | `schema(kind)`: the JSON Schema (draft 2020-12) of a type's data, as published at each event's `dataschema` |
-| `webhook` | `webhook::{sign, verify, Secret}`: Standard Webhooks (HMAC-SHA256 over `id.timestamp.body`); `verify` takes your clock |
+
+Verify a webhook's Standard Webhooks signature with the [`standardwebhooks`](https://crates.io/crates/standardwebhooks) crate before you open it.
 
 The contract:
 
@@ -44,8 +59,8 @@ The contract:
   `source` and `id`; events with one `partitionkey` arrive in order;
 - `source` is `urn:telco:<service>`, or `<TELCO_SOURCE>/<service>`;
 - telco's own types carry `subject` and `partitionkey` (the aggregate, `bill/{id}`) and
-  `dataschema` `…/schemas/events/v1/<type>.json`; a role contract carries the profile's
-  URN and what its envelope table says (`erasure@1`: no `partitionkey`);
+  `dataschema` `…/schemas/events/v1/<type>.json`, the schema of `data`; an event of a
+  type outside this catalogue carries its own `dataschema`;
 - every event carries `dataclassification` `confidential`, `dataregulation` `GDPR` and
   `datacategory` `standard`; `correlationid`, `causationid`, `authtype` and `authid` name
   its chain, cause and actor, and are absent on events of a scheduled pass.

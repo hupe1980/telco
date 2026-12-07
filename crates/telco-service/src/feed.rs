@@ -4,12 +4,17 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
-use telco_events::{CloudEvent, envelope, is_pattern};
+use telco_events::envelope::{Actor, CloudEvent, Correlation, Envelope, Required};
 use time::Date;
 use uuid::Uuid;
 
 use crate::extract::PAGE_LIMIT;
+use crate::filter::{Filters, Scope};
 use crate::problem::Problem;
+
+/// A filtered page reads at most this many stored events, so a narrow filter cannot
+/// turn one request into a scan of the whole feed.
+pub const SCAN: i64 = 1_000;
 
 /// `GET /events` parameters.
 #[derive(Debug, Deserialize)]
@@ -20,10 +25,8 @@ pub struct FeedQuery {
     pub after: i64,
     /// At most this many (1–500, default 100).
     pub limit: Option<i64>,
-    /// Comma-separated type patterns: `de.telco.bill.*,de.telco.contract.ended`.
-    pub types: Option<String>,
-    /// Comma-separated subjects, at most 50: `contract/…,billing-account/…`.
-    pub subjects: Option<String>,
+    /// A Subscriptions API filter list as JSON: `[{"prefix":{"type":"de.telco.bill."}}]`.
+    pub filter: Option<String>,
 }
 
 /// One page of the feed.
@@ -31,7 +34,8 @@ pub struct FeedQuery {
 pub struct Feed {
     /// Oldest first.
     pub events: Vec<CloudEvent>,
-    /// The cursor for the next page.
+    /// The cursor for the next page: the last position read, which with a filter may be
+    /// past the last event shown.
     pub next: i64,
 }
 
@@ -53,47 +57,83 @@ struct EventRow {
     authid: Option<String>,
 }
 
-/// Splits and checks a `types` parameter.
-pub fn patterns(types: Option<&str>) -> Result<Vec<String>, Problem> {
-    let types: Vec<String> = types
-        .map(|t| {
-            t.split(',')
-                .map(str::trim)
-                .filter(|p| !p.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
-    if let Some(bad) = types.iter().find(|p| !is_pattern(p)) {
-        return Err(Problem::invalid(
-            "request.invalid",
-            format!("`{bad}` is not a type pattern such as de.telco.bill.*"),
-        ));
+fn decode(e: impl std::error::Error + Send + Sync + 'static) -> sqlx::Error {
+    sqlx::Error::Decode(Box::new(e))
+}
+
+impl EventRow {
+    /// The stored row as the envelope a subscriber receives: telco's own types through
+    /// the catalogue, a declared type with its own schema, subject and partition key.
+    fn envelope(self, source: &str) -> Result<CloudEvent, sqlx::Error> {
+        let correlation = self
+            .correlationid
+            .as_deref()
+            .map(|correlationid| Correlation {
+                correlationid,
+                causationid: self.causationid.as_deref().unwrap_or(correlationid),
+            });
+        let actor = match (self.authtype.as_deref(), self.authid.as_deref()) {
+            (Some("service_account"), Some(n)) => Some(Actor::ServiceAccount(n)),
+            (Some(_), Some(n)) => Some(Actor::ApiKey(n)),
+            _ => None,
+        };
+        let id = self.id.to_string();
+        let r = Required {
+            source,
+            id: &id,
+            time: self.recorded_at,
+            business_date: self.business_date,
+            correlation,
+            actor,
+        };
+        let mut e = if let Some(schema) = &self.dataschema {
+            Envelope::declared(
+                &self.kind,
+                schema,
+                &self.data,
+                self.subject.as_deref(),
+                self.partitionkey.as_deref(),
+                r,
+            )
+        } else {
+            let payload = telco_events::Payload::stored(&self.kind, self.data).map_err(decode)?;
+            Envelope::new(&payload, self.subject.as_deref().unwrap_or_default(), r)
+        };
+        if let Some(reference) = &self.orderref {
+            e = e.orderref(reference);
+        }
+        e.build().map_err(decode)
     }
-    Ok(types)
 }
 
-/// Events after `after`, oldest first, as envelopes from `source`; with `types`, only
-/// those matching one of the patterns (`*` is any run of characters).
-pub async fn events(
-    pool: &PgPool,
-    source: &str,
-    after: i64,
-    limit: i64,
-    types: &[String],
-) -> Result<Vec<CloudEvent>, sqlx::Error> {
-    let rows = query(pool, source, after, limit, types, &[], &[]).await?;
-    Ok(rows.into_iter().map(|(_, e)| e).collect())
+/// Reads a `filter` parameter; `422 request.invalid` names it.
+///
+/// # Errors
+/// The problem.
+pub fn filters(filter: Option<&str>) -> Result<Filters, Problem> {
+    filter.map_or_else(
+        || Ok(Filters::default()),
+        |f| {
+            crate::filter::parse(f).map_err(|e| {
+                Problem::invalid(
+                    "request.invalid",
+                    format!("Der Parameter filter ist ungültig: {e}."),
+                )
+                .fix("filter als URL-kodierte JSON-Liste angeben, z. B. [{\"prefix\":{\"type\":\"de.telco.bill.\"}}].")
+            })
+        },
+    )
 }
 
-/// Every event after `after` on `conn`, oldest first (the delivery worker's read).
+/// Every event after `after` on `conn`, oldest first, with its feed position (the
+/// delivery worker's read).
 pub async fn events_on(
     conn: &mut sqlx::PgConnection,
     source: &str,
     after: i64,
     limit: i64,
 ) -> Result<Vec<(i64, CloudEvent)>, sqlx::Error> {
-    query(conn, source, after, limit, &[], &[], &[]).await
+    query(conn, source, after, limit).await
 }
 
 async fn query<'e>(
@@ -101,59 +141,56 @@ async fn query<'e>(
     source: &str,
     after: i64,
     limit: i64,
-    types: &[String],
-    subjects: &[String],
-    scope: &[String],
 ) -> Result<Vec<(i64, CloudEvent)>, sqlx::Error> {
-    // Patterns hold only [a-z0-9.*-] (checked by `patterns` and the key's config), so
-    // `*` → `%` is exact.
-    let like: Vec<String> = types.iter().map(|t| t.replace('*', "%")).collect();
-    let scope: Vec<String> = scope.iter().map(|t| t.replace('*', "%")).collect();
     let rows: Vec<EventRow> = sqlx::query_as(
         "SELECT seq, id, type AS kind, subject, partitionkey, recorded_at, business_date, data, orderref, dataschema,
                 correlationid, causationid, authtype, authid FROM events
-         WHERE seq > $1 AND (cardinality($3::text[]) = 0 OR type LIKE ANY($3))
-           AND (cardinality($4::text[]) = 0 OR subject = ANY($4))
-           AND (cardinality($5::text[]) = 0 OR type LIKE ANY($5))
-         ORDER BY seq LIMIT $2",
+         WHERE seq > $1 ORDER BY seq LIMIT $2",
     )
     .bind(after)
     .bind(limit)
-    .bind(&like)
-    .bind(subjects)
-    .bind(&scope)
     .fetch_all(ex)
     .await?;
-    Ok(rows
-        .into_iter()
+    rows.into_iter()
         .map(|r| {
-            let mut e = envelope(
-                source,
-                r.id,
-                r.kind,
-                r.subject.clone().unwrap_or_default(),
-                r.recorded_at,
-                r.business_date,
-                r.data,
-            );
-            e.orderref = r.orderref;
-            e.correlationid = r.correlationid;
-            e.causationid = r.causationid;
-            e.authtype = r.authtype;
-            e.authid = r.authid;
-            // A role contract's row says its subject and partition key itself, each
-            // absent when the profile sets none.
-            if let Some(profile) = r.dataschema {
-                e.dataschema = profile;
-                e.subject = r.subject;
-                e.partitionkey = r.partitionkey;
-            }
-            (r.seq, e)
+            let seq = r.seq;
+            r.envelope(source).map(|e| (seq, e))
         })
-        .collect())
+        .collect()
 }
 
-/// `GET /events`: one page, of the types the caller may see.
+/// Events after `after` within `scope` and matching `filters`, at most `limit`, reading
+/// at most [`SCAN`] stored events; with the last position read.
+///
+/// # Errors
+/// The database's.
+pub async fn select(
+    pool: &PgPool,
+    source: &str,
+    after: i64,
+    limit: i64,
+    scope: &Scope,
+    filters: &Filters,
+) -> Result<(Vec<CloudEvent>, i64), sqlx::Error> {
+    let rows = query(pool, source, after, SCAN).await?;
+    let mut next = after;
+    let mut events = Vec::new();
+    for (seq, e) in rows {
+        if i64::try_from(events.len()).unwrap_or(i64::MAX) >= limit {
+            break;
+        }
+        next = seq;
+        if crate::filter::wants(scope, filters, &e) {
+            events.push(e);
+        }
+    }
+    Ok((events, next))
+}
+
+/// `GET /events`: one page of the events the caller may read.
+///
+/// # Errors
+/// `422` for an invalid filter, `500` for the database.
 pub async fn page(
     pool: &PgPool,
     source: &str,
@@ -161,69 +198,42 @@ pub async fn page(
     caller: &crate::auth::Caller,
 ) -> Result<Feed, Problem> {
     let limit = q.limit.unwrap_or(100).clamp(1, PAGE_LIMIT);
-    let types = patterns(q.types.as_deref())?;
-    let after = q.after.max(0);
-    let subjects: Vec<String> = q
-        .subjects
-        .as_deref()
-        .map(|s| {
-            s.split(',')
-                .map(str::trim)
-                .filter(|x| !x.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
-    if subjects.len() > 50 || subjects.iter().any(|s| s.len() > 80) {
-        return Err(Problem::invalid(
-            "request.invalid",
-            "subjects: at most 50, each like contract/<id>",
-        ));
-    }
-    let events = query(
-        pool,
-        source,
-        after,
-        limit,
-        &types,
-        &subjects,
-        &caller.patterns,
-    )
-    .await?;
-    let next = events.last().map_or(after, |(position, _)| *position);
-    Ok(Feed {
-        events: events.into_iter().map(|(_, e)| e).collect(),
-        next,
-    })
+    let filters = filters(q.filter.as_deref())?;
+    let (events, next) =
+        select(pool, source, q.after.max(0), limit, &caller.scope, &filters).await?;
+    Ok(Feed { events, next })
 }
 
-/// A shared data profile a service consumes under any event type, routed by its
-/// `dataschema` (an open-utility-stack contract URN).
-#[derive(Debug, Clone, Copy)]
-pub struct Profile {
-    /// The profile's name and version, `appointment@1`.
+/// A type outside telco's catalogue that a daemon emits or consumes, declared by the
+/// daemon: its name, the URI of its data's schema (the event's `dataschema`), one
+/// sentence, and for a consumed type the route that takes it.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct Declared {
+    /// The `type` it is emitted under, or the document's name when it is consumed under
+    /// any type.
     pub name: &'static str,
-    /// The URN a sender puts in `dataschema`.
+    /// The schema URI a consumer routes by.
     pub dataschema: &'static str,
-    /// What the service does with it.
+    /// One sentence.
     pub meaning: &'static str,
-    /// Where to send it.
+    /// Where a sender posts it; empty for an emitted type.
     pub route: &'static str,
 }
 
-/// `GET /event-types`: what a service emits (by its catalogue source, and the role contracts in
-/// `roles`, each with its profile's URN as `dataschema`) and consumes: its own
-/// catalogue's types by pattern, and shared profiles by `dataschema`.
+/// `GET /event-types`: what a service emits (its catalogue source's types, and the types
+/// outside the catalogue it declares) and consumes: catalogue types within `consumes`
+/// (full types or prefixes ending in `.`; none when empty),
+/// and declared documents by `dataschema`.
 pub fn catalogue(
     hub: &crate::webhooks::Hub,
-    roles: &[crate::roles::Role],
+    emits: &[Declared],
     consumes: &[&str],
-    profiles: &[Profile],
+    takes: &[Declared],
 ) -> Value {
     let source = hub.source.as_str();
     let inputs: Vec<&telco_events::Type> = telco_events::CATALOGUE
         .iter()
-        .filter(|t| consumes.iter().any(|p| telco_events::matches(p, t.name)))
+        .filter(|t| !consumes.is_empty() && Scope::of(consumes).allows(t.name))
         .collect();
     // Each type with its data's JSON Schema, as committed in `schemas/events/v1/`.
     let typed = |t: &telco_events::Type| {
@@ -236,7 +246,7 @@ pub fn catalogue(
             "type": t.name,
             "source": from,
             "meaning": t.meaning,
-            "dataschema": telco_events::dataschema(t.name),
+            "dataschema": t.dataschema,
             "schema": telco_events::schema(t.name),
         })
     };
@@ -246,7 +256,7 @@ pub fn catalogue(
         "datacontenttype": "application/json",
         "emits": telco_events::emitted_by(hub.service)
             .map(typed)
-            .chain(roles.iter().map(|r| {
+            .chain(emits.iter().map(|r| {
                 json!({
                     "type": r.name,
                     "source": source,
@@ -258,9 +268,9 @@ pub fn catalogue(
         "consumes": inputs
             .into_iter()
             .map(typed)
-            .chain(profiles.iter().map(|p| {
+            .chain(takes.iter().map(|p| {
                 json!({
-                    "profile": p.name,
+                    "name": p.name,
                     "dataschema": p.dataschema,
                     "meaning": p.meaning,
                     "route": p.route,

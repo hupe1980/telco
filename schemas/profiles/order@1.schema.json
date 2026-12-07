@@ -237,7 +237,8 @@
       }
     },
     "Request": {
-      "description": "The order a party hands over: the command, sent over REST with `Idempotency-Key` = `client_reference` (REF-3). Validate against `urn:open-utility-stack:order:1#/$defs/Request`. The answer is an acknowledgement; the outcome arrives as order@1 events.",
+      "$id": "urn:open-utility-stack:order:1:request",
+      "description": "The order a party hands over: the command, sent over REST with `Idempotency-Key` = `client_reference` (REF-3). Validate against `urn:open-utility-stack:order:1:request`. The answer is an acknowledgement; the outcome arrives as order@1 events.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -328,7 +329,7 @@
                 }
               },
               "suspension": {
-                "$ref": "#/$defs/Suspension"
+                "$ref": "urn:open-utility-stack:order:1#/$defs/Suspension"
               },
               "extensions": {
                 "type": "object",

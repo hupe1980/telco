@@ -73,7 +73,7 @@ impl std::fmt::Debug for AccountingPeer {
 
 /// Reads `TELCO_*` variables. Subscribers: `TELCO_SUBSCRIBERS=billd=http://…/inbox,…`;
 /// each needs `TELCO_SUBSCRIBER_<NAME>_SECRET` (or `…_SECRET_FILE`) and may restrict
-/// itself with `TELCO_SUBSCRIBER_<NAME>_TYPES=de.telco.contract.*,…`.
+/// itself with `TELCO_SUBSCRIBER_<NAME>_FILTERS`, a Subscriptions API filter list.
 pub fn from_vars(
     vars: &BTreeMap<String, String>,
     read_file: impl Fn(&str) -> std::io::Result<String>,
@@ -111,24 +111,23 @@ pub fn from_vars(
             r.findings.push(format!("{key}_SECRET is required"));
             continue;
         };
-        let types: Vec<String> = r
-            .get(&format!("{key}_TYPES"))
-            .map(|t| {
-                t.split(',')
-                    .map(|p| p.trim().to_owned())
-                    .filter(|p| !p.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let Some(bad) = types.iter().find(|p| !telco_events::is_pattern(p)) {
-            r.findings
-                .push(format!("{key}_TYPES: „{bad}“ is not a type pattern"));
+        if r.get(&format!("{key}_TYPES")).is_some() {
+            r.findings.push(format!(
+                "{key}_TYPES is gone: set {key}_FILTERS to a filter list such as [{{\"prefix\":{{\"type\":\"de.telco.contract.\"}}}}]"
+            ));
         }
+        let filters = match r.get(&format!("{key}_FILTERS")) {
+            None => telco_service::filter::Filters::default(),
+            Some(json) => telco_service::filter::parse(&json).unwrap_or_else(|e| {
+                r.findings.push(format!("{key}_FILTERS: {e}"));
+                telco_service::filter::Filters::default()
+            }),
+        };
         subscribers.push(Subscriber::configured(
             name,
             url.trim().to_owned(),
             secret,
-            types,
+            filters,
         ));
     }
     let confirmation = match (
@@ -246,11 +245,17 @@ mod tests {
         let ok = read(&[
             ("TELCO_SUBSCRIBERS", "billd=https://billd.example/inbox"),
             ("TELCO_SUBSCRIBER_BILLD_SECRET", &secret),
-            ("TELCO_SUBSCRIBER_BILLD_TYPES", "de.telco.contract.*"),
+            (
+                "TELCO_SUBSCRIBER_BILLD_FILTERS",
+                r#"[{"prefix":{"type":"de.telco.contract."}}]"#,
+            ),
         ])
         .unwrap();
         assert_eq!(ok.subscribers.len(), 1);
-        assert_eq!(ok.subscribers[0].types, ["de.telco.contract.*"]);
+        assert_eq!(
+            ok.subscribers[0].filters.to_string(),
+            r#"[{"prefix":{"type":"de.telco.contract."}}]"#
+        );
         assert_eq!(ok.common.listen.port(), 9401);
         assert!(!format!("{ok:?}").contains(&secret));
         let f = read(&[("TELCO_SUBSCRIBERS", "billd=http://billd:9402/inbox")]).unwrap_err();
@@ -258,6 +263,22 @@ mod tests {
         assert!(f.iter().any(|m| m.contains("SECRET is required")), "{f:?}");
         let f = read(&[("TELCO_SUBSCRIBERS", "Bill D=https://x")]).unwrap_err();
         assert!(f.iter().any(|m| m.contains("is not a name")), "{f:?}");
+        let old = read(&[
+            ("TELCO_SUBSCRIBERS", "billd=https://billd.example/inbox"),
+            ("TELCO_SUBSCRIBER_BILLD_SECRET", &secret),
+            ("TELCO_SUBSCRIBER_BILLD_TYPES", "de.telco.contract.*"),
+            ("TELCO_SUBSCRIBER_BILLD_FILTERS", r#"[{"sql": "type ="}]"#),
+        ])
+        .unwrap_err();
+        assert!(
+            old.iter()
+                .any(|m| m.contains("_TYPES is gone") && m.contains("_FILTERS")),
+            "{old:?}"
+        );
+        assert!(
+            old.iter().any(|m| m.contains("_FILTERS: at /0/sql")),
+            "{old:?}"
+        );
     }
 
     #[test]

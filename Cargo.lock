@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "accountingd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "doubleentry",
@@ -22,7 +22,6 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "uuid",
 ]
 
@@ -45,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "agentd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "agentplane",
  "async-trait",
@@ -62,9 +61,9 @@ dependencies = [
 
 [[package]]
 name = "agentplane"
-version = "0.61.0"
+version = "0.62.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "146e0b7d203569dcb3ac14f6a144f23426347c58d017594645ce70b126d7857a"
+checksum = "7d77226ee320dc6929575767d0f0b31b6b6a07c649fd728abb7a6a92aa463ce4"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -344,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "billd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "accountingd",
  "axum",
@@ -378,16 +377,15 @@ dependencies = [
  "toml 1.2.1+spec-1.1.0",
  "tower",
  "tracing",
- "tracing-subscriber",
  "usaged",
  "uuid",
 ]
 
 [[package]]
 name = "billing"
-version = "0.19.1"
+version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa795db457c5ab573cd3b90e686f7979901e0f0dc498f204e43cf77c13fd2a14"
+checksum = "5ee24668a6649ab245539cd7be78fea191bd5ca42a2279cdf9845c344eaf7796"
 dependencies = [
  "rust_decimal",
 ]
@@ -637,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "chargingd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -653,7 +651,6 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
- "tracing-subscriber",
  "uuid",
 ]
 
@@ -776,6 +773,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "cloudevents-kit"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a693ac4efe97156f1cc1e62897cb5e729d6bcfb24bd79f722749d9001e6ad045"
+dependencies = [
+ "http",
+ "serde",
+ "serde_json",
+ "time",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -871,7 +880,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "contractd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -886,6 +895,7 @@ dependencies = [
  "sha2 0.11.1",
  "spri",
  "sqlx",
+ "telco",
  "telco-core",
  "telco-events",
  "telco-render",
@@ -896,7 +906,6 @@ dependencies = [
  "toml 1.2.1+spec-1.1.0",
  "tower",
  "tracing",
- "tracing-subscriber",
  "uuid",
 ]
 
@@ -1069,6 +1078,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "curve25519-dalek"
+version = "5.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "curve25519-dalek-derive",
+ "digest 0.11.3",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1217,6 +1253,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "sha2 0.11.1",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1236,9 +1294,9 @@ dependencies = [
 
 [[package]]
 name = "en16931"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7738cb2bb4d461f94e185c646bb3c19a3b9f69d54da012c3bb84ce76fa2f1fc"
+checksum = "bb57df8949be9615b85eff730c77fb33711efdecec80ef412fdc5b0bad6f5022"
 dependencies = [
  "rust_decimal",
  "thiserror",
@@ -1246,9 +1304,9 @@ dependencies = [
 
 [[package]]
 name = "en16931-formats"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fabbe3d7532241e7c18421e109abde634a9bc5aa11d3a8f7a990c19005112176"
+checksum = "95bc426ece631361a8cc7ba56b2cf0529fc4029dc31a05bfddca9c4279052e21"
 dependencies = [
  "en16931",
  "flate2",
@@ -1385,6 +1443,12 @@ name = "fearless_simd"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "629c9d6b6f30b5604089e0980f4d924a013aacb1654a6cdf5d3d852224f68651"
+
+[[package]]
+name = "fiat-crypto"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "find-msvc-tools"
@@ -1928,6 +1992,12 @@ checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
 ]
+
+[[package]]
+name = "hmac-sha256"
+version = "1.1.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad320b3b96fb2a455a0726d16efe0a5afdbd34b71dea5bc53b05ea057714d4e"
 
 [[package]]
 name = "http"
@@ -3232,7 +3302,7 @@ dependencies = [
 
 [[package]]
 name = "portald"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "reqwest",
@@ -4307,6 +4377,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4623,6 +4699,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "standardwebhooks"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "438b3776c02ef4529dbee590761d576998854b2dc21b7686ce003d8c83701da8"
+dependencies = [
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "hmac-sha256",
+ "http",
+ "thiserror",
+ "time",
+]
+
+[[package]]
 name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4783,10 +4873,12 @@ dependencies = [
 
 [[package]]
 name = "telco"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "clap",
+ "cloudevents-kit",
+ "http",
  "reqwest",
  "rust_decimal",
  "rustix",
@@ -4794,6 +4886,7 @@ dependencies = [
  "serde_ignored",
  "serde_json",
  "sha2 0.11.1",
+ "standardwebhooks",
  "telco-core",
  "telco-events",
  "tempfile",
@@ -4806,7 +4899,7 @@ dependencies = [
 
 [[package]]
 name = "telco-conformance"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "reqwest",
@@ -4819,7 +4912,7 @@ dependencies = [
 
 [[package]]
 name = "telco-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "billing",
  "proptest",
@@ -4835,7 +4928,7 @@ dependencies = [
 
 [[package]]
 name = "telco-cutover"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "accountingd",
  "axum",
@@ -4860,22 +4953,19 @@ dependencies = [
 
 [[package]]
 name = "telco-events"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
- "base64 0.23.1",
- "hmac",
+ "cloudevents-kit",
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.1",
- "subtle",
  "time",
  "uuid",
 ]
 
 [[package]]
 name = "telco-render"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "en16931",
  "en16931-formats",
@@ -4896,11 +4986,13 @@ dependencies = [
 
 [[package]]
 name = "telco-service"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "cloudevents-kit",
  "hmac",
+ "http",
  "jiff",
  "reqwest",
  "rmcp",
@@ -4909,21 +5001,24 @@ dependencies = [
  "serde_path_to_error",
  "sha2 0.11.1",
  "sqlx",
+ "standardwebhooks",
  "subtle",
- "telco",
  "telco-core",
  "telco-events",
+ "telco-service",
  "time",
  "tokio",
  "tokio-util",
  "toml 1.2.1+spec-1.1.0",
+ "tower",
  "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 
 [[package]]
 name = "telco-wasm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5281,6 +5376,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+ "valuable",
+]
+
+[[package]]
+name = "tracing-serde"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "704b1aeb7be0d0a84fc9828cae51dab5970fee5088f83d1dd7ee6f6246fc6ff1"
+dependencies = [
+ "serde",
+ "tracing-core",
 ]
 
 [[package]]
@@ -5293,10 +5399,13 @@ dependencies = [
  "nu-ansi-term",
  "once_cell",
  "regex-automata",
+ "serde",
+ "serde_json",
  "sharded-slab",
  "thread_local",
  "tracing",
  "tracing-core",
+ "tracing-serde",
 ]
 
 [[package]]
@@ -5811,7 +5920,7 @@ dependencies = [
 
 [[package]]
 name = "usaged"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "csv",
@@ -5831,7 +5940,6 @@ dependencies = [
  "toml 1.2.1+spec-1.1.0",
  "tower",
  "tracing",
- "tracing-subscriber",
  "uuid",
 ]
 
@@ -5914,6 +6022,12 @@ dependencies = [
  "outref",
  "vsimd",
 ]
+
+[[package]]
+name = "valuable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vcpkg"

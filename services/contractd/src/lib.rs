@@ -15,6 +15,8 @@ pub mod mail;
 pub mod mcp;
 pub mod migration;
 pub mod passes;
+pub mod profiles;
+pub mod roles;
 pub mod signup;
 pub mod store;
 

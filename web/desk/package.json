@@ -1,7 +1,7 @@
 {
   "name": "telco-desk",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "The telco Desk: the operator workspace for contracts, billing, payments and online quota.",
   "engines": {

@@ -36,32 +36,36 @@ pub struct Subscriber {
     pub url: String,
     /// The signing secret.
     pub secret: Secret,
-    /// Type patterns; empty means every type.
-    pub types: Vec<String>,
-    /// The owner's patterns (a webhook's key); empty means every type.
-    pub scope: Vec<String>,
+    /// Subscriptions API filters; all must match, none means every event.
+    pub filters: crate::filter::Filters,
+    /// The owner's scope (a webhook's key); empty means every type.
+    pub scope: crate::filter::Scope,
     /// A webhook created through the API: sent by the public-only client.
     pub public: bool,
 }
 
 impl Subscriber {
     /// A subscriber from the service's configuration.
-    pub fn configured(name: String, url: String, secret: Secret, types: Vec<String>) -> Self {
+    pub fn configured(
+        name: String,
+        url: String,
+        secret: Secret,
+        filters: crate::filter::Filters,
+    ) -> Self {
         Self {
             name,
             url,
             secret,
-            types,
-            scope: Vec::new(),
+            filters,
+            scope: crate::filter::Scope::ALL,
             public: false,
         }
     }
 
-    /// Whether an event of `kind` goes to this subscriber.
-    pub fn wants(&self, kind: &str) -> bool {
-        let any =
-            |ps: &[String]| ps.is_empty() || ps.iter().any(|p| telco_events::matches(p, kind));
-        any(&self.types) && any(&self.scope)
+    /// Whether `event` goes to this subscriber: within the owner's scope and matching
+    /// every filter.
+    pub fn wants(&self, event: &crate::filter::Event) -> bool {
+        crate::filter::wants(&self.scope, &self.filters, event)
     }
 }
 
@@ -70,7 +74,7 @@ impl std::fmt::Debug for Subscriber {
         f.debug_struct("Subscriber")
             .field("name", &self.name)
             .field("url", &crate::config::redact_url(&self.url))
-            .field("types", &self.types)
+            .field("filters", &self.filters.to_string())
             .finish_non_exhaustive()
     }
 }
@@ -236,7 +240,7 @@ async fn send(
             return Ok(true);
         }
         for (seq, event) in batch {
-            if s.wants(&event.kind) {
+            if s.wants(&event) {
                 let outcome = deliver(pool, hub, s, &event, seq).await?;
                 match outcome.failure() {
                     None => *delivered += 1,
@@ -313,7 +317,7 @@ pub async fn deliver(
     pool: &PgPool,
     hub: &crate::webhooks::Hub,
     s: &Subscriber,
-    event: &telco_events::CloudEvent,
+    event: &crate::filter::Event,
     seq: i64,
 ) -> Result<Outcome, sqlx::Error> {
     let client = if s.public {
@@ -344,7 +348,7 @@ pub async fn deliver(
     )
     .bind(&s.name)
     .bind(seq)
-    .bind(&event.kind)
+    .bind(event.ty())
     .bind(started)
     .bind(outcome.status.map(i32::from))
     .bind(&outcome.error)
@@ -370,10 +374,10 @@ pub(crate) fn refused_address(e: &(dyn std::error::Error + 'static)) -> bool {
 async fn post(
     client: &reqwest::Client,
     s: &Subscriber,
-    event: &telco_events::CloudEvent,
+    event: &crate::filter::Event,
 ) -> Result<u16, String> {
-    let body = serde_json::to_vec(event).map_err(|_| "serialise".to_owned())?;
-    let id = event.id.clone();
+    let body = cloudevents_kit::json::to_vec(event);
+    let id = event.id().to_owned();
     let ts = webhook::now_unix();
     let res = client
         .post(&s.url)

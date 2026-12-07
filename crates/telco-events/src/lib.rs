@@ -1,26 +1,18 @@
 //! The events telco emits, as a contract a subscriber can build on.
 //!
 //! One constant per type, so a producer cannot misspell one and a subscriber matches
-//! the same spelling; each service refuses a type spelled as a literal anywhere else. The
-//! [`CloudEvent`] envelope reads and writes the wire form, and [`matches()`] is the
-//! subscription-pattern matcher the feed's `types` filter uses.
-//!
-//! No I/O, no clock: `serde`, `uuid` and `time` only.
+//! the same spelling. Without features the crate is `no_std` and has no dependencies:
+//! the [`CATALOGUE`] of every type with its emitter, meaning, schema URI and
+//! classification. `serde` adds the typed payloads, `envelope` builds and opens
+//! `CloudEvents` 1.0 envelopes (through `cloudevents-kit`), `schema` the payloads' JSON
+//! Schema.
 //!
 //! ```
-//! use telco_events::{CloudEvent, bill, matches};
+//! use telco_events::{bill, find};
 //!
-//! let page = r#"{"specversion":"1.0","id":"0193a4e2-7c1a-7000-8000-000000000001",
-//!   "source":"urn:telco:billd","type":"de.telco.bill.sealed","subject":"bill/42",
-//!   "time":"2026-11-01T05:00:00Z","datacontenttype":"application/json",
-//!   "dataschema":"https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json",
-//!   "partitionkey":"bill/42","dataclassification":"confidential","dataregulation":"GDPR",
-//!   "datacategory":"standard","businessdate":"2026-11-01","data":{"number":"RE-2026-000042"}}"#;
-//! let event: CloudEvent = serde_json::from_str(page)?;
-//! assert_eq!(event.kind, bill::SEALED);
-//! assert!(matches("de.telco.bill.*", &event.kind));
-//! assert_eq!(event.partitionkey.as_deref(), Some("bill/42"));
-//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! let sealed = find(bill::SEALED).unwrap();
+//! assert_eq!(sealed.source, telco_events::sources::BILLD);
+//! assert!(sealed.dataschema.ends_with("/v1/de.telco.bill.sealed.json"));
 //! ```
 //!
 //! - Every type is `de.telco.<aggregate>.<fact>`: lowercase, the words of a segment
@@ -31,28 +23,29 @@
 //! - Data carries ids, states, dates and rule ids — never a name, an address, an amount
 //!   or an identifier value.
 //!
-//! In [`matches()`], `*` is any run of characters.
-//!
 //! # The contract with subscribers
 //!
 //! - a type is never renamed or removed; a fact that changes meaning gets a new type;
 //! - `data` only gains optional fields;
-//! - every event is a [`CloudEvent`] 1.0 envelope, the same on the feed and on a
-//!   webhook: a subscriber de-duplicates on `source` and `id`, events with the same
-//!   `partitionkey` come in order, and a feed reader pages with the feed's `next`;
+//! - every event is a `CloudEvents` 1.0 envelope, the same on the feed and on a webhook:
+//!   a subscriber de-duplicates on `source` and `id`, events with the same `partitionkey`
+//!   come in order, and a feed reader pages with the feed's `next`;
 //! - every event carries its classification (`dataclassification`, `dataregulation`,
 //!   `datacategory`) from the catalogue: telco's data names a customer's account,
 //!   contract or bill by id, so every type is `confidential` personal data under GDPR.
 
-#[cfg(feature = "webhook")]
-pub mod webhook;
+#![cfg_attr(not(any(feature = "serde", test)), no_std)]
 
-#[cfg(doctest)]
+#[cfg(feature = "envelope")]
+pub mod envelope;
+
+#[cfg(all(doctest, feature = "envelope"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
 /// The typed data of one event type. Emit it with [`Payload::of`]; read it with
-/// [`CloudEvent::data`].
+/// `envelope::data_as` (feature `envelope`).
+#[cfg(feature = "serde")]
 pub trait Event: serde::Serialize + serde::de::DeserializeOwned {
     /// The `type` attribute this payload belongs to.
     const TYPE: &'static str;
@@ -60,12 +53,14 @@ pub trait Event: serde::Serialize + serde::de::DeserializeOwned {
 
 /// An event's type and data, made only from a typed payload: what a producer hands to
 /// its outbox. There is no other way to build one, so the data always matches its type.
+#[cfg(feature = "serde")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Payload {
     kind: &'static str,
     data: serde_json::Value,
 }
 
+#[cfg(feature = "serde")]
 impl Payload {
     /// The payload of `event`.
     ///
@@ -77,6 +72,17 @@ impl Payload {
             kind: E::TYPE,
             data: serde_json::to_value(event).expect("a payload serialises"),
         }
+    }
+
+    /// A stored event's type and data, read back strictly: refused when the type is not
+    /// in the catalogue or the data does not fit it.
+    ///
+    /// # Errors
+    /// [`DataError`] naming what did not fit.
+    pub fn stored(kind: &str, data: serde_json::Value) -> Result<Self, DataError> {
+        validate(kind, &data)?;
+        let t = find(kind).ok_or_else(|| DataError::UnknownType(kind.to_owned()))?;
+        Ok(Self { kind: t.name, data })
     }
 
     /// The `type` attribute.
@@ -93,6 +99,7 @@ impl Payload {
 }
 
 /// A calendar date on the wire: `YYYY-MM-DD`.
+#[cfg(feature = "serde")]
 mod date {
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -140,6 +147,7 @@ pub mod bill {
     pub const SEALED: &str = "de.telco.bill.sealed";
 
     /// The Stornorechnung.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -152,11 +160,13 @@ pub mod bill {
         pub cites: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Credited {
         const TYPE: &'static str = CREDITED;
     }
 
     /// A month that waits.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -173,11 +183,13 @@ pub mod bill {
         pub fix: Option<Fix>,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Held {
         const TYPE: &'static str = HELD;
     }
 
     /// A sealed bill.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -192,11 +204,13 @@ pub mod bill {
         pub billing_account: uuid::Uuid,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Sealed {
         const TYPE: &'static str = SEALED;
     }
 
     /// The one field that fixes a held bill, and the operation that sets it.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -217,6 +231,7 @@ pub mod billing_account {
     pub const CREATED: &str = "de.telco.billing-account.created";
 
     /// A dated change of the account.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -231,11 +246,13 @@ pub mod billing_account {
         pub from: time::Date,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Changed {
         const TYPE: &'static str = CHANGED;
     }
 
     /// A new billing account.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -246,6 +263,7 @@ pub mod billing_account {
         pub customer: uuid::Uuid,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Created {
         const TYPE: &'static str = CREATED;
     }
@@ -278,6 +296,7 @@ pub mod contract {
     pub const VOIDED: &str = "de.telco.contract.voided";
 
     /// The approval in text form `[TKG § 54 Abs. 3]`.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -288,11 +307,13 @@ pub mod contract {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Approved {
         const TYPE: &'static str = APPROVED;
     }
 
     /// A new contract.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -303,11 +324,13 @@ pub mod contract {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Created {
         const TYPE: &'static str = CREATED;
     }
 
     /// The contract ended.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -320,11 +343,13 @@ pub mod contract {
         pub ended_on: time::Date,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Ended {
         const TYPE: &'static str = ENDED;
     }
 
     /// The renewal notice is due `[TKG § 56 Abs. 3]`; emitted once.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -341,11 +366,13 @@ pub mod contract {
         pub initial_term_end: time::Date,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for RenewalNoticeDue {
         const TYPE: &'static str = RENEWAL_NOTICE_DUE;
     }
 
     /// The contract runs on indefinitely.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -360,11 +387,13 @@ pub mod contract {
         pub rule: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Renewed {
         const TYPE: &'static str = RENEWED;
     }
 
     /// The term was extended with consent `[TKG § 66 Abs. 3]`.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -377,11 +406,13 @@ pub mod contract {
         pub rule: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for TermExtended {
         const TYPE: &'static str = TERM_EXTENDED;
     }
 
     /// A termination arrived.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -398,11 +429,13 @@ pub mod contract {
         pub rule: Option<String>,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for TerminationReceived {
         const TYPE: &'static str = TERMINATION_RECEIVED;
     }
 
     /// An unapproved contract was voided.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -413,6 +446,7 @@ pub mod contract {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Voided {
         const TYPE: &'static str = VOIDED;
     }
@@ -427,6 +461,7 @@ pub mod customer {
     pub const MOVED: &str = "de.telco.customer.moved";
 
     /// A new customer.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -435,11 +470,13 @@ pub mod customer {
         pub id: uuid::Uuid,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Created {
         const TYPE: &'static str = CREATED;
     }
 
     /// The customer moved; read the new address from contractd.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -452,6 +489,7 @@ pub mod customer {
         pub from: time::Date,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Moved {
         const TYPE: &'static str = MOVED;
     }
@@ -464,6 +502,7 @@ pub mod subscription {
         "de.telco.subscription.appointment-credit-approved";
 
     /// Identifiers for retrieving the immutable award from the source.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -474,6 +513,7 @@ pub mod subscription {
         pub case_id: uuid::Uuid,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for AppointmentCreditApproved {
         const TYPE: &'static str = APPOINTMENT_CREDIT_APPROVED;
     }
@@ -482,6 +522,7 @@ pub mod subscription {
     pub const OUTAGE_CREDIT_APPROVED: &str = "de.telco.subscription.outage-credit-approved";
 
     /// Identifies the frozen outage award at the contract service.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -492,6 +533,7 @@ pub mod subscription {
         pub case_id: uuid::Uuid,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for OutageCreditApproved {
         const TYPE: &'static str = OUTAGE_CREDIT_APPROVED;
     }
@@ -524,6 +566,7 @@ pub mod subscription {
     pub const VOIDED: &str = "de.telco.subscription.voided";
 
     /// The service works; billing starts.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -534,11 +577,13 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Activated {
         const TYPE: &'static str = ACTIVATED;
     }
 
     /// A subscription was ordered.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -551,11 +596,13 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Created {
         const TYPE: &'static str = CREATED;
     }
 
     /// The subscription ended.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -566,11 +613,13 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Ended {
         const TYPE: &'static str = ENDED;
     }
 
     /// An identifier was assigned; its value stays in contractd.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -581,11 +630,13 @@ pub mod subscription {
         pub kind: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for IdentifierAssigned {
         const TYPE: &'static str = IDENTIFIER_ASSIGNED;
     }
 
     /// The plan changes.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -598,11 +649,13 @@ pub mod subscription {
         pub book_version: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for PlanChanged {
         const TYPE: &'static str = PLAN_CHANGED;
     }
 
     /// The service was restricted.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -613,11 +666,13 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Restricted {
         const TYPE: &'static str = RESTRICTED;
     }
 
     /// A restriction was lifted.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -628,11 +683,13 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for RestrictionLifted {
         const TYPE: &'static str = RESTRICTION_LIFTED;
     }
 
     /// The subscription will end with its contract.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -643,11 +700,13 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for TerminationScheduled {
         const TYPE: &'static str = TERMINATION_SCHEDULED;
     }
 
     /// The subscription was voided.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -658,6 +717,7 @@ pub mod subscription {
         pub state: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Voided {
         const TYPE: &'static str = VOIDED;
     }
@@ -669,6 +729,7 @@ pub mod test {
     pub const PING: &str = "de.telco.test.ping";
 
     /// A test delivery: nothing happened; the endpoint answered.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -677,6 +738,7 @@ pub mod test {
         pub webhook: String,
     }
 
+    #[cfg(feature = "serde")]
     impl crate::Event for Ping {
         const TYPE: &'static str = PING;
     }
@@ -688,6 +750,7 @@ pub mod usage {
     pub const BATCH_RECONCILED: &str = "de.telco.usage.batch-reconciled";
 
     /// The reference of the receipt, readable under the caller's own role.
+    #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
@@ -695,29 +758,39 @@ pub mod usage {
         /// The batch UUID.
         pub id: uuid::Uuid,
     }
+    #[cfg(feature = "serde")]
     impl crate::Event for BatchReconciled {
         const TYPE: &'static str = BATCH_RECONCILED;
     }
 }
 
+/// Where every type's data schema is published: one path per major version.
+pub const SCHEMA_BASE: &str = "https://hupe1980.github.io/telco/schemas/events/v1/";
+
 /// The registry: every type in one list, so the catalogue, the strict reader and the
 /// schemas cannot disagree.
 macro_rules! registry {
-    ($(($ty:ty, $source:expr, $meaning:literal)),* $(,)?) => {
+    ($(($ty:ty = $name:literal, $source:expr, $meaning:literal)),* $(,)?) => {
         /// Every type, in order.
-        pub const ALL: &[&str] = &[$(<$ty as Event>::TYPE),*];
+        pub const ALL: &[&str] = &[$($name),*];
 
-        /// Every type with its emitter and meaning, in the order of [`ALL`].
-        pub const CATALOGUE: &[Type] = &[$(Type { name: <$ty as Event>::TYPE, source: $source, meaning: $meaning }),*];
+        /// Every type with its emitter, meaning and schema, in the order of [`ALL`].
+        pub const CATALOGUE: &[Type] = &[$(Type {
+            name: $name,
+            source: $source,
+            meaning: $meaning,
+            dataschema: concat!("https://hupe1980.github.io/telco/schemas/events/v1/", $name, ".json"),
+        }),*];
 
         /// Reads `data` strictly as the payload of `kind`: an unknown type, a missing field
         /// or a field the type does not declare is refused.
         ///
         /// # Errors
         /// [`DataError`] naming what did not fit.
+        #[cfg(feature = "serde")]
         pub fn validate(kind: &str, data: &serde_json::Value) -> Result<(), DataError> {
             $(
-                if kind == <$ty as Event>::TYPE {
+                if kind == $name {
                     return <$ty as serde::Deserialize>::deserialize(data)
                         .map(|_| ())
                         .map_err(|e| DataError::Invalid { kind: kind.to_owned(), reason: e.to_string() });
@@ -726,14 +799,14 @@ macro_rules! registry {
             Err(DataError::UnknownType(kind.to_owned()))
         }
 
-        /// The JSON Schema of `kind`'s data (draft 2020-12).
+        /// The JSON Schema of `kind`'s data (draft 2020-12), published at its `dataschema`.
         #[cfg(feature = "schema")]
         #[must_use]
         pub fn schema(kind: &str) -> Option<schemars::Schema> {
             $(
-                if kind == <$ty as Event>::TYPE {
+                if kind == $name {
                     let mut s = schemars::schema_for!($ty);
-                    s.insert("$id".to_owned(), dataschema(kind).into());
+                    s.insert("$id".to_owned(), concat!("https://hupe1980.github.io/telco/schemas/events/v1/", $name, ".json").into());
                     s.insert("title".to_owned(), kind.into());
                     s.insert("description".to_owned(), $meaning.into());
                     let object = s.ensure_object();
@@ -746,149 +819,161 @@ macro_rules! registry {
             )*
             None
         }
+
+        #[cfg(all(test, feature = "serde"))]
+        #[test]
+        fn each_payload_belongs_to_its_registered_name() {
+            $(assert_eq!(<$ty as Event>::TYPE, $name);)*
+        }
     };
 }
 
 registry![
     (
-        test::Ping,
+        test::Ping = "de.telco.test.ping",
         sources::ANY,
         "A test delivery to one webhook, sent on request; never on the feed."
     ),
     (
-        bill::Credited,
+        bill::Credited = "de.telco.bill.credited",
         sources::BILLD,
         "A Stornorechnung cancelled a bill: id, number, the cited number."
     ),
     (
-        bill::Held,
+        bill::Held = "de.telco.bill.held",
         sources::BILLD,
         "A bill could not be sealed: the refusal code, the failed e-invoice rules, and the one field that fixes it."
     ),
     (
-        bill::Sealed,
+        bill::Sealed = "de.telco.bill.sealed",
         sources::BILLD,
         "A bill was sealed: id, number, kind, billing account."
     ),
     (
-        billing_account::Changed,
+        billing_account::Changed = "de.telco.billing-account.changed",
         sources::CONTRACTD,
         "How the account pays or where its invoices go changed: id, the field, from when."
     ),
     (
-        billing_account::Created,
+        billing_account::Created = "de.telco.billing-account.created",
         sources::CONTRACTD,
         "A billing account was created."
     ),
     (
-        contract::Approved,
+        contract::Approved = "de.telco.contract.approved",
         sources::CONTRACTD,
         "The consumer approved the contract summary (TKG § 54 Abs. 3)."
     ),
     (
-        contract::Created,
+        contract::Created = "de.telco.contract.created",
         sources::CONTRACTD,
         "A contract was created."
     ),
-    (contract::Ended, sources::CONTRACTD, "The contract ended."),
     (
-        contract::RenewalNoticeDue,
+        contract::Ended = "de.telco.contract.ended",
+        sources::CONTRACTD,
+        "The contract ended."
+    ),
+    (
+        contract::RenewalNoticeDue = "de.telco.contract.renewal-notice-due",
         sources::CONTRACTD,
         "The renewal notice is due (TKG § 56 Abs. 3). Emitted once."
     ),
     (
-        contract::Renewed,
+        contract::Renewed = "de.telco.contract.renewed",
         sources::CONTRACTD,
         "The initial term ended without a termination; the contract runs on indefinitely."
     ),
     (
-        contract::TermExtended,
+        contract::TermExtended = "de.telco.contract.term-extended",
         sources::CONTRACTD,
         "An add-on extended the term with explicit consent (TKG § 66 Abs. 3)."
     ),
     (
-        contract::TerminationReceived,
+        contract::TerminationReceived = "de.telco.contract.termination-received",
         sources::CONTRACTD,
         "A termination arrived; the data carries the effective date and the rule that decided it."
     ),
     (
-        contract::Voided,
+        contract::Voided = "de.telco.contract.voided",
         sources::CONTRACTD,
         "An unapproved contract was voided; nothing is billed."
     ),
     (
-        customer::Created,
+        customer::Created = "de.telco.customer.created",
         sources::CONTRACTD,
         "A customer was created."
     ),
     (
-        customer::Moved,
+        customer::Moved = "de.telco.customer.moved",
         sources::CONTRACTD,
         "The customer moved: id, from when. Bills sealed before keep the old address."
     ),
     (
-        subscription::Activated,
+        subscription::Activated = "de.telco.subscription.activated",
         sources::CONTRACTD,
         "The service works from this day; billing starts."
     ),
     (
-        subscription::AppointmentCreditApproved,
+        subscription::AppointmentCreditApproved =
+            "de.telco.subscription.appointment-credit-approved",
         sources::CONTRACTD,
         "An operator approved compensation for a missed appointment: subscription and case id."
     ),
     (
-        subscription::Created,
+        subscription::Created = "de.telco.subscription.created",
         sources::CONTRACTD,
         "A subscription was ordered."
     ),
     (
-        subscription::Ended,
+        subscription::Ended = "de.telco.subscription.ended",
         sources::CONTRACTD,
         "The subscription ended."
     ),
     (
-        subscription::IdentifierAssigned,
+        subscription::IdentifierAssigned = "de.telco.subscription.identifier-assigned",
         sources::CONTRACTD,
         "A line id, number or key was assigned from a date."
     ),
     (
-        subscription::OutageCreditApproved,
+        subscription::OutageCreditApproved = "de.telco.subscription.outage-credit-approved",
         sources::CONTRACTD,
         "Compensation approved for a complete outage: subscription and case id."
     ),
     (
-        subscription::PlanChanged,
+        subscription::PlanChanged = "de.telco.subscription.plan-changed",
         sources::CONTRACTD,
         "The plan changes from a date."
     ),
     (
-        subscription::Restricted,
+        subscription::Restricted = "de.telco.subscription.restricted",
         sources::CONTRACTD,
         "The service was restricted."
     ),
     (
-        subscription::RestrictionLifted,
+        subscription::RestrictionLifted = "de.telco.subscription.restriction-lifted",
         sources::CONTRACTD,
         "A restriction was lifted."
     ),
     (
-        subscription::TerminationScheduled,
+        subscription::TerminationScheduled = "de.telco.subscription.termination-scheduled",
         sources::CONTRACTD,
         "The contract was terminated; the subscription ends on the effective date."
     ),
     (
-        subscription::Voided,
+        subscription::Voided = "de.telco.subscription.voided",
         sources::CONTRACTD,
         "The subscription was voided with its contract."
     ),
     (
-        usage::BatchReconciled,
+        usage::BatchReconciled = "de.telco.usage.batch-reconciled",
         sources::USAGED,
         "A voice batch has its final redacted receipt."
     ),
 ];
 
 /// Why event data did not read as its type.
+#[cfg(feature = "serde")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataError {
     /// No payload is declared for this type.
@@ -909,6 +994,7 @@ pub enum DataError {
     },
 }
 
+#[cfg(feature = "serde")]
 impl std::fmt::Display for DataError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -919,6 +1005,7 @@ impl std::fmt::Display for DataError {
     }
 }
 
+#[cfg(feature = "serde")]
 impl std::error::Error for DataError {}
 
 /// The `source` of each service's events.
@@ -933,40 +1020,43 @@ pub mod sources {
     pub const ANY: &str = "urn:telco:*";
 }
 
-/// One type of the catalogue: its name, the service that emits it, and what it means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+/// One type of the catalogue: its name, the service that emits it, what it means and
+/// where its data's schema is published.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Type {
     /// The `type` attribute.
-    #[serde(rename = "type")]
+    #[cfg_attr(feature = "serde", serde(rename = "type"))]
     pub name: &'static str,
     /// The `source` of the service that emits it.
     pub source: &'static str,
     /// One sentence.
     pub meaning: &'static str,
+    /// The URI of the JSON Schema of its `data`, the event's `dataschema`.
+    pub dataschema: &'static str,
 }
 
 impl Type {
-    /// The classification every event of this type carries. Each type's data names a
-    /// customer's account, contract, subscription or bill by id, which is pseudonymous
-    /// personal data, so every type is `confidential`, `GDPR`, `standard`; an emitter may
-    /// raise it for one event, never lower it.
+    /// The classification every event of this type carries at least. Each type's data
+    /// names a customer's account, contract, subscription or bill by id, which is
+    /// pseudonymous personal data, so every type is `confidential`, `GDPR`, `standard`;
+    /// an emitter may raise it for one event, never lower it.
     #[must_use]
     pub const fn classification(&self) -> (Classification, &'static str, Category) {
         (Classification::Confidential, "GDPR", Category::Standard)
     }
-}
 
-/// Where the JSON Schema of `kind`'s data is published: one path per major version.
-#[must_use]
-pub fn dataschema(kind: &str) -> String {
-    format!("https://hupe1980.github.io/telco/schemas/events/v1/{kind}.json")
+    /// Whether its data is personal data.
+    #[must_use]
+    pub const fn personal(&self) -> bool {
+        true
+    }
 }
 
 /// The `dataclassification` extension: how widely an event may travel.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum Classification {
     /// Anyone.
     Public,
@@ -978,9 +1068,36 @@ pub enum Classification {
     Restricted,
 }
 
+impl Classification {
+    /// The wire value.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Internal => "internal",
+            Self::Confidential => "confidential",
+            Self::Restricted => "restricted",
+        }
+    }
+
+    /// The level of a wire value.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        [
+            Self::Public,
+            Self::Internal,
+            Self::Confidential,
+            Self::Restricted,
+        ]
+        .into_iter()
+        .find(|c| c.as_str() == s)
+    }
+}
+
 /// The `datacategory` extension: what kind of personal data an event holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
 pub enum Category {
     /// Ordinary personal data.
     Standard,
@@ -990,10 +1107,28 @@ pub enum Category {
     SpecialCategory,
 }
 
+impl Category {
+    /// The wire value.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Sensitive => "sensitive",
+            Self::SpecialCategory => "special-category",
+        }
+    }
+}
+
 /// The catalogue entry of `name`.
 #[must_use]
-pub fn describe(name: &str) -> Option<&'static Type> {
+pub fn find(name: &str) -> Option<&'static Type> {
     CATALOGUE.iter().find(|t| t.name == name)
+}
+
+/// Every type of the catalogue.
+#[must_use]
+pub const fn all() -> &'static [Type] {
+    CATALOGUE
 }
 
 /// The types a service emits, by its `source`.
@@ -1002,212 +1137,6 @@ pub fn emitted_by(source: &str) -> impl Iterator<Item = &'static Type> + '_ {
         t.source == source
             || (t.source == sources::ANY && matches!(source, sources::CONTRACTD | sources::BILLD))
     })
-}
-
-/// One event as a `CloudEvents` 1.0 structured-mode JSON envelope.
-///
-/// A pure function of the stored row, so what the feed shows is what a webhook will
-/// send, byte for byte.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct CloudEvent {
-    /// Always `"1.0"`.
-    pub specversion: String,
-    /// With `source`, what a subscriber de-duplicates on; telco writes a UUID, a reader
-    /// accepts any string of at most 256 characters.
-    pub id: String,
-    /// The emitting service, one of [`sources`].
-    pub source: String,
-    /// A type from this catalogue.
-    #[serde(rename = "type")]
-    pub kind: String,
-    /// The aggregate: `bill/{id}`, `contract/{id}`, `billing-account/{id}`. telco's own
-    /// types always set it; a role contract sets what the shared profile's envelope table
-    /// says (`product.id`, a `client_reference`, or nothing on `erasure@1`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subject: Option<String>,
-    /// When telco recorded the fact, RFC 3339 in UTC.
-    pub time: String,
-    /// Always `application/json`.
-    pub datacontenttype: String,
-    /// The schema of `data`: telco's own (`…/schemas/events/v1/<type>.json`), or a shared
-    /// profile's URN for a role contract (`urn:open-utility-stack:erasure:1`).
-    pub dataschema: String,
-    /// The key events arrive in order by: on telco's own types the aggregate, equal to
-    /// `subject`; on a role contract what the shared profile says, absent on `erasure@1`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub partitionkey: Option<String>,
-    /// How widely the event may travel; a reader refuses an event without one.
-    pub dataclassification: Classification,
-    /// `GDPR` when the event holds personal data.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dataregulation: Option<String>,
-    /// The kind of personal data, present whenever `dataregulation` is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub datacategory: Option<Category>,
-    /// Extension: the business day the fact belongs to (the clock's today, which on a
-    /// test clock is not the wall-clock day of `time`). telco always sends it; a reader
-    /// takes another platform's event without it (empty).
-    #[serde(default)]
-    pub businessdate: String,
-    /// Extension: the seller's order reference, on every event of a contract that came
-    /// through the signup call — so a shop matches them without a lookup.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orderref: Option<String>,
-    /// Extension: the chain the event belongs to — a command's `Correlation-Id`
-    /// or request id, or the `correlationid` of the event that caused it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub correlationid: Option<String>,
-    /// Extension: the direct cause — the request's id, or the causing event's `id`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub causationid: Option<String>,
-    /// Extension (auth context): `api_key` for a command, `service_account` for an
-    /// inbound delivery; absent on a scheduled pass.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub authtype: Option<String>,
-    /// Extension (auth context): the key's or the sender's name, never a person's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub authid: Option<String>,
-    /// Ids, states, dates and rule ids; never a name, an address or an amount.
-    pub data: serde_json::Value,
-}
-
-/// Builds the envelope of a stored event, with the type's classification from the
-/// catalogue, so no emitter can leave it out.
-#[must_use]
-pub fn envelope(
-    source: &str,
-    id: uuid::Uuid,
-    kind: String,
-    subject: String,
-    recorded_at: time::OffsetDateTime,
-    business_date: time::Date,
-    data: serde_json::Value,
-) -> CloudEvent {
-    use time::format_description::well_known::Rfc3339;
-    let utc = recorded_at.to_offset(time::UtcOffset::UTC);
-    let (class, regulation, category) = describe(&kind).map_or(
-        (Classification::Confidential, "GDPR", Category::Standard),
-        Type::classification,
-    );
-    CloudEvent {
-        specversion: "1.0".to_owned(),
-        id: id.to_string(),
-        source: source.to_owned(),
-        dataschema: dataschema(&kind),
-        kind,
-        partitionkey: Some(subject.clone()),
-        subject: Some(subject),
-        time: utc
-            .format(&Rfc3339)
-            .unwrap_or_else(|_| format!("{}T00:00:00Z", utc.date())),
-        datacontenttype: "application/json".to_owned(),
-        dataclassification: class,
-        dataregulation: Some(regulation.to_owned()),
-        datacategory: Some(category),
-        businessdate: business_date
-            .format(DATE)
-            .unwrap_or_else(|_| business_date.to_string()),
-        orderref: None,
-        correlationid: None,
-        causationid: None,
-        authtype: None,
-        authid: None,
-        data,
-    }
-}
-
-const DATE: &[time::format_description::FormatItem<'static>] =
-    time::macros::format_description!("[year]-[month]-[day]");
-
-impl CloudEvent {
-    /// The data as its payload type, refused when the event is of another type or the
-    /// data does not fit.
-    ///
-    /// ```
-    /// use telco_events::{CloudEvent, Event, bill};
-    /// # let page = r#"{"specversion":"1.0","id":"0193a4e2-7c1a-7000-8000-000000000001",
-    /// #   "source":"urn:telco:billd","type":"de.telco.bill.sealed","subject":"bill/0193a4e2-7c1a-7000-8000-000000000002",
-    /// #   "time":"2026-11-01T05:00:00Z","datacontenttype":"application/json","businessdate":"2026-11-01",
-    /// #   "dataschema":"https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json",
-    /// #   "partitionkey":"bill/0193a4e2-7c1a-7000-8000-000000000002","dataclassification":"confidential",
-    /// #   "data":{"id":"0193a4e2-7c1a-7000-8000-000000000002","number":"RE-2026-000042","kind":"invoice",
-    /// #   "billing_account":"0193a4e2-7c1a-7000-8000-000000000003"}}"#;
-    /// let event: CloudEvent = serde_json::from_str(page)?;
-    /// let sealed: bill::Sealed = event.data()?;
-    /// assert_eq!(sealed.number, "RE-2026-000042");
-    /// assert!(event.data::<bill::Held>().is_err());
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// # Errors
-    /// [`DataError::WrongType`] or [`DataError::Invalid`].
-    pub fn data<E: Event>(&self) -> Result<E, DataError> {
-        if self.kind != E::TYPE {
-            return Err(DataError::WrongType {
-                expected: E::TYPE,
-                found: self.kind.clone(),
-            });
-        }
-        E::deserialize(&self.data).map_err(|e| DataError::Invalid {
-            kind: self.kind.clone(),
-            reason: e.to_string(),
-        })
-    }
-}
-
-/// A pattern as people write it, in full: `bill` and `bill.*` mean `de.telco.bill.*`,
-/// `bill.sealed` means `de.telco.bill.sealed`; a full pattern (`de.…`) or `*` stays.
-#[must_use]
-pub fn expand(pattern: &str) -> String {
-    let p = if pattern.contains('.') || pattern.contains('*') {
-        pattern.to_owned()
-    } else {
-        format!("{pattern}.*")
-    };
-    if p.starts_with("de.") || p == "*" {
-        p
-    } else {
-        format!("de.telco.{p}")
-    }
-}
-
-/// Whether a subscription pattern is well formed: lowercase letters, digits, `.`, `-`
-/// and `*`, at most 200 characters.
-#[must_use]
-pub fn is_pattern(pattern: &str) -> bool {
-    !pattern.is_empty()
-        && pattern.len() <= 200
-        && pattern
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"*.-".contains(&b))
-}
-
-/// Whether `event_type` matches a subscription `pattern`, where `*` is any run of
-/// characters: `de.telco.bill.*`, `*`.
-#[must_use]
-pub fn matches(pattern: &str, event_type: &str) -> bool {
-    let mut parts = pattern.split('*');
-    let Some(first) = parts.next() else {
-        return false;
-    };
-    let Some(mut rest) = event_type.strip_prefix(first) else {
-        return false;
-    };
-    let mut last = first;
-    let mut starred = false;
-    for part in parts {
-        starred = true;
-        last = part;
-        match rest.find(part) {
-            Some(i) => rest = &rest[i + part.len()..],
-            None => return false,
-        }
-    }
-    if starred {
-        last.is_empty() || event_type.ends_with(last)
-    } else {
-        rest.is_empty()
-    }
 }
 
 #[cfg(test)]
@@ -1231,46 +1160,7 @@ mod tests {
     }
 
     #[test]
-    fn an_envelope_is_cloudevents_1_0() {
-        let id = uuid::Uuid::nil();
-        let at = time::macros::datetime!(2026-10-05 08:30:00 +02:00);
-        let e = envelope(
-            sources::BILLD,
-            id,
-            bill::SEALED.to_owned(),
-            "bill/1".to_owned(),
-            at,
-            time::macros::date!(2026 - 10 - 05),
-            serde_json::json!({ "number": "RE-2026-000001" }),
-        );
-        let v = serde_json::to_value(&e).unwrap();
-        assert_eq!(v["specversion"], "1.0");
-        assert_eq!(v["type"], "de.telco.bill.sealed");
-        assert_eq!(v["source"], sources::BILLD);
-        assert_eq!(v["time"], "2026-10-05T06:30:00Z");
-        assert!(v.get("sequence").is_none());
-        assert_eq!(v["partitionkey"], "bill/1");
-        assert_eq!(v["subject"], "bill/1");
-        assert_eq!(
-            (
-                &v["dataclassification"],
-                &v["dataregulation"],
-                &v["datacategory"]
-            ),
-            (&"confidential".into(), &"GDPR".into(), &"standard".into())
-        );
-        assert_eq!(
-            v["dataschema"],
-            "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json"
-        );
-        assert_eq!(v["businessdate"], "2026-10-05");
-        assert!(is_pattern("de.telco.bill.*") && !is_pattern("de.telco.%") && !is_pattern(""));
-        let back: CloudEvent = serde_json::from_value(v).unwrap();
-        assert_eq!(back, e);
-    }
-
-    #[test]
-    fn the_catalogue_is_every_type_once_with_a_meaning() {
+    fn the_catalogue_is_every_type_once_with_a_meaning_and_its_schema() {
         let names: Vec<&str> = CATALOGUE.iter().map(|t| t.name).collect();
         assert_eq!(names, ALL);
         for t in CATALOGUE {
@@ -1279,6 +1169,7 @@ mod tests {
                 "{}",
                 t.name
             );
+            assert_eq!(t.dataschema, format!("{SCHEMA_BASE}{}.json", t.name));
             let owner = if t.name.starts_with("de.telco.bill.") {
                 sources::BILLD
             } else if t.name.starts_with("de.telco.usage.") {
@@ -1293,17 +1184,22 @@ mod tests {
         // Its three bill types and the test ping every service sends.
         assert_eq!(emitted_by(sources::BILLD).count(), 4);
         assert_eq!(emitted_by(sources::USAGED).count(), 1);
-        assert!(describe("de.telco.nothing.here").is_none());
+        assert!(find("de.telco.nothing.here").is_none());
+        assert_eq!(all().len(), ALL.len());
     }
 
     #[test]
-    fn patterns_match_by_prefix_and_wildcard() {
-        assert!(matches("*", bill::SEALED));
-        assert!(matches("de.telco.bill.*", bill::SEALED));
-        assert!(matches("de.telco.*.created", customer::CREATED));
-        assert!(matches(bill::SEALED, bill::SEALED));
-        assert!(!matches("de.telco.bill.*", contract::ENDED));
-        assert!(!matches("de.telco.bill", bill::SEALED));
-        assert!(!matches("de.telco.*.created", bill::SEALED));
+    fn classifications_read_and_write_their_wire_values() {
+        for c in [
+            Classification::Public,
+            Classification::Internal,
+            Classification::Confidential,
+            Classification::Restricted,
+        ] {
+            assert_eq!(Classification::parse(c.as_str()), Some(c));
+        }
+        assert!(Classification::Restricted > Classification::Confidential);
+        assert_eq!(Classification::parse("secret"), None);
+        assert_eq!(Category::SpecialCategory.as_str(), "special-category");
     }
 }

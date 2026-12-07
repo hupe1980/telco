@@ -202,11 +202,24 @@ describe("Eingang", () => {
   });
 });
 
+describe("webhook filters", () => {
+  it("reads typed event types as filters and shows them short", async () => {
+    const { toFilters, summary: short } = await import("../views/Webhooks");
+    expect(toFilters("bill.sealed")).toEqual([{ exact: { type: "de.telco.bill.sealed" } }]);
+    const both = toFilters("contract, customer.moved");
+    expect(both).toEqual([
+      { any: [{ prefix: { type: "de.telco.contract." } }, { exact: { type: "de.telco.customer.moved" } }] },
+    ]);
+    expect(short(both)).toBe("contract.*, customer.moved");
+    expect(short([])).toBe("alle Ereignisse");
+  });
+});
+
 describe("Webhooks", () => {
   const crm = {
     name: "crm",
     url: "https://crm.example/telco",
-    types: ["de.telco.contract.*"],
+    filters: [{ prefix: { type: "de.telco.contract." } }],
     owner: "crm",
     configured: false,
     pending: 2,

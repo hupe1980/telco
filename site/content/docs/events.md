@@ -93,13 +93,13 @@ an event with the profile's URN as `dataschema` and the profile document as `dat
 the same transaction as telco's own event. Route on `dataschema`, not on the type.
 `GET /event-types` lists them under `emits`.
 
-`subject` and `partitionkey` follow the stack's envelope table and may be absent; a feed
-filter `subjects=` never matches an event without a subject.
+`subject` and `partitionkey` follow the stack's envelope table and may be absent; a filter
+on `subject` never matches an event without one.
 
 | Type | `dataschema` | `subject` | `partitionkey` | Emitted when |
 |---|---|---|---|---|
 | `de.telco.customer.erased` | `urn:open-utility-stack:erasure:1` | the `client_reference` when set; never the person | none | a customer is erased ([Erase a customer](@/docs/erasure.md)) |
-| `de.telco.erasure.confirmed` | `urn:open-utility-stack:erasure:1#/$defs/Confirmation` | the erasure answered (the incoming event's `id`) | none | telco answers another system's erasure |
+| `de.telco.erasure.confirmed` | `urn:open-utility-stack:erasure:1:confirmation` | the erasure answered (the incoming event's `id`) | none | telco answers another system's erasure |
 | `de.telco.order.changed` | `urn:open-utility-stack:order:1` | the `client_reference` (the `order_reference`) | the order: the same `order_reference`, as telco keeps no other order id | a [signup](@/docs/selling.md) hand-over changes state |
 | `de.telco.product.changed` | `urn:open-utility-stack:product-lifecycle:1` | the `product.id` (the contract id) | the `product.id` | a contract changes state |
 
@@ -174,37 +174,38 @@ check a document with the stack's `uv run contracts/check.py order@1 doc.json` (
 Add the events crate and a JSON decoder to your Rust project:
 
 ```sh
-cargo add telco-events --features webhook
-cargo add serde_json
+cargo add telco-events --features envelope
+cargo add standardwebhooks
 ```
 
 ```rust,ignore
-use telco_events::{CloudEvent, bill, contract, webhook};
+use telco_events::envelope::{self, data_as};
+use telco_events::{bill, contract};
 
-// Standard Webhooks: HMAC-SHA256 over id.timestamp.body, the code telco signs with.
-let secrets = [webhook::Secret::parse(&std::env::var("TELCO_WEBHOOK_SECRET")?)?];
-webhook::verify(&secrets, |h| headers.get(h).map(str::to_owned), &body, now_unix)?;
+// Standard Webhooks: HMAC-SHA256 over id.timestamp.body, ±5 minutes.
+standardwebhooks::Webhook::new(&std::env::var("TELCO_WEBHOOK_SECRET")?)?.verify(&body, &headers)?;
 
-let event: CloudEvent = serde_json::from_slice(&body)?;
-match event.kind.as_str() {
+// Refused without time, partitionkey or a known dataclassification.
+let event = envelope::open(&body)?;
+match event.ty() {
     bill::SEALED => {
-        let sealed: bill::Sealed = event.data()?; // refused if the type or the data differ
+        let sealed: bill::Sealed = data_as(&event)?; // refused if the data does not fit
         println!("{} sealed for {}", sealed.number, sealed.billing_account);
     }
     contract::TERMINATION_RECEIVED => {
-        let t: contract::TerminationReceived = event.data()?;
+        let t: contract::TerminationReceived = data_as(&event)?;
         println!("ends on {}", t.effective_on);
     }
     _ => {}
 }
 ```
 
-The crate does no I/O and reads no clock: `verify` takes your `now`. With the `schema`
-feature, `telco_events::schema(kind)` returns any type's schema.
+The envelope is [`cloudevents-kit`](https://docs.rs/cloudevents-kit)'s `Event`. With the
+`schema` feature, `telco_events::schema(kind)` returns any type's schema.
 
 ## Receiving them
 
-**Pull.** Read `GET /events` on contractd and billd or `GET /usage/events` on usaged. Store the returned `next` cursor per service and send it as `after` on the next request. To filter the billing feed, add `types=de.telco.bill.*`.
+**Pull.** Read `GET /events` on contractd and billd or `GET /usage/events` on usaged. Store the returned `next` cursor per service and send it as `after` on the next request. To filter, add `filter=` with a URL-encoded [Subscriptions API filter](@/docs/webhooks.md#1-register) list, e.g. `[{"prefix":{"type":"de.telco.bill."}}]`. A page reads at most 1 000 stored events, so a filtered page may be empty while `next` moves on: keep asking until `next` stays.
 
 **Push.** Register a webhook on contractd or billd ([Webhooks](@/docs/webhooks.md)), or
 configure subscribers on the emitting service
@@ -218,14 +219,15 @@ subscriber and retried with back-off; `410 Gone` pauses the subscriber
 
 ```text
 $ just listen bill contract
-● following contractd, billd and usaged (de.telco.bill.*, de.telco.contract.*) — Ctrl-C ends it
+● following contractd, billd and usaged ([{"any":[{"prefix":{"type":"de.telco.bill."}},{"prefix":{"type":"de.telco.contract."}}]}]) — Ctrl-C ends it
 17:04:10 02.11.2027  contract.renewed                   contract/…3fe46a0c            renewed_on=2027-11-01 rule=DE-TKG-56-3-renewed
 17:04:10 02.11.2027  bill.sealed                        bill/…e5fefc50                billing_account=…1bb2981b kind=invoice number=RE-2027-000021
 17:04:10 02.11.2027  bill.held                          billing-account/…4670fc2a     code=bill.einvoice-invalid fix=invoice_email period=2027-11 rules=PEPPOL-EN16931-R010
 ```
 
-- `--types bill,contract.ended` filters (a bare aggregate means all its types);
-  `--json` prints one envelope per line; `--all` starts from the beginning.
+- `--type bill,contract.ended` filters (a bare aggregate means all its types),
+  `--filter '<JSON list>'` takes any Subscriptions API filter; `--json` prints one
+  envelope per line; `--all` starts from the beginning.
 - `--webhook 127.0.0.1:9199 --secret whsec_…` receives deliveries instead: each signature
   is checked and a forged delivery is answered `401`.
 - `telco events list` prints every type with its source and meaning.

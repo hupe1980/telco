@@ -1,86 +1,15 @@
 [
-  {
-    "why": "a confirmed slot with a failure reason",
-    "set": {
-      "status": "confirmed"
-    },
-    "drop": [
-      "responsible",
-      "disputed"
-    ]
-  },
-  {
-    "why": "a failed visit with an agreed slot",
-    "set": {
-      "from": "08:00"
-    }
-  },
-  {
-    "why": "a status TMF646 does not have",
-    "set": {
-      "status": "gescheitert"
-    }
-  },
-  {
-    "why": "a slot time that is not HH:MM",
-    "set": {
-      "status": "confirmed",
-      "from": "8:00"
-    },
-    "drop": [
-      "reason",
-      "responsible",
-      "disputed"
-    ]
-  },
-  {
-    "why": "an unknown responsible party",
-    "set": {
-      "responsible": "dso"
-    }
-  },
-  {
-    "why": "no client reference",
-    "drop": [
-      "client_reference"
-    ]
-  },
-  {
-    "why": "a performer name over 120 characters",
-    "set": {
-      "performer": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-    }
-  },
-  {
-    "why": "who called it off, on a failed visit",
-    "set": {
-      "cancelled_by": "firm"
-    }
-  },
-  {
-    "why": "a half day on a failed visit",
-    "set": {
-      "half_day": "morning"
-    }
-  },
-  {
-    "why": "a half day beside a clock window",
-    "set": {
-      "status": "confirmed",
-      "half_day": "morning",
-      "from": "08:00"
-    },
-    "drop": [
-      "reason",
-      "responsible",
-      "disputed"
-    ]
-  },
-  {
-    "why": "a call-off time that is not an instant",
-    "set": {
-      "status": "cancelled",
-      "cancelled_at": "gestern"
-    }
-  }
+  {"why": "a confirmed slot with a failure reason", "set": {"status": "confirmed"}, "drop": ["responsible", "disputed"]},
+  {"why": "a failed visit with an agreed slot", "set": {"from": "08:00"}},
+  {"why": "a status TMF646 does not have", "set": {"status": "gescheitert"}},
+  {"why": "a slot time that is not HH:MM", "set": {"status": "confirmed", "from": "8:00"}, "drop": ["reason", "responsible", "disputed"]},
+  {"why": "an unknown responsible party", "set": {"responsible": "dso"}},
+  {"why": "no client reference", "drop": ["client_reference"]},
+  {"why": "a performer name over 120 characters", "set": {"performer": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+  {"why": "who called it off, on a failed visit", "set": {"cancelled_by": "firm"}},
+  {"why": "a half day on a failed visit", "set": {"half_day": "morning"}},
+  {"why": "a half day beside a clock window", "set": {"status": "confirmed", "half_day": "morning", "from": "08:00"}, "drop": ["reason", "responsible", "disputed"]},
+  {"why": "a call-off time that is not an instant", "set": {"status": "cancelled", "cancelled_at": "gestern"}},
+  {"why": "a call-off that names whose side it fell on", "set": {"status": "cancelled", "cancelled_at": "2026-11-03T16:00:00Z", "cancelled_by": "firm"}, "drop": ["disputed"]},
+  {"for": "producer", "why": "a field outside the profile, not under extensions", "set": {"technician": "Jan Muster"}}
 ]

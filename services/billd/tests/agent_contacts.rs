@@ -43,7 +43,7 @@ async fn contact_cohort_requires_a_customer_and_survives_replay_and_reopening() 
             name: "customer".into(),
             role: Role::Customer(account),
             secret: "consumer-test-key".into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         }])),
         None,
     );

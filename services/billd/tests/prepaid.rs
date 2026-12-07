@@ -320,13 +320,13 @@ async fn checked_wallet_answer_uses_actual_topup_balance_and_current_month_spend
             name: "customer".into(),
             role: Role::Customer(a),
             secret: common::TOKEN.into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         },
         Key {
             name: "foreign".into(),
             role: Role::Proposer(Uuid::now_v7()),
             secret: "test-foreign-owner".into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         },
     ]));
     let portal = billd::router(c.billd_state.clone(), keys, None);

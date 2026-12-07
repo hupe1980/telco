@@ -262,6 +262,64 @@ async fn a_profiled_failed_visit_proposes_the_award_and_foreign_envelopes_are_re
     c.finish().await;
 }
 
+/// fieldlink moves a visit and the webhooks arrive out of order: the sender's `sequence`
+/// decides which agreement holds, never the order of arrival.
+#[tokio::test]
+async fn a_moved_visit_is_read_in_the_senders_sequence() {
+    let Some(c) = common::ctx(date!(2026 - 11 - 12)).await else {
+        return;
+    };
+    let id = binding(&c, None).await;
+    let endpoint = format!("/appointment-cases/{id}/evidence");
+    let sequenced = |name: &str, status: &str, facts: Value, seq: &str| {
+        let mut e = event(id, name, status, &facts);
+        e["sequence"] = json!(seq);
+        e
+    };
+    let first = sequenced(
+        "agreed-10",
+        "confirmed",
+        json!({"on":"2026-11-10","half_day":"morning"}),
+        "0001",
+    );
+    let moved = sequenced(
+        "agreed-12",
+        "confirmed",
+        json!({"on":"2026-11-12","half_day":"morning"}),
+        "0002",
+    );
+    let off = sequenced(
+        "off-12",
+        "cancelled",
+        json!({"on":"2026-11-12","cancelled_at":"2026-11-12T06:15:00Z","cancelled_by":"firm"}),
+        "0003",
+    );
+    let mut malformed = off.clone();
+    malformed["id"] = json!("off-bad");
+    malformed["sequence"] = json!("9".repeat(33));
+    let (status, problem) = c.call("POST", &endpoint, Some(malformed)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
+    assert_eq!(problem["code"], "appointment.sequence");
+    for body in [moved, first, off] {
+        let (status, body) = c.call("POST", &endpoint, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let case = c
+        .call("GET", &format!("/appointment-cases/{id}"), None)
+        .await
+        .1;
+    assert_eq!(case["state"], "proposed", "{case}");
+    assert_eq!(case["decision_dates"], json!(["2026-11-12"]));
+    let order: Vec<&str> = case["evidence"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["sequence"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["0001", "0002", "0003"]);
+    c.finish().await;
+}
+
 /// A case with a visit agreed for 2026-11-04 and then called off as `facts` tell it.
 async fn called_off(c: &common::Ctx, facts: &Value) -> (Uuid, Value) {
     let id = binding(c, None).await;
@@ -356,12 +414,12 @@ async fn the_catalogue_lists_the_profile() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         types["consumes"][0],
-        json!({"profile":"appointment@1","dataschema":"urn:open-utility-stack:appointment:1",
-            "meaning":contractd::api::CONSUMES[0].meaning,"route":"POST /appointment-cases/{id}/evidence"})
+        json!({"name":"appointment@1","dataschema":"urn:open-utility-stack:appointment:1",
+            "meaning":contractd::profiles::CONTRACTD[0].meaning,"route":"POST /appointment-cases/{id}/evidence"})
     );
     assert_eq!(
         (
-            types["consumes"][1]["profile"].clone(),
+            types["consumes"][1]["name"].clone(),
             types["consumes"][1]["route"].clone()
         ),
         (json!("erasure@1"), json!("POST /inbox"))

@@ -8,6 +8,9 @@
 //!   comes from the injected clock as a bind parameter.
 //! - `check-actions`: every `uses:` in a workflow is pinned to a 40-character commit SHA
 //!   (a tag can be moved under a release), and no workflow reads a stored registry token.
+//! - `check-neutral`: a published crate (one without `publish = false`) names no
+//!   platform family and no shared profile (`<name>@1`) in its sources, manifest or
+//!   README; such names belong to the services that use them.
 //! - `check-purity`: the rating core reads no clock, file, environment, process,
 //!   network or random source, has no hash-ordered collection, no `unsafe` and no float.
 
@@ -33,9 +36,10 @@ fn main() -> ExitCode {
             docs_md(&root.join("site"), &output)
         }
         Some("check-actions") => check_actions(&root.join(".github/workflows")),
+        Some("check-neutral") => check_neutral(&root.join("crates")),
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-pointers|check-citations|check-purity|check-sql-clock|check-cents|check-actions|docs-md>"
+                "usage: cargo xtask <check-pointers|check-citations|check-purity|check-sql-clock|check-cents|check-actions|check-neutral|docs-md>"
             );
             return ExitCode::from(2);
         }
@@ -533,6 +537,19 @@ mod tests {
     }
 
     #[test]
+    fn neutral_guard_fails_on_a_published_crate_only() {
+        let problems = check_neutral(&fixtures().join("neutral/crates")).unwrap_err();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("leaky") && problems[0].contains("open-utility"));
+        assert_eq!(
+            names_the_stack("the erasure@1 profile").as_deref(),
+            Some("erasure@1")
+        );
+        assert_eq!(names_the_stack("serde_json@1.0.157"), None);
+        assert_eq!(names_the_stack("user@1"), Some("user@1".to_owned()));
+    }
+
+    #[test]
     fn pointers_guard_fails_on_its_fixture() {
         let root = fixtures().join("pointers");
         let files = vec![root.join("bad.md")];
@@ -611,6 +628,78 @@ mod tests {
     #[test]
     fn citations_guard_passes_the_real_crates() {
         assert!(check_citations(&repo_root().join("crates")).is_ok());
+    }
+}
+
+/// Whether `text` names the platform family or a shared profile (`erasure@1`).
+fn names_the_stack(text: &str) -> Option<String> {
+    if text.contains("open-utility") {
+        return Some("open-utility".to_owned());
+    }
+    text.match_indices("@1").find_map(|(i, _)| {
+        let name: String = text[..i]
+            .chars()
+            .rev()
+            .take_while(|c| c.is_ascii_lowercase() || *c == '-')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        let after = text[i + 2..].chars().next();
+        (name.len() > 2 && !after.is_some_and(|c| c.is_ascii_digit() || c == '.'))
+            .then(|| format!("{name}@1"))
+    })
+}
+
+/// Every published crate under `dir` is free of the stack's names.
+fn check_neutral(dir: &Path) -> Result<String, Vec<String>> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut problems = Vec::new();
+    let mut crates = 0;
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| vec![format!("{}: {e}", dir.display())])?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("Cargo.toml").is_file())
+        .collect();
+    dirs.sort();
+    for c in dirs {
+        let manifest = std::fs::read_to_string(c.join("Cargo.toml")).unwrap_or_default();
+        if manifest
+            .lines()
+            .any(|l| l.replace(' ', "") == "publish=false")
+        {
+            continue;
+        }
+        crates += 1;
+        let mut files = vec![c.join("Cargo.toml"), c.join("README.md")];
+        walk(&c.join("src"), &mut files);
+        for f in files {
+            let Ok(text) = std::fs::read_to_string(&f) else {
+                continue;
+            };
+            for (n, line) in text.lines().enumerate() {
+                if let Some(name) = names_the_stack(line) {
+                    problems.push(format!("{}:{}: names {name}", f.display(), n + 1));
+                }
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(format!(
+            "🧭 check-neutral: {crates} published crates name no platform or shared profile"
+        ))
+    } else {
+        Err(problems)
     }
 }
 

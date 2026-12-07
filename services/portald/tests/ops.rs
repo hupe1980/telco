@@ -68,7 +68,7 @@ async fn probes_and_metrics_are_only_on_the_operations_listener() {
     );
     assert!(text.ends_with("# EOF\n"), "{text}");
     assert!(text.contains(
-        r#"telco_http_requests_total{service="portald",route="/api/v1/portal/bills/{id}",method="GET","#
+        r#"telco_http_server_requests_total{service="portald",route="/api/v1/portal/bills/{id}",method="GET","#
     ));
     // Every label value is a template, a name or a number: never an id.
     for line in text.lines().filter(|l| !l.starts_with('#')) {
@@ -78,7 +78,9 @@ async fn probes_and_metrics_are_only_on_the_operations_listener() {
     let unmatched = |t: &str| {
         t.lines()
             .filter(|l| {
-                l.starts_with("telco_http_requests_total{service=\"portald\",route=\"unmatched\"")
+                l.starts_with(
+                    "telco_http_server_requests_total{service=\"portald\",route=\"unmatched\"",
+                )
             })
             .count()
     };
@@ -86,7 +88,7 @@ async fn probes_and_metrics_are_only_on_the_operations_listener() {
     assert!(unmatched(&before) <= 1);
     let series = |t: &str| {
         t.lines()
-            .filter(|l| l.starts_with("telco_http_requests_total"))
+            .filter(|l| l.starts_with("telco_http_server_requests_total"))
             .count()
     };
     assert!(series(&text) <= series(&before) + 1);

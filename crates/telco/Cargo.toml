@@ -24,7 +24,10 @@ doc = false
 
 [dependencies]
 telco-core = { workspace = true, features = ["schema"] }
-telco-events = { workspace = true, features = ["schema", "webhook"] }
+telco-events = { workspace = true, features = ["schema", "envelope"] }
+cloudevents-kit = { workspace = true, features = ["json", "time", "http"] }
+standardwebhooks = { workspace = true }
+http         = { workspace = true }
 clap       = { workspace = true, features = ["env"] }
 serde      = { workspace = true }
 serde_json = { workspace = true }

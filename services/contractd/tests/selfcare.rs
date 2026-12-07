@@ -62,7 +62,7 @@ fn portal(c: &common::Ctx, account: &str) -> Router {
             name: "portal".into(),
             role: Role::Customer(account.parse().unwrap()),
             secret: "portal-customer-012345".into(),
-            patterns: vec![],
+            scope: telco_service::filter::Scope::ALL,
         }])),
         None,
     )

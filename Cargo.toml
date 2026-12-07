@@ -3,7 +3,7 @@ resolver = "3"
 members  = ["crates/*", "services/*", "tools/*", "xtask"]
 
 [workspace.package]
-version      = "0.2.0"
+version      = "0.3.0"
 authors      = ["hupe1980"]
 edition      = "2024"
 license      = "MIT OR Apache-2.0"
@@ -12,23 +12,23 @@ homepage     = "https://hupe1980.github.io/telco"
 rust-version = "1.94"
 
 [workspace.dependencies]
-telco-core = { path = "crates/telco-core", version = "0.2.0" }
-telco-render = { path = "crates/telco-render", version = "0.2.0" }
-telco-events = { path = "crates/telco-events", version = "0.2.0" }
-telco-service = { path = "crates/telco-service" }
+telco-core = { path = "crates/telco-core", version = "0.3.0" }
+telco-render = { path = "crates/telco-render", version = "0.3.0" }
+telco-events = { path = "crates/telco-events", version = "0.3.0" }
+telco-service = { path = "crates/telco-service", version = "0.3.0" }
 sepa         = { version = "0.10", default-features = false }
 maud         = "0.27"
 typst        = "0.15.1"
 typst-layout = "0.15.1"
 typst-pdf    = "0.15.1"
 typst-assets = { version = "0.15.1", features = ["fonts"] }
-en16931         = { version = "0.12", default-features = false }
-en16931-formats = { version = "0.12", default-features = false, features = ["ubl", "cii", "zugferd"] }
+en16931         = { version = "0.13", default-features = false }
+en16931-formats = { version = "0.13", default-features = false, features = ["ubl", "cii", "zugferd"] }
 qrcodegen    = "1.8"
-billing      = { version = "0.19", default-features = false }
+billing      = { version = "0.20", default-features = false }
 rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
 serde        = { version = "1", features = ["derive"] }
-serde_json   = "1"
+serde_json   = "1.0.157"
 toml         = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 sha2         = "0.11"
 time         = { version = "0.3.47", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
@@ -41,7 +41,7 @@ sqlx         = { version = "0.9", default-features = false, features = ["runtime
 uuid         = { version = "1", features = ["v7", "serde"] }
 jiff         = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 tracing      = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi", "json"] }
 reqwest      = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 hmac         = "0.13"
 base64       = "0.23"
@@ -51,6 +51,9 @@ schemars     = "1"
 doubleentry  = { version = "0.11", features = ["postgres"] }
 tower        = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+cloudevents-kit = { version = "0.2", default-features = false }
+standardwebhooks = "1.4"
+http         = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
