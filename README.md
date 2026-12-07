@@ -69,6 +69,18 @@ Use Rust 1.94 or later. `just doctor` checks local prerequisites.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Document validation](site/content/docs/proof.md)
 
+## Part of the Open Utility Stack
+
+telco is the platform for the telco vertical: contracts, rating and billing in the [Open
+Utility Stack](https://hupe1980.github.io/open-utility-stack/), open source for energy,
+e-mobility and telco. Its services are a reference implementation: run them as they are,
+or build your own on `telco-events`, `telco-service` and the libraries. It speaks the
+stack's role contracts (`product-lifecycle@1`, `bill-section@1`, `collection-terms@1`,
+`appointment@1`, `erasure@1`), so any system that speaks them can work beside it or take
+its place. See the
+[platforms](https://hupe1980.github.io/open-utility-stack/docs/platforms/) and the
+[contracts](https://hupe1980.github.io/open-utility-stack/docs/contracts/).
+
 ## License
 
 [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option.
