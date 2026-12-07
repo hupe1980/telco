@@ -1502,7 +1502,7 @@
       "name": "MIT OR Apache-2.0"
     },
     "title": "telco events",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "operations": {
     "deliver": {
