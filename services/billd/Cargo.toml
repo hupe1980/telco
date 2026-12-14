@@ -20,7 +20,7 @@ path = "src/main.rs"
 [dependencies]
 maud = { workspace = true }
 mediation = "0.3.0"
-rutmf = { version = "0.3.0", default-features = false, features = ["bill", "usage"] }
+rutmf = { version = "0.4", default-features = false, features = ["bill", "usage"] }
 jiff = { workspace = true }
 telco-core = { workspace = true, features = ["itemisation"] }
 telco-events  = { workspace = true, features = ["envelope"] }
@@ -48,7 +48,7 @@ portald = { path = "../portald" }
 usaged = { path = "../usaged" }
 chargingd = { path = "../chargingd" }
 accountingd = { path = "../accountingd" }
-rutmf = { version = "0.3.0", default-features = false, features = ["api-tmf678", "api-tmf635", "transport-reqwest"] }
+rutmf = { version = "0.4", default-features = false, features = ["api-tmf678", "api-tmf635", "transport-reqwest"] }
 contractd      = { path = "../contractd" }
 telco-conformance = { path = "../../tools/telco-conformance" }
 telco          = { path = "../../crates/telco" }

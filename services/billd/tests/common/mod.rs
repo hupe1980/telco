@@ -166,8 +166,7 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
     let books = billd::books::Registry::load(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pricebooks"),
     )
-    .expect("sample price books")
-    .investigate("example-fibre@2026-11");
+    .expect("sample price books");
     let billd_state = billd::AppState {
         pool: pool.clone(),
         clock: clock.clone(),

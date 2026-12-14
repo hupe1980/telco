@@ -11,7 +11,7 @@ catalogue and envelope), `crates/telco-render` (HTML, PDF, e-invoice), `crates/t
 `examples/notice.rs`). Published crates name no external stack (`check-neutral`); the
 role contracts live in `services/contractd`. Replaceable services on the shell:
 `contractd` 9401, `billd` 9402, `usaged` 9403, `accountingd` 9404, `chargingd` 9405,
-the stateless customer gateway `portald` 9406 and the optional billing investigator
+the stateless customer gateway `portald` 9406 and the optional reply drafter
 `agentd` 9408 (all under `services/`). The Desk (`web/desk`, React) and the customer kit
 (`web/selfcare`, native web components, via portald) use separate edges. The services
 authorize reads and decide commands.

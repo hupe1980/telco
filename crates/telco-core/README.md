@@ -71,6 +71,8 @@ assert_eq!(
   with 9,58 € VAT — and net books add it once per rate.
 - 🔎 **Explained.** Every charge carries a trace (rule, price-book version and content
   hash, units raw and rounded, allowance, tier, usage ids) and a German sentence.
+  `explain` recomputes a sealed bill and proves each line with cited claims, or names
+  what is missing; `grade` checks such briefings against hand-written cases.
 - 🔁 **Deterministic and conserving.** Same input, same bytes. Every usage record ends
   in exactly one trace or causes a refusal with a stable code.
 - 🇪🇺 **Regulated where it matters.** Dated VAT rates (the 2020 reduction re-rates

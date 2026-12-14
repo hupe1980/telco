@@ -21,7 +21,7 @@ The sidebar groups work into **Arbeitsplatz**, **Abrechnung** and **Betrieb**; o
 | Webhooks — subscriptions, delivery attempts and replay | `/webhooks` |
 | Konto — customer, contracts, invoices, timeline, [prepaid wallet](../../site/content/docs/prepaid.md) and **Kunde löschen** ([erasure](../../site/content/docs/erasure.md)) | `/konten/$account` |
 | Anschlussnutzung — measured units by source record and month, with invoice links | `/anschluesse/$subscription/nutzung?monat=YYYY-MM` |
-| Rechnung — the bill, its account and PDF; **Tarifprüffall (JSON)** and **TMF-Rechnungsdaten (JSON)** downloads, reversal under **Weitere Aktionen**, and the [billing investigator](../../services/agentd) | `/rechnungen/$bill` |
+| Rechnung — the bill, its account and PDF; **Tarifprüffall (JSON)** and **TMF-Rechnungsdaten (JSON)** downloads, reversal under **Weitere Aktionen**, each line with **Warum?**, the change since the previous bill, and an optional [reply draft](../../services/agentd) | `/rechnungen/$bill` |
 | Zeitreise — service test clocks in delivery and billing order | `/zeitreise` |
 | Preisbuch — books, plans, golden tests, two versions compared | `/preisbuch`, `/preisbuch/$ref?gegen=` |
 
@@ -42,7 +42,7 @@ TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 
   ACCOUNTINGD_URL=http://accountingd:9404 CHARGINGD_URL=http://chargingd:9405 caddy run
 ```
 
-Put your sign-in in front of Caddy. For the investigator, also set `AGENTD_URL` and `AGENTD_TOKEN`.
+Put your sign-in in front of Caddy. For reply drafts, also set `AGENTD_URL` and `AGENTD_TOKEN`.
 
 ## Check
 

@@ -20,6 +20,7 @@ use crate::source::Source;
 
 mod billing;
 mod clock;
+mod comparison;
 mod dispatch_review;
 mod documents;
 mod finance_close;
@@ -140,7 +141,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/billing-accounts/{id}/holds"),
     ("GET", "/billing-accounts/{id}/balance"),
     ("GET", "/bills/{id}"),
-    ("GET", "/bills/{id}/investigation-evidence"),
+    ("GET", "/bills/{id}/explanation"),
+    ("GET", "/bills/{id}/comparison"),
     ("GET", "/bill-replays/{reference}"),
     ("POST", "/bills/{id}/credit-note"),
     ("GET", "/bills/{id}/html"),
@@ -259,10 +261,8 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
         .route("/billing-accounts/{id}/balance", get(billing::balance))
         .route("/bill-replays/{reference}", get(billing::replay))
         .route("/bills/{id}", get(billing::bill))
-        .route(
-            "/bills/{id}/investigation-evidence",
-            get(billing::investigation),
-        )
+        .route("/bills/{id}/explanation", get(comparison::explanation))
+        .route("/bills/{id}/comparison", get(comparison::comparison))
         .route("/bills/{id}/credit-note", post(billing::credit_note))
         .route("/bills/{id}/html", get(documents::bill_html))
         .route("/bills/{id}/pdf", get(documents::bill_pdf))

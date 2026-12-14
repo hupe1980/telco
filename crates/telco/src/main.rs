@@ -162,12 +162,15 @@ enum Command {
         #[command(subcommand)]
         command: EventsCommand,
     },
-    /// Explain a sealed bill's lines, or line N, from billd.
+    /// Why each line of a sealed bill costs what it costs: claims, evidence and verdict.
     Why {
         /// The bill's id.
         bill: String,
         /// One line, counted from 1.
         line: Option<usize>,
+        /// Print billd's explanation as JSON.
+        #[arg(long)]
+        json: bool,
         /// billd's base URL.
         #[arg(long, default_value = "http://127.0.0.1:9402", env = "TELCO_BILLD")]
         url: String,
@@ -229,6 +232,15 @@ enum PriceCommand {
         from_bill: Option<String>,
         #[command(flatten)]
         service: BillService,
+    },
+    /// Grade explanation cases offline: each must reproduce its hand-written briefing.
+    Explain {
+        /// Case files, or directories of `*.json` cases.
+        #[arg(required = true)]
+        cases: Vec<PathBuf>,
+        /// An original price-book directory. Repeat for multi-book bills.
+        #[arg(long = "book", required = true)]
+        books: Vec<PathBuf>,
     },
     /// Compare two versions of a book: who pays more, who less, by how much.
     Diff {
@@ -336,11 +348,12 @@ fn main() -> ExitCode {
         Command::Why {
             bill,
             line,
+            json,
             url,
             token,
         } => {
             let (_, url) = through(cli.edge.as_deref(), String::new(), url);
-            why(&bill, line, &url, &token.unwrap_or_default(), style)
+            why(&bill, line, json, &url, &token.unwrap_or_default(), style)
         }
         Command::Listen {
             types,
@@ -410,6 +423,7 @@ fn price(command: PriceCommand, edge: Option<&str>, style: Style) -> ExitCode {
             }
         }
         PriceCommand::Check { book, json } => check(&book, json, style),
+        PriceCommand::Explain { cases, books } => explain_cases(&cases, &books, style),
         PriceCommand::Diff { old, new, format } => diff(&old, &new, format, style),
         PriceCommand::Schema => {
             println!(
@@ -596,14 +610,7 @@ fn verify_case(path: &Path, dirs: &[PathBuf]) -> Result<String, String> {
     let case: telco_core::replay::BillReplay =
         serde_json::from_reader(std::io::BufReader::new(file))
             .map_err(|e| format!("Ungültiger Prüffall: {e}"))?;
-    let mut books = std::collections::BTreeMap::new();
-    for dir in dirs {
-        let book = load(dir).map_err(|e| e.to_string())?;
-        let reference = format!("{}@{}", book.id(), book.version());
-        if books.insert(reference.clone(), book).is_some() {
-            return Err(format!("Doppeltes Preisbuch: {reference}"));
-        }
-    }
+    let books = load_books(dirs)?;
     let rated = case.verify(&|reference| books.get(reference))?;
     Ok(format!(
         "{} stimmt überein · {} Positionen · {}",
@@ -639,34 +646,150 @@ fn demo(target: telco::demo::Target, style: Style) -> ExitCode {
     }
 }
 
-fn why(bill: &str, line: Option<usize>, url: &str, token: &str, style: Style) -> ExitCode {
+/// Compiles each book directory, keyed `book@version`.
+fn load_books(dirs: &[PathBuf]) -> Result<std::collections::BTreeMap<String, PriceBook>, String> {
+    let mut books = std::collections::BTreeMap::new();
+    for dir in dirs {
+        let book = load(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let reference = format!("{}@{}", book.id(), book.version());
+        if books.insert(reference.clone(), book).is_some() {
+            return Err(format!("Doppeltes Preisbuch: {reference}"));
+        }
+    }
+    Ok(books)
+}
+
+/// The largest case file graded; a replay of a large business bill stays well below.
+const MAX_CASE: u64 = 4 * 1024 * 1024;
+
+fn case_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    for path in paths {
+        if path.is_dir() {
+            let mut found: Vec<PathBuf> = std::fs::read_dir(path)
+                .map_err(|e| format!("{}: {e}", path.display()))?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect();
+            found.sort();
+            out.extend(found);
+        } else {
+            out.push(path.clone());
+        }
+    }
+    if out.is_empty() {
+        return Err("Keine Fälle gefunden (*.json).".into());
+    }
+    Ok(out)
+}
+
+fn read_case(path: &Path) -> Result<telco_core::explain::Case, String> {
+    let size = std::fs::metadata(path).map_err(|e| format!("{e}"))?.len();
+    if size > MAX_CASE {
+        return Err(format!("größer als {} MiB", MAX_CASE / 1024 / 1024));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{e}"))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("kein Erklärungsfall: {e}"))
+}
+
+fn explain_cases(paths: &[PathBuf], dirs: &[PathBuf], style: Style) -> ExitCode {
+    let (files, books) = match (case_files(paths), load_books(dirs)) {
+        (Ok(f), Ok(b)) => (f, b),
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("{} {e}", style.bad("✗"));
+            return ExitCode::from(EXIT_FAILED);
+        }
+    };
+    let mut passed = 0;
+    for path in &files {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let outcome = read_case(path).and_then(|case| {
+            let explained = case.explain(&|r| books.get(r));
+            let line = case
+                .line
+                .checked_sub(1)
+                .and_then(|i| explained.lines.get(i));
+            telco_core::explain::grade(&case.briefing, line)
+                .map(|()| case.about)
+                .map_err(|f| f.german())
+        });
+        match outcome {
+            Ok(about) => {
+                passed += 1;
+                println!("{} {name}  {}", style.ok("✓"), style.dim(&about));
+            }
+            Err(why) => println!("{} {name}: {why}", style.bad("✗")),
+        }
+    }
+    println!("\n{passed} von {} Fällen bestanden.", files.len());
+    if passed == files.len() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(EXIT_FAILED)
+    }
+}
+
+fn why(
+    bill: &str,
+    line: Option<usize>,
+    json: bool,
+    url: &str,
+    token: &str,
+    style: Style,
+) -> ExitCode {
     let Some(rt) = runtime() else {
         return ExitCode::from(EXIT_FAILED);
     };
-    match rt.block_on(telco::why::lines(url, token, bill, line)) {
+    let mut explained = match rt.block_on(telco::why::explanation(url, token, bill)) {
+        Ok(e) => e,
         Err(e) => {
             eprintln!("{} {e}", style.bad("✗"));
-            ExitCode::from(EXIT_FAILED)
+            return ExitCode::from(EXIT_FAILED);
         }
-        Ok((number, lines)) => {
-            println!("{}", style.dim(&format!("Rechnung {number}")));
-            let mut product = String::new();
-            for l in &lines {
-                if l.product != product {
-                    product.clone_from(&l.product);
-                    println!("\n{product}");
-                }
-                println!(
-                    "  {:>2}  {:<38} {:>25} {:>11}",
-                    l.n, l.label, l.period, l.amount
-                );
-                if !l.why.is_empty() {
-                    println!("      {} {}", style.ok("Warum?"), l.why);
-                }
-            }
-            ExitCode::SUCCESS
+    };
+    if let Some(n) = line {
+        explained.lines.retain(|l| l.line == n);
+        if explained.lines.is_empty() {
+            eprintln!("{} Rechnung {bill} hat keine Zeile {n}", style.bad("✗"));
+            return ExitCode::from(EXIT_FAILED);
         }
     }
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&explained).unwrap_or_default()
+        );
+        return ExitCode::SUCCESS;
+    }
+    println!("{}", style.dim(&format!("Rechnung {}", explained.number)));
+    for l in &explained.lines {
+        let amount = l
+            .amount
+            .parse()
+            .map_or_else(|_| l.amount.clone(), money::eur);
+        let mark = if l.verdict == telco_core::explain::Verdict::Confirmed {
+            style.ok("✓")
+        } else {
+            style.bad("?")
+        };
+        println!(
+            "\n  {:>2}  {:<44} {:>11}  {mark} {}",
+            l.line,
+            l.label,
+            amount,
+            telco::why::verdict(l)
+        );
+        for c in &l.claims {
+            let evidence: Vec<String> = c.cites.iter().map(telco::why::cite).collect();
+            println!("      {}", c.text);
+            println!(
+                "      {}",
+                style.dim(&format!("↳ {}", evidence.join(" · ")))
+            );
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn outcome_text(o: &telco_core::diff::Outcome) -> String {

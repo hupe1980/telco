@@ -1,6 +1,6 @@
 +++
 title = "CLI reference"
-description = "Check and compare price books, explain a bill, inspect event schemas or listen for signed deliveries."
+description = "Check and compare price books, explain a bill line by line and grade explanation cases, inspect event schemas or listen for signed deliveries."
 weight = 70
 
 [extra]
@@ -18,6 +18,7 @@ telco price diff  <OLD_DIR> <NEW_DIR> [--format text|json|markdown]
 telco price schema
 telco price test  <CASE.json> --book <BOOK_DIR> [--book <BOOK_DIR>…]
 telco price test  --from-bill <BILL> [--url URL]                  # TELCO_TOKEN
+telco price explain <CASE.json|DIR>… --book <BOOK_DIR> [--book <BOOK_DIR>…]
 telco export <BILL> [--url URL]                                   # TELCO_TOKEN
 
 telco evidence tariff-check <TARIFFS.json>
@@ -39,7 +40,7 @@ telco complaints review <REGISTRY.json> <RETURN.json>…
 telco complaints draft  <REGISTRY.json> <RETURN.json>… --reviewed <REVIEW_SHA256>
 
 telco demo                    [--contractd URL] [--billd URL] [--accountingd URL] [--chargingd URL] [--usaged URL]
-telco why <BILL_ID> [N]       [--url URL]                         # TELCO_TOKEN
+telco why <BILL_ID> [N]       [--json] [--url URL]                # TELCO_TOKEN
 telco listen [--type T,…] [--filter JSON] [--json] [--all]        # TELCO_TOKEN
 telco listen --webhook ADDR --secret S                            # TELCO_WEBHOOK_SECRET
 telco listen --subscribe [--webhook ADDR]                         # registers, receives, removes
@@ -166,17 +167,28 @@ before writing anything.
 
 ## why
 
-`telco why <bill-id> [n]` prints a sealed bill's lines, or line n, with the explanation
-the bill carries:
+`telco why <bill-id> [n]` asks billd why each line of a sealed bill, or line n, costs
+what it costs. A line marked ✓ was recomputed from its retained rating facts and pinned
+price book, and each claim names its evidence after ↳. A line marked ? says what is
+missing. `--json` prints billd's explanation unchanged.
 
 ```text
 $ TELCO_TOKEN=dev-token-0123456789 telco why 01a1f7c8-… 1
 Rechnung RE-2026-000001
 
-Glasfaser-Anschluss
-   1  Glasfaser 1000             05.10.2026 – 31.10.2026     43,54 €
-      Warum? „Glasfaser 1000" anteilig für 27 von 31 Tagen …
+   1  Glasfaser 1000                                   43,54 €  ✓ nachgerechnet
+      „Glasfaser 1000“ kostet 43,54 € laut Preisbuch 2026-11.
+      ↳ Tarif example-fibre@2026-11 · plan.glasfaser-1000.recurring.base
+      Anteilig für 27 von 31 Tagen (05.10.2026–31.10.2026), weil der Vertrag am 05.10.2026 beginnt.
+      ↳ Vertragsbeginn 05.10.2026
 ```
+
+## price explain
+
+`telco price explain <case|dir>… --book DIR` grades explanation cases offline: each case's
+bill is explained again and compared with its expected briefing. A missing or invented
+claim, a wrong value or a missing citation fails the case; the command exits 1 if any
+case fails. A case file is at most 4 MiB. [Charge explanations](@/docs/explanations.md#test-the-explanations-with-your-own-cases)
 
 ## listen
 

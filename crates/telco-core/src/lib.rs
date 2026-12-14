@@ -13,6 +13,8 @@
 //! - [`run_golden`] runs the book's own golden tests.
 //! - [`bill::compose`] composes a month's bill: advance charges, corrections of the month
 //!   before, usage in arrears.
+//! - [`explain::explain`] recomputes a sealed bill and states, for each line, the claims
+//!   that make it up with their evidence, or what is missing to prove it.
 //! - [`contract`] computes the dates contract law derives from a contract's terms —
 //!   end of term, last day to cancel, termination, renewal, the bill's contract block —
 //!   each naming the rule that decided, and the subscription lifecycle.
@@ -28,6 +30,7 @@ pub mod book;
 pub mod contract;
 pub mod diff;
 pub mod document;
+pub mod explain;
 pub mod golden;
 pub mod money;
 pub mod period;

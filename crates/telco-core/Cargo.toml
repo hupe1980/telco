@@ -1,9 +1,9 @@
 [package]
 name         = "telco-core"
-description  = "Pure, deterministic telecom rating and contract dates for Germany: tested TOML price books, exact decimal money and a German explanation on every charge."
+description  = "Pure, deterministic telecom rating and contract dates for Germany: tested TOML price books, exact decimal money, and every bill line explained with cited evidence."
 readme       = "README.md"
 include      = ["/src", "/README.md", "/LICENSE-*"]
-keywords     = ["telecom", "billing", "rating", "tariff", "bss"]
+keywords     = ["telecom", "billing", "rating", "tariff", "explainability"]
 categories   = ["finance", "date-and-time"]
 version.workspace      = true
 authors.workspace      = true

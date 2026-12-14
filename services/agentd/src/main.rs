@@ -1,6 +1,9 @@
-//! Optional, estate-scoped Desk colleague. Billing retains the underlying evidence.
-mod investigator;
-mod reconciliation;
+//! Optional Desk colleague: words a rules briefing as a German reply draft.
+//!
+//! billd explains the line (`GET /bills/{id}/explanation`); only a confirmed briefing is
+//! drafted, and a draft is shown only if every number in it occurs in the briefing. Drafts
+//! are recorded once per bill, line, briefing and model in a durable journal.
+mod drafter;
 use std::{env, sync::Arc, time::Duration};
 
 use agentplane::core::{Operator, Timestamp};
@@ -13,14 +16,15 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use investigator::{Investigator, SKILL, observations};
+use drafter::{Drafter, MAX_DRAFT, SKILL, projection};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+use telco_core::explain::{Briefing, Explanation, Verdict, check_draft};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
-const PATH: &str = "/investigations/{bill}";
+const PATH: &str = "/drafts/{bill}/{line}";
 #[cfg(test)]
 const ROUTES: &[(&str, &str)] = &[("GET", PATH), ("PUT", PATH), ("DELETE", PATH)];
 
@@ -38,24 +42,32 @@ struct Problem(StatusCode, &'static str, &'static str);
 const UPSTREAM: Problem = Problem(
     StatusCode::BAD_GATEWAY,
     "billing.unavailable",
-    "Rechnungsbelege sind nicht verfügbar.",
+    "Die Begründung der Rechnung ist nicht verfügbar.",
 );
 const JOURNAL: Problem = Problem(
     StatusCode::SERVICE_UNAVAILABLE,
-    "investigation.unavailable",
-    "Die Untersuchung ist nicht verfügbar.",
+    "draft.unavailable",
+    "Der Entwurf ist nicht verfügbar.",
 );
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        (self.0,[(header::CONTENT_TYPE,"application/problem+json"),(header::CACHE_CONTROL,"private, no-store")],Json(json!({"type":"about:blank","status":self.0.as_u16(),"code":self.1,"title":self.2,"detail":self.2}))).into_response()
+        (
+            self.0,
+            [
+                (header::CONTENT_TYPE, "application/problem+json"),
+                (header::CACHE_CONTROL, "private, no-store"),
+            ],
+            Json(json!({"type":"about:blank","status":self.0.as_u16(),"code":self.1,"title":self.2,"detail":self.2})),
+        )
+            .into_response()
     }
 }
 
-async fn investigation(
+async fn draft(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
     method: Method,
-    Path(bill): Path<String>,
+    Path((bill, line)): Path<(String, String)>,
 ) -> Result<Response, Problem> {
     let token = headers
         .get(header::AUTHORIZATION)
@@ -69,26 +81,31 @@ async fn investigation(
             "Anmeldung erforderlich.",
         ));
     }
-    let id = Uuid::parse_str(&bill).map_err(|_| {
-        Problem(
+    let invalid = Problem(
+        StatusCode::BAD_REQUEST,
+        "draft.invalid",
+        "Ungültige Rechnung oder Zeile.",
+    );
+    let id = Uuid::parse_str(&bill).map_err(|_| invalid)?;
+    let line = line
+        .parse::<usize>()
+        .ok()
+        .filter(|n| (1..=10_000).contains(n))
+        .ok_or(Problem(
             StatusCode::BAD_REQUEST,
-            "bill.invalid",
-            "Ungültige Rechnungsreferenz.",
-        )
-    })?;
+            "draft.invalid",
+            "Ungültige Rechnung oder Zeile.",
+        ))?;
     let _slot = app.slots.try_acquire().map_err(|_| {
         Problem(
             StatusCode::TOO_MANY_REQUESTS,
-            "investigation.busy",
+            "draft.busy",
             "Bitte gleich erneut versuchen.",
         )
     })?;
     let response = app
         .client
-        .get(format!(
-            "{}/bills/{id}/investigation-evidence",
-            app.bill_url
-        ))
+        .get(format!("{}/bills/{id}/explanation", app.bill_url))
         .bearer_auth(&app.bill_token)
         .send()
         .await
@@ -100,61 +117,44 @@ async fn investigation(
             "Rechnung nicht gefunden.",
         ));
     }
-    let mut evidence: Value = response
+    let explanation: Explanation = response
         .error_for_status()
         .map_err(|_| UPSTREAM)?
         .json()
         .await
         .map_err(|_| UPSTREAM)?;
-    if evidence["current"]
-        .as_str()
-        .and_then(|v| Uuid::parse_str(v).ok())
-        != Some(id)
-    {
-        return Err(UPSTREAM);
-    }
-    // Keep additional display evidence outside the existing run identity and model input.
-    let fields = evidence.as_object_mut().ok_or(UPSTREAM)?;
-    let reconciliation = fields.get_mut("reconciliation").map(Value::take);
-    fields.retain(|key, _| key != "reconciliation");
-    let rows = evidence["changes"].as_array().ok_or(UPSTREAM)?;
-    let result = if let Some(reason) = evidence["refusal"].as_str() {
-        json!({"status":"handoff", "reason":reason})
-    } else if rows.len() > 32 {
-        json!({"status":"handoff", "reason":"size"})
+    let briefing = explanation
+        .lines
+        .into_iter()
+        .find(|b| b.line == line)
+        .ok_or(Problem(
+            StatusCode::NOT_FOUND,
+            "line.unknown",
+            "Diese Rechnung hat keine solche Zeile.",
+        ))?;
+    let mut result = if briefing.verdict == Verdict::Confirmed {
+        run_state(&app, &method, id, &briefing).await?
     } else {
-        let previous = evidence["previous"]
-            .as_str()
-            .and_then(|v| Uuid::parse_str(v).ok())
-            .ok_or(UPSTREAM)?;
-        if previous == id || evidence.get("refusal") != Some(&Value::Null) {
-            return Err(UPSTREAM);
-        }
-        let reconciliation = reconciliation.ok_or(UPSTREAM)?;
-        let gross_delta =
-            reconciliation::verify(&evidence, &reconciliation, rows).ok_or(UPSTREAM)?;
-        let mut result = if rows.is_empty() {
-            json!({"status": if gross_delta == 0 {"unchanged"} else {"tax-only"}})
-        } else {
-            run_state(&app, &method, &evidence, rows).await?
-        };
-        evidence["reconciliation"] = reconciliation;
-        result["evidence"] = evidence;
-        result
+        // An unconfirmed line is never worded: the rules version says what is missing.
+        json!({"status": "unavailable"})
     };
+    result["briefing"] = json!(briefing);
     Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(result)).into_response())
 }
 
 async fn run_state(
     app: &App,
     method: &Method,
-    evidence: &Value,
-    rows: &[Value],
+    bill: Uuid,
+    briefing: &Briefing,
 ) -> Result<Value, Problem> {
+    let seen = projection(briefing);
+    let identity =
+        json!({"bill": bill, "line": briefing.line, "briefing": seen, "model": app.model});
     let key = format!(
-        "billing:v1:{}",
+        "draft:v1:{}",
         hex::encode(Sha256::digest(
-            serde_json::to_vec(evidence).map_err(|_| UPSTREAM)?
+            serde_json::to_vec(&identity).map_err(|_| JOURNAL)?
         ))
     );
     let run = if method == Method::PUT {
@@ -162,7 +162,7 @@ async fn run_state(
             app.runtime
                 .start(
                     SKILL,
-                    Tainted::trusted(json!({"rows":observations(rows),"model":app.model})),
+                    Tainted::trusted(json!({"briefing": seen, "model": app.model})),
                 )
                 .once(key)
                 .spawn()
@@ -173,56 +173,53 @@ async fn run_state(
     } else {
         app.store.admitted_as(&key).await.map_err(|_| JOURNAL)?
     };
-    if let Some(run) = run {
-        let mut outcome = app
+    let Some(run) = run else {
+        return Ok(json!({"status": "ready"}));
+    };
+    let mut outcome = app
+        .runtime
+        .recorded_outcome(run)
+        .await
+        .map_err(|_| JOURNAL)?;
+    if method == Method::DELETE && outcome.is_none() {
+        let stop = app
+            .runtime
+            .request_cancel(
+                run,
+                &Operator::asserted("desk").map_err(|_| JOURNAL)?,
+                "Am Desk beendet",
+            )
+            .await;
+        outcome = app
             .runtime
             .recorded_outcome(run)
             .await
             .map_err(|_| JOURNAL)?;
-        if method == Method::DELETE && outcome.is_none() {
-            let stop = app
-                .runtime
-                .request_cancel(
-                    run,
-                    &Operator::asserted("desk").map_err(|_| JOURNAL)?,
-                    "Am Desk beendet",
-                )
-                .await;
-            outcome = app
-                .runtime
-                .recorded_outcome(run)
-                .await
-                .map_err(|_| JOURNAL)?;
-            if outcome.is_none() {
-                stop.map_err(|_| JOURNAL)?;
-            }
+        if outcome.is_none() {
+            stop.map_err(|_| JOURNAL)?;
         }
-        return Ok(match outcome {
-            None => json!({"status":"running"}),
-            Some(o) => match o.status {
-                RunStatus::Succeeded => app
+    }
+    Ok(match outcome {
+        None => json!({"status": "running"}),
+        Some(o) => match o.status {
+            RunStatus::Succeeded => {
+                let text = app
                     .runtime
                     .output(run)
                     .await
                     .map_err(|_| JOURNAL)?
-                    .and_then(|v| {
-                        let val = v.peek();
-                        investigator::checked(
-                            usize::try_from(val["index"].as_u64()?).ok()?,
-                            &val["claim"],
-                            &observations(rows),
-                        )
-                    })
-                    .map_or_else(
-                        || json!({"status":"handoff","reason":"unverified"}),
-                        |finding| json!({"status":"completed","finding":finding}),
-                    ),
-                RunStatus::Cancelled { .. } => json!({"status":"cancelled"}),
-                _ => json!({"status":"failed"}),
-            },
-        });
-    }
-    Ok(json!({"status":"ready"}))
+                    .and_then(|v| v.peek()["text"].as_str().map(str::to_owned))
+                    .filter(|t| !t.trim().is_empty() && t.chars().count() <= MAX_DRAFT);
+                match text.map(|t| (check_draft(briefing, &t), t)) {
+                    Some((Ok(()), draft)) => json!({"status": "completed", "draft": draft}),
+                    Some((Err(value), _)) => json!({"status": "withheld", "value": value}),
+                    None => json!({"status": "withheld", "value": null}),
+                }
+            }
+            RunStatus::Cancelled { .. } => json!({"status": "cancelled"}),
+            _ => json!({"status": "failed"}),
+        },
+    })
 }
 
 fn endpoint(key: &str, default: &str) -> Result<String, Box<dyn std::error::Error>> {
@@ -262,8 +259,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store: Arc<dyn JournalStore> = Arc::new(RedbStore::open(env::var("AGENTD_JOURNAL")?)?);
     let runtime = Runtime::builder(store.clone())
         .owner(Uuid::now_v7().to_string())
-        .skill(Investigator {
-            provider: Arc::new(investigator::LimitedProvider {
+        .skill(Drafter {
+            provider: Arc::new(drafter::LimitedProvider {
                 provider: Arc::new(provider),
                 slots: Semaphore::new(2),
             }),
@@ -293,7 +290,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .await
                 .is_err()
             {
-                eprintln!("Investigation journal sweep failed");
+                eprintln!("Draft journal sweep failed");
             }
         }
     });
@@ -304,10 +301,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     axum::serve(
         listener,
         Router::new()
-            .route(
-                PATH,
-                get(investigation).put(investigation).delete(investigation),
-            )
+            .route(PATH, get(draft).put(draft).delete(draft))
             .with_state(app),
     )
     .await?;

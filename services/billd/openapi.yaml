@@ -34,6 +34,61 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    Explanation:
+      type: object
+      required: [number, lines]
+      properties:
+        number: {type: string}
+        lines: {type: array, items: {$ref: "#/components/schemas/Briefing"}}
+    Briefing:
+      type: object
+      required: [line, item, kind, label, amount, from, to, verdict, claims]
+      properties:
+        line: {type: integer, minimum: 1}
+        item: {type: string}
+        kind: {type: string}
+        label: {type: string}
+        amount: {type: string, description: The sealed line amount.}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        verdict:
+          oneOf:
+            - type: object
+              required: [status]
+              properties: {status: {const: confirmed}}
+            - type: object
+              required: [status, missing]
+              properties:
+                status: {const: unknown}
+                missing:
+                  type: object
+                  required: [reason]
+                  properties:
+                    reason: {enum: [record, book, fingerprint, recomputation, contract-date]}
+                    reference: {type: string}
+        claims: {type: array, items: {$ref: "#/components/schemas/Claim"}}
+    Claim:
+      type: object
+      required: [kind, values, cites, text]
+      properties:
+        kind: {enum: [price, proration, discount, last-discount-month, one-off, usage, correction]}
+        values: {type: object, additionalProperties: {type: string}}
+        cites: {type: array, items: {$ref: "#/components/schemas/Cite"}}
+        text: {type: string, description: The claim in one German sentence.}
+    Cite:
+      oneOf:
+        - type: object
+          required: [type, book, fingerprint, rule]
+          properties: {type: {const: rule}, book: {type: string}, fingerprint: {type: string}, rule: {type: string}}
+        - type: object
+          required: [type, subscription, event, date]
+          properties: {type: {const: contract}, subscription: {type: string}, event: {enum: [start, end, plan-change]}, date: {type: string, format: date}}
+        - type: object
+          required: [type, records]
+          properties: {type: {const: usage}, records: {type: array, items: {type: string}}}
+        - type: object
+          required: [type, month, charges]
+          properties: {type: {const: previous}, month: {type: string}, charges: {type: array, items: {type: string}}}
     OpenHold:
       type: object
       required: [billing_account, customer_number, name, period, code, since, rules, fix]
@@ -2608,13 +2663,34 @@ paths:
       description: The receivable, read from the ledger.
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
-  /bills/{id}/investigation-evidence:
+  /bills/{id}/explanation:
     get:
-      description: Compare retained originals for consecutive months on one account using the configured pilot tariff versions. Line amounts follow the stated price basis. Positions in the tariff replay start at one.
-      parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+      operationId: getBillExplanation
+      description: >-
+        Why every line of a sealed bill costs what it costs. billd recomposes the retained
+        rating facts with the pinned, fingerprint-checked price books. A line is `confirmed`
+        only when the recomputed line and every charge behind it equal the sealed ones; its
+        claims then cite the tariff rule, the contract date, the usage records or the
+        previously billed charges. Otherwise the line is `unknown` with the missing evidence
+        and no claims. Read-only; operator and drafter keys only.
+      parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        '200':
-          description: Sealed comparison or a reason for handoff.
+        "200":
+          description: One briefing per sealed line, in bill order.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Explanation" } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /bills/{id}/comparison:
+    get:
+      operationId: getBillComparison
+      description: >-
+        The change against the same account's bill for the previous month, from sealed
+        totals and both bills' explanations. Each changed position names the cause the rules
+        can prove, or `open`. A pair that cannot be compared carries a `refusal` and no
+        changes. Operator keys only.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200":
+          description: The comparison, or the reason it is withheld.
           content:
             application/json:
               schema:
@@ -2629,7 +2705,7 @@ paths:
                   previous_seal: {type: [string, 'null']}
                   prices: {enum: [gross, net]}
                   gross_delta: {type: [string, 'null']}
-                  refusal: {enum: [null, first, cancelled, basis, retention, product, size, totals]}
+                  refusal: {enum: [null, first, cancelled, basis, retention, size, totals]}
                   reconciliation:
                     type: [object, 'null']
                     required: [previous_gross, current_gross, position_delta, additional_vat_delta]
@@ -2642,17 +2718,18 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [kind, label, before, after, delta, old_lines, new_lines, final_discount]
+                      required: [kind, label, before, after, delta, old_lines, new_lines, cause, why]
                       properties:
                         kind: {type: string}
                         label: {type: string}
                         before: {type: string}
                         after: {type: string}
                         delta: {type: string}
-                        old_lines: {type: array, items: {type: integer}}
-                        new_lines: {type: array, items: {type: integer}}
-                        final_discount: {type: boolean}
-        '404': {description: Unknown bill}
+                        old_lines: {type: array, items: {type: integer, minimum: 1}}
+                        new_lines: {type: array, items: {type: integer, minimum: 1}}
+                        cause: {enum: [discount-ended, prorated, usage-changed, corrected, price-changed, one-off, open]}
+                        why: {type: string, description: The cause in one German sentence.}
+        default: { $ref: "#/components/responses/Problem" }
   /bills/{id}:
     get:
       operationId: getBill

@@ -12,7 +12,7 @@ default:
     @just --list
 
 # ✅ Everything CI runs, in CI order
-ci: fmt-check lint purity test investigator-check doc guards books assurance-check samples-check site-check deny
+ci: fmt-check lint purity test draft-check doc guards books assurance-check samples-check site-check deny
     @echo "✅ all checks passed"
 
 # 🎨 Format the workspace
@@ -39,8 +39,8 @@ test:
 test-release:
     cargo test --workspace --release -- --include-ignored
 
-# Exercise the optional investigator with a scripted provider and temporary journal.
-investigator-check:
+# Exercise the optional reply drafter with a scripted provider and temporary journal.
+draft-check:
     cargo build --locked -p agentd
     python3 -B services/agentd/check.py "${CARGO_TARGET_DIR:-target}/debug/agentd"
 
@@ -68,12 +68,13 @@ assurance-check:
 samples-check:
     cargo run -q -p telco-render --example samples -- --check samples
 
-# 📒 Check every sample price book with the CLI
+# 📒 Check every sample price book and grade the explanation cases with the CLI
 books:
     cargo run -q -p telco -- price check pricebooks/example-api
     cargo run -q -p telco -- price check pricebooks/example-business
     cargo run -q -p telco -- price check pricebooks/example-fibre
     cargo run -q -p telco -- price check pricebooks/example-mobile
+    cargo run -q -p telco -- price explain samples/explain --book pricebooks/example-fibre
 
 # 🎬 The whole estate in Docker, a year of bills played, the Desk on http://localhost:9400
 demo:

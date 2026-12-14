@@ -18,16 +18,16 @@
 	route {
 		request_header -X-Telco-Operator-Authorization
 		# Never through the edge: the inbox takes signed deliveries, /mcp is for agents.
-		@investigationDisabled {
+		@draftsDisabled {
 			path /api/agentd/*
 			expression `{env.AGENTD_TOKEN} == ""`
 		}
-		respond @investigationDisabled 404
-		@investigation {
+		respond @draftsDisabled 404
+		@drafts {
 			method GET PUT DELETE
-			path_regexp investigation ^/api/agentd/investigations/[0-9a-fA-F-]{36}$
+			path_regexp drafts ^/api/agentd/drafts/[0-9a-fA-F-]{36}/[1-9][0-9]{0,4}$
 		}
-		handle @investigation {
+		handle @drafts {
 			uri strip_prefix /api/agentd
 			reverse_proxy {$AGENTD_URL:http://127.0.0.1:9408} {
 				header_up -Cookie
@@ -35,8 +35,8 @@
 				header_up Authorization "Bearer {env.AGENTD_TOKEN}"
 			}
 		}
-		@privateInvestigation path /api/agentd/* /api/billd/bills/*/investigation-evidence*
-		respond @privateInvestigation 404
+		@privateAgent path /api/agentd/*
+		respond @privateAgent 404
 		@customer path /api/billd/selfcare/* /api/billd/nachrechnen/* /api/contractd/kuendigen* /api/contractd/selfcare/service /api/contractd/selfcare/mailbox/* /api/contractd/selfcare/subscriptions/*/blocks/* /api/contractd/selfcare/subscriptions/*/outages/*
 		respond @customer "not routed" 404
 		@never path_regexp never ^/api/(contractd|billd)/(inbox|mcp)(/|$)

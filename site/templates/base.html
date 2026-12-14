@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html lang="{{ lang | default(value="en") }}" data-theme="auto" class="no-js">
+{%- set lang = lang | default(value="en") -%}
+{%- set other = "de" if lang == "en" else "en" -%}
+<html lang="{{ lang }}" data-theme="auto" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,18 +17,29 @@
 {%- else -%}
   {%- set page_title = config.title -%}
   {%- set page_desc = config.description -%}
-  {%- set canonical = config.base_url ~ "/" -%}
+  {%- set canonical = section.permalink | default(value=config.base_url ~ "/") -%}
+{%- endif -%}
+{%- set current = page | default(value=section | default(value=false)) -%}
+{%- set switch_url = get_url(path="@/_index.md", lang=other) -%}
+{%- if current and current.translations -%}
+  {%- for t in current.translations -%}{%- if t.lang == other -%}{%- set_global switch_url = t.permalink -%}{%- endif -%}{%- endfor -%}
 {%- endif -%}
 {%- set social = config.base_url ~ config.extra.og_image -%}
 
 {% set title_suffix = " · " ~ config.title %}
-{% if page_title == config.title %}{% set display_title = config.title ~ " — Telecom billing for German operators" %}{% else %}{% set display_title = page_title ~ title_suffix %}{% endif %}
+{% if page_title == config.title %}{% set display_title = config.title ~ " — " ~ trans(key="tagline", lang=lang) %}{% else %}{% set display_title = page_title ~ title_suffix %}{% endif %}
 <title>{{ display_title }}</title>
 <meta name="description" content="{{ page_desc }}">
 <link rel="canonical" href="{{ canonical | safe }}">
 {% block alternate %}{% endblock %}
+{%- if current and current.translations | length > 1 %}
+{%- for t in current.translations %}
+<link rel="alternate" hreflang="{{ t.lang }}" href="{{ t.permalink | safe }}">
+{%- if t.lang == "en" %}<link rel="alternate" hreflang="x-default" href="{{ t.permalink | safe }}">{% endif %}
+{%- endfor %}
+{%- endif %}
 
-<link rel="alternate" type="text/plain" title="llms.txt" href="{{ get_url(path='llms.txt') | safe }}">
+<link rel="alternate" type="text/plain" title="llms.txt" href="{{ get_url(path='llms.txt', lang='en') | safe }}">
 <meta name="author" content="{{ config.extra.author }}">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="color-scheme" content="light dark">
@@ -49,19 +62,20 @@
 <meta property="og:description" content="{{ page_desc }}">
 <meta property="og:url" content="{{ canonical | safe }}">
 <meta property="og:image" content="{{ social | safe }}">
-<meta property="og:image:alt" content="A sealed invoice in the telco operator Desk">
-<meta property="og:locale" content="en_GB">
+<meta property="og:image:alt" content="{{ trans(key="og_alt", lang=lang) }}">
+<meta property="og:locale" content="{{ trans(key="og_locale", lang=lang) }}">
+{%- if current and current.translations | length > 1 %}<meta property="og:locale:alternate" content="{{ trans(key="og_locale", lang=other) }}">{% endif %}
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ display_title }}">
 <meta name="twitter:description" content="{{ page_desc }}">
 <meta name="twitter:image" content="{{ social | safe }}">
 
-<link rel="icon" href="{{ get_url(path='favicon.svg') | safe }}" type="image/svg+xml">
-<link rel="apple-touch-icon" href="{{ get_url(path='favicon.svg') | safe }}">
+<link rel="icon" href="{{ get_url(path='favicon.svg', lang='en') | safe }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ get_url(path='favicon.svg', lang='en') | safe }}">
 <link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) | safe }}">
-<link id="syntax-light" rel="stylesheet" href="{{ get_url(path='giallo-light.css') | safe }}" media="(prefers-color-scheme: light)">
-<link id="syntax-dark" rel="stylesheet" href="{{ get_url(path='giallo-dark.css') | safe }}" media="(prefers-color-scheme: dark)">
+<link id="syntax-light" rel="stylesheet" href="{{ get_url(path='giallo-light.css', lang='en') | safe }}" media="(prefers-color-scheme: light)">
+<link id="syntax-dark" rel="stylesheet" href="{{ get_url(path='giallo-dark.css', lang='en') | safe }}" media="(prefers-color-scheme: dark)">
 
 <script type="application/ld+json">
 {% block structured_data %}{
@@ -69,24 +83,26 @@
   "@type": "WebSite",
   "name": "{{ config.title }}",
   "url": "{{ config.base_url }}",
+  "inLanguage": ["en", "de"],
   "description": "{{ config.description }}"
 }{% endblock %}
 </script>
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{{ trans(key="skip", lang=lang) }}</a>
 
 <header class="site-head">
   <div class="wrap">
-    <a class="brand" href="{{ get_url(path='@/_index.md') | safe }}">
+    <a class="brand" href="{{ get_url(path='@/_index.md', lang=lang) | safe }}">
       <span class="brand-mark" aria-hidden="true">◈</span>
       <span class="brand-name">{{ config.title }}</span>
     </a>
-    <nav class="site-nav" aria-label="Main">
-      <a href="{{ get_url(path='@/docs/_index.md') | safe }}">Documentation</a>
-      <a href="{{ get_url(path='@/playground.md') | safe }}">Playground</a>
-      <a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Rust library</a>
+    <nav class="site-nav" aria-label="{{ trans(key="nav_main", lang=lang) }}">
+      <a href="{{ get_url(path='@/docs/_index.md', lang='en') | safe }}"{% if lang != "en" %} hreflang="en"{% endif %}>{{ trans(key="nav_docs", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/playground.md', lang='en') | safe }}"{% if lang != "en" %} hreflang="en"{% endif %}>{{ trans(key="nav_playground", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/docs/getting-started.md', lang='en') | safe }}"{% if lang != "en" %} hreflang="en"{% endif %}>{{ trans(key="nav_library", lang=lang) }}</a>
+      <a class="lang" href="{{ switch_url | safe }}" hreflang="{{ other }}" lang="{{ other }}">{{ trans(key="switch_label", lang=lang) }}</a>
 
       <a class="ghost" href="{{ config.extra.repository }}" rel="noopener">GitHub</a>
       <button class="theme" type="button" aria-live="polite"
@@ -105,14 +121,14 @@
 <footer class="site-foot">
   <div class="wrap">
     <p>
-      <strong>{{ config.title }}</strong> — open-source billing for German telecom operators. {{ config.extra.license }}.
+      <strong>{{ config.title }}</strong> — {{ trans(key="foot", lang=lang) }} {{ config.extra.license }}.
     </p>
     <nav aria-label="Footer">
-      <a href="{{ get_url(path='@/docs/_index.md') | safe }}">Documentation</a>
-      <a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Rust library</a>
-      <a href="{{ config.extra.repository }}" rel="noopener">Source</a>
+      <a href="{{ get_url(path='@/docs/_index.md', lang='en') | safe }}">{{ trans(key="nav_docs", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/docs/getting-started.md', lang='en') | safe }}">{{ trans(key="nav_library", lang=lang) }}</a>
+      <a href="{{ config.extra.repository }}" rel="noopener">{{ trans(key="nav_source", lang=lang) }}</a>
       <a href="https://hupe1980.github.io/open-utility-stack/">Open Utility Stack</a>
-      <a href="{{ config.extra.repository }}/issues" rel="noopener">Issues</a>
+      <a href="{{ config.extra.repository }}/issues" rel="noopener">{{ trans(key="nav_issues", lang=lang) }}</a>
     </nav>
 
   </div>

@@ -15,8 +15,8 @@ fn every_service_route_has_its_role() {
     for (m, r) in &routes {
         let method = Method::from_bytes(m.as_bytes()).unwrap();
         assert_eq!(
-            !forbidden(Role::Investigator, &method, r),
-            *m == "GET" && *r == "/bills/{id}/investigation-evidence"
+            !forbidden(Role::Drafter, &method, r),
+            *m == "GET" && *r == "/bills/{id}/explanation"
         );
         if check_outage_roles(r, &method)
             || check_finance_roles(r, &method)
@@ -89,7 +89,8 @@ fn check_general_roles(m: &str, r: &str, method: &Method) {
             || booking
             || finance
             || private_cases
-            || r == "/bills/{id}/investigation-evidence",
+            || r == "/bills/{id}/explanation"
+            || r == "/bills/{id}/comparison",
         "read {m} {r}"
     );
     let money_or_time = OPERATOR_ONLY.contains(&(m, r));
@@ -108,7 +109,8 @@ fn check_general_roles(m: &str, r: &str, method: &Method) {
             || booking
             || finance
             || private_cases
-            || r == "/bills/{id}/investigation-evidence"
+            || r == "/bills/{id}/explanation"
+            || r == "/bills/{id}/comparison"
             || accounting_read,
         "integration {m} {r}"
     );

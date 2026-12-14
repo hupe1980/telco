@@ -120,7 +120,7 @@ async fn the_first_two_bills() {
 }
 
 #[tokio::test]
-async fn investigate_adjacent_seals_and_refuse_cancelled_evidence() {
+async fn explain_lines_and_compare_adjacent_seals_by_rules() {
     let c = ctx!(date!(2026 - 10 - 01));
     let (account, _, _) = fibre(&c, "2026-10-05", BOOK).await;
     for day in [
@@ -132,12 +132,31 @@ async fn investigate_adjacent_seals_and_refuse_cancelled_evidence() {
         c.set_today(day).await;
     }
     let list = bills(&c, &account).await;
-    let path = |i: usize| {
-        format!(
-            "/bills/{}/investigation-evidence",
-            list[i]["id"].as_str().unwrap()
+    let path = |i: usize| format!("/bills/{}/comparison", list[i]["id"].as_str().unwrap());
+    let explanation = |i: usize| format!("/bills/{}/explanation", list[i]["id"].as_str().unwrap());
+    let (s, first_month) = c.call("GET", &explanation(0), None).await;
+    assert_eq!(s, StatusCode::OK, "{first_month}");
+    let base = &first_month["lines"][0];
+    assert_eq!(base["verdict"], json!({"status":"confirmed"}), "{base}");
+    assert_eq!(base["claims"][0]["kind"], "price");
+    assert_eq!(base["claims"][1]["kind"], "proration");
+    assert_eq!(base["claims"][1]["values"]["active"], "27");
+    assert!(
+        base["claims"][1]["cites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["type"] == "contract" && c["event"] == "start" && c["date"] == "2026-10-05"),
+        "{base}"
+    );
+    let (s, missing) = c
+        .call(
+            "GET",
+            &format!("/bills/{}/explanation", uuid::Uuid::nil()),
+            None,
         )
-    };
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "{missing}");
     let (s, first) = c.call("GET", &path(0), None).await;
     assert_eq!(s, StatusCode::OK, "{first}");
     assert_eq!(first["refusal"], "first");
@@ -152,7 +171,7 @@ async fn investigate_adjacent_seals_and_refuse_cancelled_evidence() {
         .iter()
         .find(|r| r["kind"] == "discount")
         .unwrap();
-    assert_eq!(discount["final_discount"], true, "{evidence}");
+    assert_eq!(discount["cause"], "discount-ended", "{evidence}");
     assert_eq!(discount["new_lines"], json!([]));
     assert_eq!(discount["delta"], evidence["gross_delta"]);
     let totals = &evidence["reconciliation"];
@@ -974,7 +993,7 @@ async fn compare_net_bills_with_tax_only_offsets_and_unbalanced_totals() {
             .unwrap();
         ids.push(id);
     }
-    let get = |i: usize| format!("/bills/{}/investigation-evidence", ids[i]);
+    let get = |i: usize| format!("/bills/{}/comparison", ids[i]);
     let (status, tax) = c.call("GET", &get(1), None).await;
     assert_eq!(status, StatusCode::OK, "{tax}");
     assert_eq!(tax["changes"], json!([]));
@@ -987,6 +1006,8 @@ async fn compare_net_bills_with_tax_only_offsets_and_unbalanced_totals() {
     assert_eq!(offset["changes"].as_array().unwrap().len(), 2);
     assert_eq!(offset["changes"][0]["delta"], "-3.00");
     assert_eq!(offset["changes"][1]["delta"], "3.00");
+    // Facts that cannot be recomputed never yield a cause.
+    assert_eq!(offset["changes"][0]["cause"], "open");
     let (_, tax_increase) = c.call("GET", &get(6), None).await;
     assert_eq!(tax_increase["gross_delta"], "0.30");
     assert_eq!(

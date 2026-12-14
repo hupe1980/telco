@@ -1,23 +1,28 @@
 openapi: 3.1.0
 info:
-  title: Billing investigator
-  version: 0.1.0
+  title: Reply drafter
+  version: 0.4.0
+  description: >-
+    Words one confirmed bill-line briefing from billd as a German reply draft for a person.
+    The draft is shown only when every number in it occurs in the briefing; otherwise the
+    response names the first number that does not. Nothing is sent.
 security: [{ desk: [] }]
 paths:
-  /investigations/{bill}:
+  /drafts/{bill}/{line}:
     parameters:
       - { name: bill, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: line, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 10000 } }
     get:
-      operationId: readInvestigation
-      summary: Read the investigation against currently available billing evidence
+      operationId: readDraft
+      summary: Read the draft for the line's current briefing
       responses: &responses
         '200':
-          description: Current investigation state
+          description: The draft state with the rules briefing it words
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Investigation' }
+              schema: { $ref: '#/components/schemas/Draft' }
         default:
-          description: Operator access, evidence or journal unavailable
+          description: Operator access, briefing or journal unavailable
           content:
             application/problem+json:
               schema:
@@ -28,59 +33,59 @@ paths:
                   code: { type: string }
                   title: { type: string }
     put:
-      operationId: startInvestigation
-      summary: Start once for the same sealed comparison
+      operationId: startDraft
+      summary: Start once per bill, line, briefing and model
       responses: *responses
     delete:
-      operationId: stopInvestigation
-      summary: Request cancellation for the current comparison
+      operationId: stopDraft
+      summary: Request cancellation of a running draft
       responses: *responses
 components:
   securitySchemes:
     desk: { type: http, scheme: bearer }
   schemas:
-    Investigation:
+    Draft:
       type: object
-      required: [status]
+      required: [status, briefing]
       properties:
-        status: { type: string, enum: [ready, running, completed, failed, cancelled, handoff, unchanged, tax-only] }
-        reason: { type: string, enum: [first, cancelled, basis, retention, product, size, totals, unverified] }
-        finding:
+        status:
+          type: string
+          enum: [ready, running, completed, withheld, unavailable, failed, cancelled]
+          description: >-
+            `unavailable`: the briefing is not confirmed, so no model is asked.
+            `withheld`: the model's text holds a number the briefing does not.
+        draft: { type: string, maxLength: 1200, description: 'The checked draft, when completed.' }
+        value: { type: [string, 'null'], description: 'The first number not in the briefing, when withheld.' }
+        briefing:
           type: object
-          required: [index, claim]
+          description: The line's briefing as billd's `GET /bills/{id}/explanation` gives it.
+          required: [line, label, amount, verdict, claims]
           properties:
-            index: { type: integer, minimum: 0 }
-            claim: { type: string, enum: [change_only, last_discount_month] }
-        evidence: { $ref: '#/components/schemas/Evidence' }
-    Evidence:
-      type: object
-      required: [current, previous, number, previous_number, prices, gross_delta, reconciliation, changes]
-      properties:
-        current: { type: string, format: uuid }
-        previous: { type: string, format: uuid }
-        number: { type: string }
-        previous_number: { type: string }
-        seal: { type: string }
-        previous_seal: { type: string }
-        prices: { type: string }
-        gross_delta: { type: string }
-        reconciliation:
-          type: object
-          required: [previous_gross, current_gross, position_delta, additional_vat_delta]
-          properties:
-            previous_gross: { type: string }
-            current_gross: { type: string }
-            position_delta: { type: string }
-            additional_vat_delta: { type: [string, 'null'], description: Additional VAT for net-priced positions. Null when included. }
-        changes:
-          type: array
-          items:
-            type: object
-            required: [label, before, after, delta, old_lines, new_lines]
-            properties:
-              label: { type: string }
-              before: { type: string }
-              after: { type: string }
-              delta: { type: string }
-              old_lines: { type: array, items: { type: integer } }
-              new_lines: { type: array, items: { type: integer } }
+            line: { type: integer, minimum: 1 }
+            item: { type: string }
+            kind: { type: string }
+            label: { type: string }
+            amount: { type: string }
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            verdict:
+              type: object
+              required: [status]
+              properties:
+                status: { enum: [confirmed, unknown] }
+                missing:
+                  type: object
+                  required: [reason]
+                  properties:
+                    reason: { enum: [record, book, fingerprint, recomputation, contract-date] }
+                    reference: { type: string }
+            claims:
+              type: array
+              items:
+                type: object
+                required: [kind, values, cites, text]
+                properties:
+                  kind: { type: string }
+                  values: { type: object, additionalProperties: { type: string } }
+                  cites: { type: array, items: { type: object } }
+                  text: { type: string }

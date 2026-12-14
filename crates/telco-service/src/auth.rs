@@ -40,8 +40,8 @@ pub enum Role {
     PrepaidOss,
     /// Supplies timestamped outage observations for its bound incidents.
     FaultDesk,
-    /// Reads only the paired invoice evidence used by agentd.
-    Investigator,
+    /// Reads only bill explanations, for agentd's reply drafts.
+    Drafter,
     /// Reads the contract facts and approved awards consumed by billd.
     BillingSource,
     /// Reads posted outage receipts for contractd.
@@ -77,7 +77,7 @@ impl Role {
             "reviewer" => Some(Self::Reviewer),
             "reply-delivery" => Some(Self::ReplyDelivery),
             "fault-desk" => Some(Self::FaultDesk),
-            "investigator" => Some(Self::Investigator),
+            "drafter" => Some(Self::Drafter),
             "billing-source" => Some(Self::BillingSource),
             "outage-receipt" => Some(Self::OutageReceipt),
             "booking" => Some(Self::Booking),
@@ -113,7 +113,7 @@ impl Role {
             Self::Reviewer => "reviewer",
             Self::ReplyDelivery => "reply-delivery",
             Self::FaultDesk => "fault-desk",
-            Self::Investigator => "investigator",
+            Self::Drafter => "drafter",
             Self::BillingSource => "billing-source",
             Self::OutageReceipt => "outage-receipt",
             Self::Booking => "booking",
@@ -493,10 +493,13 @@ fn finance_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
 /// Whether `role` is refused `method` on `route` (the route template, `/bills/{id}/…`).
 pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
     let reading = matches!(*method, Method::GET | Method::HEAD);
-    if role == Role::Investigator || route == "/bills/{id}/investigation-evidence" {
-        return !(reading
-            && route == "/bills/{id}/investigation-evidence"
-            && matches!(role, Role::Investigator | Role::Operator));
+    // Explanations read retained rating facts: the Desk's operator and agentd's reader
+    // only. The comparison is the Desk's; the reader drafts from explanations alone.
+    if route == "/bills/{id}/explanation" {
+        return !(reading && matches!(role, Role::Drafter | Role::Operator));
+    }
+    if role == Role::Drafter || route == "/bills/{id}/comparison" {
+        return !(reading && route == "/bills/{id}/comparison" && role == Role::Operator);
     }
     if let Some(denied) = outage_policy(role, method, route)
         .or_else(|| finance_policy(role, method, route))
@@ -572,7 +575,7 @@ pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
         Role::Carrier
         | Role::Finance
         | Role::BillingSource
-        | Role::Investigator
+        | Role::Drafter
         | Role::OutageReceipt
         | Role::FaultDesk
         | Role::Switch

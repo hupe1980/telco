@@ -1,4 +1,4 @@
-"""Exercise the investigator over HTTP using synthetic bills and a temporary journal."""
+"""Exercise the reply drafter over HTTP with a scripted billd, a scripted model and a temporary journal."""
 import argparse
 import concurrent.futures
 import json
@@ -50,17 +50,34 @@ def daemon(binary, env):
             proc.wait(timeout=10)
 
 
+def briefing(line, confirmed=True):
+    claims = [dict(kind="price", values={"amount": "43.54"}, text="„Glasfaser 1000“ kostet 43,54 €.",
+                   cites=[dict(type="rule", book="example-fibre@2026-11", fingerprint="sha256:" + "f" * 64,
+                               rule="plan.glasfaser-1000.recurring.base")]),
+              dict(kind="proration", values={"active": "27", "of": "31", "from": "2026-10-05", "to": "2026-10-31"},
+                   text="Anteilig für 27 von 31 Tagen (05.10.2026–31.10.2026), weil der Vertrag am 05.10.2026 beginnt.",
+                   cites=[dict(type="contract", subscription=SUBSCRIPTION, event="start", date="2026-10-05")])]
+    verdict = {"status": "confirmed"} if confirmed else {"status": "unknown", "missing": {"reason": "record"}}
+    return dict(line=line, item="base", kind="recurring", label="Glasfaser 1000", amount="43.54",
+                from_="2026-10-05", to="2026-10-31", verdict=verdict, claims=claims if confirmed else [])
+
+
+SUBSCRIPTION = "subscription-private-7"
+GOOD = "Guten Tag, Ihr Vertrag begann am 05.10.2026. Deshalb berechnen wir 27 von 31 Tagen: 43,54 €."
+BAD = "Guten Tag, wir berechnen 28 von 31 Tagen: 43,54 €."
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary")
     parser.add_argument("--live-url", help="Compatible /v1 endpoint with native JSON Schema support")
     parser.add_argument("--model", default="qwen3:8b")
     args = parser.parse_args()
-    ids = [str(uuid.uuid4()) for _ in range(10)]
-    calls, reads, withdrawn = [], [], set()
+    ids = [str(uuid.uuid4()) for _ in range(5)]
+    calls, reads = [], []
     gate = threading.Event()
     entered = threading.Event()
-    slow = False
+    state = {"slow": False, "text": GOOD}
 
     class Peer(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -80,58 +97,29 @@ def main():
         def do_GET(self):
             assert self.headers["Authorization"] == "Bearer " + BILLING
             _, prefix, bill, resource = self.path.split("/")
-            assert (prefix, resource) == ("bills", "investigation-evidence")
+            assert (prefix, resource) == ("bills", "explanation")
             reads.append(bill)
             if bill not in ids:
                 return self.reply({}, 404)
-            evidence = dict(current=bill, previous="00112233-4455-6677-8899-aabbccddeeff",
-                            number="RE-SYNTHETIC", previous_number="RE-PRIOR", prices="gross",
-                            seal="a"*64, previous_seal="b"*64, gross_delta="12.34", refusal=None,
-                            changes=[dict(kind="discount" if bill == ids[0] else "recurring",
-                                          label="Private synthetic label", before="-12.34", after="0",
-                                          delta="12.34", old_lines=[1], new_lines=[], final_discount=bill == ids[0])])
-            if bill == ids[0]:
-                evidence["changes"].insert(0, dict(kind="recurring", label="Synthetic base fee",
-                    before="10.00", after="30.00", delta="20.00", old_lines=[2], new_lines=[1], final_discount=False))
-                evidence["gross_delta"] = "32.34"
-            else:
-                evidence["changes"][0].update(before="10.00", after="22.34", new_lines=[1])
-            evidence["reconciliation"] = dict(previous_gross="100.00",
-                current_gross="132.34" if bill == ids[0] else "112.34",
-                position_delta=evidence["gross_delta"], additional_vat_delta=None)
-            if bill == ids[5]:
-                evidence.update(prices="net", changes=[], gross_delta="-0.30",
-                    reconciliation=dict(previous_gross="11.90", current_gross="11.60",
-                                        position_delta="0", additional_vat_delta="-0.30"))
-            if bill == ids[6]:
-                evidence["changes"][0]["delta"] = "12.33"
-            if bill == ids[7]:
-                evidence["reconciliation"]["current_gross"] = "120.34"
-            if bill == ids[8]:
-                evidence["changes"][0]["before"] = "10.001"
-            if bill == ids[9]:
-                evidence["reconciliation"]["additional_vat_delta"] = "0.00"
-            if bill in withdrawn:
-                evidence.update(refusal="retention", changes=[])
-            if bill == ids[4]:
-                evidence["current"] = ids[1]
-            self.reply(evidence)
+            lines = [briefing(1, confirmed=bill != ids[1]), briefing(2)]
+            for line in lines:
+                line["from"] = line.pop("from_")
+            self.reply({"number": "RE-PRIVATE", "lines": lines})
 
         def do_POST(self):
             assert self.path == "/v1/chat/completions"
             raw = self.rfile.read(int(self.headers["Content-Length"]))
-            for private in [*ids, DESK, BILLING, "Private synthetic", "RE-SYNTHETIC", "12.34"]:
-                assert private.encode() not in raw
+            for private in [*ids, DESK, BILLING, SUBSCRIPTION, "RE-PRIVATE", "sha256:"]:
+                assert private.encode() not in raw, private
             body = json.loads(raw)
             assert body["model"] == args.model
             calls.append(body["messages"])
-            if slow:
+            if state["slow"]:
                 entered.set()
                 gate.wait(timeout=10)
-            shape = body["response_format"]["json_schema"]["schema"]["properties"]
-            value = {"index": shape["index"]["maximum"]} if "index" in shape else {"claim": "last_discount_month"}
+            content = json.dumps({"text": state["text"]})
             self.reply(dict(id="synthetic", object="chat.completion", model=args.model,
-                            choices=[dict(index=0, finish_reason="stop", message=dict(role="assistant", content=json.dumps(value)))],
+                            choices=[dict(index=0, finish_reason="stop", message=dict(role="assistant", content=content))],
                             usage=dict(prompt_tokens=20, completion_tokens=5, total_tokens=25)))
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Peer) as peer, tempfile.TemporaryDirectory() as tmp:
@@ -143,63 +131,66 @@ def main():
         env = dict(os.environ, AGENTD_TOKEN=DESK, AGENTD_BILLD_TOKEN=BILLING, AGENTD_BILLD_URL=base,
                    AGENTD_LISTEN=f"127.0.0.1:{port}", AGENTD_JOURNAL=tmp+"/runs.redb",
                    AGENTD_MODEL=args.model, AGENTD_MODEL_URL=args.live_url or base)
-        urls = [f"http://127.0.0.1:{port}/investigations/{bill}" for bill in ids]
-        def read(i, method="GET"):
-            status, value = send(urls[i], method)
+        url = lambda i, line=1: f"http://127.0.0.1:{port}/drafts/{ids[i]}/{line}"
+        def read(i, method="GET", line=1):
+            status, value = send(url(i, line), method)
             assert status == 200, (status, value)
             return value
 
         with daemon(args.binary, env):
-            until(lambda: read(0), lambda r: r["status"] == "ready")
-            assert send(urls[4])[0] == 502
-            for method in ("GET", "PUT", "DELETE"):
-                assert read(5, method)["status"] == "tax-only"
-            for invalid in (6, 7, 8, 9):
-                assert send(urls[invalid], "PUT")[0] == 502
-            assert not calls
+            first = until(lambda: read(0), lambda r: r["status"] == "ready")
+            assert first["briefing"]["claims"][1]["values"]["active"] == "27"
             requests = len(reads)
-            assert send(urls[0], token="wrong")[0] == 401 and len(reads) == requests
+            assert send(url(0), token="wrong")[0] == 401 and len(reads) == requests
+            assert send(url(0, 3))[0] == 404
+            assert send(f"http://127.0.0.1:{port}/drafts/{ids[0]}/0")[0] == 400
+            assert send(f"http://127.0.0.1:{port}/drafts/{uuid.uuid4()}/1")[0] == 404
+            for method in ("GET", "PUT", "DELETE"):
+                assert read(1, method)["status"] == "unavailable"
+            assert not calls, "an unconfirmed line asked the model"
             with concurrent.futures.ThreadPoolExecutor(2) as workers:
                 list(workers.map(lambda _: read(0, "PUT"), range(2)))
             result = until(lambda: read(0), lambda r: r["status"] != "running")
-            assert result.get("finding") == {"index": 1, "claim": "last_discount_month"}, result
-            read(1, "PUT")
-            other = until(lambda: read(1), lambda r: r["status"] != "running")
             if args.live_url:
-                assert other.get("finding", {}).get("claim") == "change_only" or other["status"] == "handoff", other
-            else:
-                assert other["status"] == "handoff" and len(calls) == 4, (other, len(calls))
-                slow = True
-                read(2, "PUT")
-                assert entered.wait(timeout=5)
-                read(2, "DELETE")
-                gate.set()
-                cancelled = until(lambda: read(2), lambda r: r["status"] != "running")
-                assert cancelled["status"] == "cancelled", cancelled
+                assert result["status"] in ("completed", "withheld"), result
+                print("Live draft:", result.get("draft") or f"withheld at {result.get('value')}")
+                peer.shutdown()
+                return
+            assert result["status"] == "completed" and result["draft"] == GOOD, result
+            assert len(calls) == 1, "concurrent starts made more than one model call"
+            state["text"] = BAD
+            read(0, "PUT", line=2)
+            withheld = until(lambda: read(0, line=2), lambda r: r["status"] != "running")
+            assert withheld == {"status": "withheld", "value": "28", "briefing": withheld["briefing"]}, withheld
+            state.update(slow=True, text=GOOD)
+            read(2, "PUT")
+            assert entered.wait(timeout=5)
+            read(2, "DELETE")
+            gate.set()
+            cancelled = until(lambda: read(2), lambda r: r["status"] != "running")
+            assert cancelled["status"] == "cancelled", cancelled
             count = len(calls)
         env["AGENTD_MODEL"] = "different-deployment-default"
         with daemon(args.binary, env):
+            # The model is part of the draft's identity: a new default starts fresh.
+            assert until(lambda: read(0), lambda r: True)["status"] == "ready"
+        env["AGENTD_MODEL"] = args.model
+        with daemon(args.binary, env):
             restored = until(lambda: read(0), lambda r: r["status"] == "completed")
             assert restored == result and len(calls) == count
-            withdrawn.add(ids[0])
-            assert read(0) == {"status": "handoff", "reason": "retention"}
-        if not args.live_url:
-            env["AGENTD_MODEL"] = args.model
-            gate.clear()
-            entered.clear()
-            with daemon(args.binary, env):
-                until(lambda: read(3), lambda r: r["status"] == "ready")
-                read(3, "PUT")
-                assert entered.wait(timeout=5)
-            gate.set()
-            slow = False
-            with daemon(args.binary, env):
-                recovered = until(lambda: read(3), lambda r: r["status"] not in ("ready", "running"))
-                assert recovered["status"] == "handoff" and len(calls) == count + 3, (recovered, len(calls) - count)
-                print("Interrupted selection resumed and unsupported claim withheld.")
+        gate.clear()
+        entered.clear()
+        with daemon(args.binary, env):
+            until(lambda: read(3), lambda r: r["status"] == "ready")
+            read(3, "PUT")
+            assert entered.wait(timeout=5)
+        gate.set()
+        state["slow"] = False
+        with daemon(args.binary, env):
+            recovered = until(lambda: read(3), lambda r: r["status"] not in ("ready", "running"))
+            assert recovered["status"] == "completed", recovered
+        print("Drafts checked: shown, withheld, unavailable without a model call, once under concurrency, stopped, resumed.")
         peer.shutdown()
-        print(f"{args.model if args.live_url else 'Scripted provider'}: {result['finding']['claim']}, "
-              f"{other['status']}, journal reopen and evidence withdrawal passed")
 
 
 if __name__ == "__main__":

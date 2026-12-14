@@ -9,6 +9,42 @@ generate_feeds = false
 build_search_index = true
 taxonomies = []
 
+[translations]
+lang_name = "English"
+tagline = "Telecom billing for German operators"
+skip = "Skip to content"
+nav_main = "Main"
+nav_docs = "Documentation"
+nav_playground = "Playground"
+nav_library = "Rust library"
+nav_source = "Source"
+nav_issues = "Issues"
+switch_label = "Deutsch"
+foot = "open-source billing for German telecom operators."
+og_locale = "en_GB"
+og_alt = "A sealed invoice in the telco operator Desk"
+
+[languages.de]
+title = "telco"
+description = "Open-Source-Abrechnung für Telekommunikationsanbieter in Deutschland: Verträge, Tarifierung und nachvollziehbare Rechnungen mit XRechnung und ZUGFeRD, als Rust-Dienste mit Betreiber-Desk."
+build_search_index = false
+generate_feeds = false
+
+[languages.de.translations]
+lang_name = "Deutsch"
+tagline = "Telekommunikations-Abrechnung für Deutschland"
+skip = "Zum Inhalt springen"
+nav_main = "Hauptnavigation"
+nav_docs = "Dokumentation"
+nav_playground = "Tarif-Playground"
+nav_library = "Rust-Bibliothek"
+nav_source = "Quellcode"
+nav_issues = "Fehler melden"
+switch_label = "English"
+foot = "Open-Source-Abrechnung für Telekommunikationsanbieter in Deutschland."
+og_locale = "de_DE"
+og_alt = "Eine versiegelte Rechnung im Betreiber-Desk von telco"
+
 [markdown]
 smart_punctuation = false
 render_emoji = false

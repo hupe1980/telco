@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.4.0 — 2026-12-14
+
+A hard cut for bill investigation: rules explain, agentd only drafts.
+
+### Added
+
+- `GET /bills/{id}/explanation`: each line of a sealed bill is recomputed from its
+  retained rating facts and pinned price book, and its claims (price, proration,
+  discount, last discount month, one-off, usage, correction) cite their tariff rule,
+  contract date, usage records or previous charges. A line that cannot be proven names
+  what is missing. [Charge explanations](https://hupe1980.github.io/telco/docs/explanations/)
+- `GET /bills/{id}/comparison`: each change since the previous bill gets a cause decided
+  by rules, or `open`.
+- `telco why` prints claims and evidence per line (`--json`); `telco price explain`
+  grades explanation cases offline. 14 cases ship in `samples/explain`.
+- Desk: **Positionen** with **Warum?** on every line, **Änderung zum Vormonat** with
+  causes, and an optional reply draft.
+- The site has a German home page (`/de/`).
+
+### Changed
+
+- **Breaking:** agentd drafts replies (`/drafts/{bill}/{line}`): it words a confirmed
+  line, and a draft with a number the explanation lacks is withheld.
+  `/investigations/{bill}` is removed.
+- **Breaking:** the billd role `investigator` is `drafter` and reads only explanations;
+  `/bills/{id}/investigation-evidence` and `TELCO_INVESTIGATION_BOOKS` are removed;
+  `just investigator-check` is `just draft-check`.
+- `rutmf` 0.4, `agentplane` 0.63.
+
 ## 0.3.0 — 2026-12-07
 
 A hard cut: recreate a local database with `just db-reset`, and update subscribers,

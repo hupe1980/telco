@@ -2,7 +2,7 @@
 
 Open-source billing for telecom operators in Germany. telco turns a contract, its tariff and measured usage into an invoice. Each charge records the tariff version, measured units, rounding and a German explanation. Run the reference services together or embed the Rust rating engine in your own system.
 
-[Documentation](site/content/docs) · [Sample invoices](samples) · [Changelog](CHANGELOG.md)
+[Documentation](https://hupe1980.github.io/telco/docs/) · [Deutsch](https://hupe1980.github.io/telco/de/) · [Sample invoices](samples) · [Changelog](CHANGELOG.md)
 
 > **Experimental, pre-1.0.** APIs can change between minor versions. Test with your counterparties before production use.
 
@@ -32,7 +32,7 @@ Open [the Desk](http://localhost:9400). The demo plays a year of activity throug
 | Import switch calls and reconcile the invoice | [Voice imports](site/content/docs/voice-imports.md) · [Itemisation and retention](site/content/docs/voice-itemisation.md) |
 | Charge mobile or prepaid usage | [Mobile usage](site/content/docs/mobile-usage.md) · [Online charging](site/content/docs/online-charging.md) |
 | Compensate a fibre outage and trace the posted credit | [Service status and compensation](site/content/docs/service-status.md#resolve-a-total-fibre-outage) |
-| Investigate changed charges between two fibre bills | [Optional billing investigator](services/agentd) |
+| Explain why a bill line costs what it costs, and draft a checked reply | [Charge explanations](site/content/docs/explanations.md) · [Reply drafter](services/agentd) |
 | Review an assistant’s proposed credit, tariff change or dispute reply | [Review proposals](site/content/docs/agent-assistance.md) |
 | Integrate a customer portal | [Customer API](site/content/docs/portal-api.md) · [Reference web components](site/content/docs/selfcare.md) |
 | Erase a former customer on request, or answer another system's erasure | [Erase a customer](site/content/docs/erasure.md) |

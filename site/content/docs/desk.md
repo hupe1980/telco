@@ -17,7 +17,7 @@ Use the Desk to look up an account, explain an invoice or correct a billing hold
 [![Neukunde: the form beside the quote as it will be billed](../../screenshots/desk-neukunde.thumb.png)](../../screenshots/desk-neukunde.png)
 [![Webhooks per service: who receives what, whether it arrives, test, log, replay](../../screenshots/desk-webhooks.thumb.png)](../../screenshots/desk-webhooks.png)
 
-On a fibre invoice, **Abweichung untersuchen** starts an optional comparison with the preceding month. [Investigate a bill](@/docs/agent-assistance.md#investigate-a-fibre-bill)
+On an invoice, **Positionen** shows each line as confirmed or not, and **Warum?** lists its claims and evidence. **Änderung zum Vormonat** names the cause of each change. [Charge explanations](@/docs/explanations.md)
 
 **Netz** shows each carrier order’s requested and confirmed dates, completion and cancellation. [Open-access provisioning](@/docs/open-access.md)
 

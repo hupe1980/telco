@@ -17,6 +17,7 @@ telco price check pricebooks/example-fibre                 # compile, run the go
 telco price rate  pricebooks/example-fibre --plan glasfaser-1000 --start 2026-10-01 --period 2026-11
 telco price diff  old/example-fibre new/example-fibre      # who pays more, who less, by how much
 telco price test  samples/replay/fibre.json --book pricebooks/example-fibre
+telco price explain samples/explain --book pricebooks/example-fibre   # grade explanation cases
 telco price schema > pricebooks/schema.json                # completion and hover in the editor
 ```
 
@@ -55,7 +56,7 @@ Against `just dev`, or `just demo` with `--edge http://localhost:9400`. The toke
 ```bash
 telco demo                      # play a year through the APIs and check every cent adds up
 telco export RE-2026-000002 > invoice.replay.json
-telco why <bill-id> [line]      # a sealed bill's lines with their „Warum?“
+telco why <bill-id> [line]      # why each line costs what it costs, with evidence
 telco listen [--type bill]      # every event as it happens; --filter, --webhook
 telco events list               # event types and their producers
 telco events schema bill.held   # a payload's JSON Schema

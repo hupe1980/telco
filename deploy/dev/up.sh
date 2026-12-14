@@ -20,15 +20,14 @@ docker compose -f deploy/dev/compose.yaml up -d --wait postgres >/dev/null 2>&1 
 
 step "building the services and CLI"
 cargo build -q -p portald -p usaged -p chargingd -p accountingd -p contractd -p billd -p telco
-investigator_key=""
+drafter_key=""
 if [ -n "${AGENTD_MODEL:-}" ]; then
   cargo build -q -p agentd
   install -d -m 700 target/local-agentd
-  export AGENTD_TOKEN="${AGENTD_TOKEN:-dev-investigator-desk-0123456789}"
-  export AGENTD_BILLD_TOKEN="${AGENTD_BILLD_TOKEN:-dev-investigator-source-0123456789}"
+  export AGENTD_TOKEN="${AGENTD_TOKEN:-dev-drafter-desk-0123456789}"
+  export AGENTD_BILLD_TOKEN="${AGENTD_BILLD_TOKEN:-dev-drafter-source-0123456789}"
   export AGENTD_JOURNAL="${AGENTD_JOURNAL:-target/local-agentd/runs.redb}"
-  export TELCO_INVESTIGATION_BOOKS="${TELCO_INVESTIGATION_BOOKS:-example-fibre@2026-11}"
-  investigator_key="; investigator investigator $AGENTD_BILLD_TOKEN"
+  drafter_key="; agentd drafter $AGENTD_BILLD_TOKEN"
 fi
 if [ ! -d web/desk/node_modules ]; then step "installing the Desk's packages"; (cd web/desk && npm ci --no-audit --no-fund >/dev/null); fi
 
@@ -68,7 +67,7 @@ TELCO_MIGRATION_URL=$(database_url accountingd_owner) \
   target/debug/accountingd > >(prefix accountingd 34) 2>&1 &
 pids+=($!)
 TELCO_ACCOUNTING_URL=http://127.0.0.1:9404 TELCO_BOOKING_TOKEN=dev-posting-token-0123456789 \
-TELCO_API_KEYS="$TELCO_API_KEYS; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789${investigator_key}; ${TELCO_CUSTOMER_KEY:-}" \
+TELCO_API_KEYS="$TELCO_API_KEYS; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789${drafter_key}; ${TELCO_CUSTOMER_KEY:-}" \
 TELCO_LISTEN=127.0.0.1:9402 \
 TELCO_DATABASE_URL=$(database_url billd_app) \
 TELCO_MIGRATION_URL=$(database_url billd_owner) \
@@ -95,7 +94,7 @@ TELCO_LISTEN=127.0.0.1:9406 \
 TELCO_BILLD_URL=http://127.0.0.1:9402 TELCO_CONTRACTD_URL=http://127.0.0.1:9401 \
   target/debug/portald > >(prefix portald 36) 2>&1 &
 pids+=($!)
-if [ -n "$investigator_key" ]; then
+if [ -n "$drafter_key" ]; then
   target/debug/agentd > >(prefix agentd 34) 2>&1 &
   pids+=($!)
 fi

@@ -1,5 +1,6 @@
 -- Select the pair and its availability in one database snapshot. A missing or
--- cancelled previous month never falls through to an older invoice.
+-- cancelled previous month never falls through to an older invoice. The causes of
+-- the changes come from both bills' explanations, in Rust.
 WITH current_bill AS (
     SELECT * FROM bills WHERE id = $1
 ), pair AS (
@@ -13,20 +14,13 @@ WITH current_bill AS (
              WHEN p.prices <> b.prices THEN 'basis'
              WHEN NOT EXISTS (SELECT FROM available_bill_replays r WHERE r.bill_id=b.id)
                OR NOT EXISTS (SELECT FROM available_bill_replays r WHERE r.bill_id=p.id) THEN 'retention'
-             WHEN EXISTS (
-                 SELECT FROM available_bill_replays r WHERE r.bill_id IN (b.id,p.id)
-                 AND (coalesce(r.facts->'books','{}')='{}' OR EXISTS (
-                     SELECT FROM jsonb_object_keys(r.facts->'books') book
-                     WHERE NOT (book = ANY ($2::text[]))
-                 ))
-             ) THEN 'product'
            END AS refusal
     FROM current_bill b LEFT JOIN bills p ON p.billing_account_id=b.billing_account_id
       AND p.period=(b.period-interval '1 month')::date AND p.kind <> 'credit-note'
 ), lines AS (
     SELECT side.previous, line->>'kind' AS kind, line->>'item' AS item,
            line->>'label' AS label, (line->>'amount')::numeric AS amount,
-           pos AS position, side.doc->'charges' AS charges, line->'charges' AS ids
+           pos AS position
     FROM pair CROSS JOIN LATERAL (VALUES (true,prior_content),(false,content)) side(previous,doc)
     CROSS JOIN LATERAL jsonb_array_elements(side.doc->'totals'->'lines') WITH ORDINALITY l(line,pos)
     WHERE refusal IS NULL
@@ -40,14 +34,7 @@ WITH current_bill AS (
 ), changed AS (
     SELECT * FROM changes WHERE old <> new
 ), proof AS (
-    SELECT c.*, c.kind = 'discount' AND c.new_lines IS NULL AND coalesce((
-        SELECT bool_and(coalesce(ch->>'kind' = 'advance'
-            AND ch#>>'{charge,trace,discount_month,n}' = ch#>>'{charge,trace,discount_month,of}', false))
-        FROM lines l CROSS JOIN LATERAL jsonb_array_elements_text(l.ids) AS ref(id)
-        LEFT JOIN LATERAL jsonb_array_elements(l.charges) AS ch ON ch#>>'{charge,id}' = ref.id
-        WHERE l.previous AND l.kind=c.kind AND l.item=c.item
-    ), false) AS final_discount
-    FROM changed c ORDER BY abs(c.new-c.old) DESC,c.kind,c.item LIMIT 33
+    SELECT c.* FROM changed c ORDER BY abs(c.new-c.old) DESC,c.kind,c.item LIMIT 33
 ), sums AS (
     SELECT coalesce(sum(old),0) AS prior_lines, coalesce(sum(new),0) AS current_lines
     FROM changes
@@ -79,7 +66,7 @@ SELECT jsonb_build_object(
     'changes', CASE WHEN reason IS NULL THEN
         coalesce((SELECT jsonb_agg(jsonb_build_object('kind',kind,'label',label,'before',old::text,
           'after',new::text,'delta',(new-old)::text,'old_lines',coalesce(old_lines,'{}'),
-          'new_lines',coalesce(new_lines,'{}'),'final_discount',final_discount)
+          'new_lines',coalesce(new_lines,'{}'))
           ORDER BY abs(new-old) DESC,kind,item) FROM proof),'[]'::jsonb)
         ELSE '[]'::jsonb END)
 FROM reviewed

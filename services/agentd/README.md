@@ -1,14 +1,16 @@
-# Billing investigator (agentd)
+# Reply drafter (agentd)
 
-The optional investigator on port 9408 answers one Desk question: which tariff positions changed since the preceding fibre bill? billd selects two consecutive sealed invoices on the same account and reconciles their totals; the model picks a position and inspects categorical observations, and findings cite the sealed positions. Net-priced positions show a separate VAT movement; a tax-only change completes without inference. Unsupported findings go to an operator.
+The optional drafter on port 9408 turns one explained bill line into a German reply that a person can copy into a customer message. Rules decide what the line means: billd explains it from the sealed rating facts and the pinned price book ([Charge explanations](../../site/content/docs/explanations.md)). The model only rewords that briefing. It never sees an invoice number, an id or a citation, and it chooses nothing.
 
-## Try the fibre demo
+Each figure in the draft is checked against the briefing on every read. An amount, date, day count or other number that the briefing does not contain withholds the draft, and the Desk shows the rules version with the number that failed. A line that billd could not confirm gets no draft and no model call.
 
-With a local model already installed in Ollama, run `AGENTD_MODEL=qwen3:8b just dev` and then `just seed` in another terminal. Open two consecutive invoices in the Desk and choose **Abweichung untersuchen** on the later one. The development launcher supplies separate loopback credentials and selects the sample fibre tariff.
+## Try it
+
+With a model installed in Ollama, run `AGENTD_MODEL=qwen3:8b just dev` and then `just seed` in another terminal. Open an invoice in the Desk, expand a line under **Positionen** and choose **Antwort entwerfen (KI)**. The development launcher supplies separate loopback credentials.
 
 ## Run
 
-Use one agentd process and one persistent journal per operator estate. Configure a dedicated billd **investigator** credential and a separate random Desk credential of at least 16 characters. For example, add `bill-investigator investigator <secret>` to billd’s `TELCO_API_KEYS` and supply that secret as `AGENTD_BILLD_TOKEN`. Keep the journal in a directory accessible only to the service account. Place the Desk behind the operator sign-in. On billd, set `TELCO_INVESTIGATION_BOOKS` to the comma-separated pinned fibre tariff versions in the pilot, for example `example-fibre@2026-11`. Both bills must use only those versions.
+Use one agentd process and one persistent journal per operator estate. Give agentd a dedicated billd **drafter** credential: add `agentd drafter <secret>` to billd’s `TELCO_API_KEYS` and supply the secret as `AGENTD_BILLD_TOKEN`. That role reads bill explanations and nothing else. Set a separate random Desk credential of at least 16 characters as `AGENTD_TOKEN`. Keep the journal in a directory only the service account can read, and put the Desk behind the operator sign-in.
 
 ```sh
 install -d -m 700 "$HOME/.local/state/telco-agentd"
@@ -19,18 +21,25 @@ export AGENTD_MODEL=qwen3:8b
 cargo run --locked -p agentd
 ```
 
-The provider must support native JSON Schema responses on the chat completions API. Set `AGENTD_MODEL_TOKEN` when it requires a bearer. The skill has two inference steps, capped at 1,024 output tokens per request. After a crash the runtime can repeat a provider request whose response was lost. Two provider calls may run concurrently. Invoice numbers, prices, tariff labels and customer text stay with the billing service and Desk.
+| Variable | Default | Meaning |
+|---|---|---|
+| `AGENTD_MODEL_URL`, `AGENTD_MODEL` | — | An OpenAI-compatible chat completions endpoint with JSON Schema responses, and its model |
+| `AGENTD_MODEL_TOKEN` | — | Bearer for the provider, when it needs one |
+| `AGENTD_JOURNAL` | — | The run journal (redb) |
+| `AGENTD_BILLD_URL` | `http://127.0.0.1:9402` | billd; use HTTPS outside loopback |
+| `AGENTD_LISTEN` | `127.0.0.1:9408` | Listen address |
 
-agentd listens on `127.0.0.1:9408` and contacts billd at `http://127.0.0.1:9402`. Override these with `AGENTD_LISTEN` and `AGENTD_BILLD_URL`. Use HTTPS for upstreams outside loopback. On the Desk edge, set the same `AGENTD_TOKEN` and the service origin in `AGENTD_URL`. Restart the edge after changing its environment.
+Each draft takes one provider call of at most 1,024 output tokens, with a 90-second timeout; two calls run at a time. After a crash, the runtime can repeat a call whose response was lost. On the Desk edge, set the same `AGENTD_TOKEN` and the service origin in `AGENTD_URL`, then restart the edge.
 
 ## Operate
 
-`PUT /investigations/{bill}` admits one investigation for the sealed comparison. `GET` returns its state and available evidence. `DELETE` requests a stop. Reopening a completed investigation reads its journal and checks billing evidence again. A failed or unconfirmed finding goes to manual review. Back up the journal and preserve the configured provider origin when moving the service. Each run retains the model selected at admission. [HTTP contract](openapi.yaml)
+`PUT /drafts/{bill}/{line}` starts a draft, `GET` returns its state and the briefing, and `DELETE` asks a running draft to stop. A draft is keyed by the bill, the line, the briefing and the model, so a second request joins the first, and a new model or a changed briefing starts afresh. Back up the journal with the service. [HTTP contract](openapi.yaml)
 
-Run the synthetic HTTP checks, including concurrent admission, rejected claims, cancellation, restart and evidence withdrawal:
+The synthetic checks cover a shown draft, a withheld number, an unconfirmed line, concurrent requests, stopping, a model change and a restart mid-run:
 
 ```sh
-cargo build --locked -p agentd
-python3 -B services/agentd/check.py target/debug/agentd
+just draft-check
 python3 -B services/agentd/check.py target/debug/agentd --live-url http://127.0.0.1:11434/v1 --model qwen3:8b
 ```
+
+A model that writes customer-facing text brings its own provider and deployer obligations; the Desk labels every draft as AI-generated. [EU AI Act, Article 50](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-50)

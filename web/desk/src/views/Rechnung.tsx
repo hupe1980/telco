@@ -5,7 +5,8 @@ import { billd, ok, text } from "../api/client";
 import type { Bill } from "../api/types";
 import { date, eur, month } from "../lib/format";
 import { Badge, Button, Card, Field, Loading, Page, Problem, Sheet } from "../ui/bits";
-import { BillInvestigation } from "./BillInvestigation";
+import { BillComparison } from "./BillComparison";
+import { BillLines } from "./BillLines";
 import { PaymentSettlement } from "./Zahlungen";
 
 /**
@@ -183,7 +184,8 @@ export function Rechnung() {
       }
     >
       <div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
-        <div className="order-2 lg:order-1">
+        <div className="order-2 grid content-start gap-4 lg:order-1">
+          {b.kind !== "credit-note" && <BillLines key={id} id={id} />}
           {html.isError ? (
             <Problem error={html.error} />
           ) : html.data ? (
@@ -194,7 +196,7 @@ export function Rechnung() {
         </div>
         <div className="order-1 grid content-start gap-4 lg:order-2">
           {b.kind !== "credit-note" && <PaymentSettlement id={b.id} />}
-          {b.kind !== "credit-note" && !cancelledBy && <BillInvestigation key={id} id={id} />}
+          {b.kind !== "credit-note" && !cancelledBy && <BillComparison key={id} id={id} />}
           <Card title="Fakten">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted">Erstellt</dt>

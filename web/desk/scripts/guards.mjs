@@ -50,11 +50,11 @@ const stub = (name) =>
       res.writeHead(200, { "content-type": "application/json" }).end("{}");
     }).listen(0, "127.0.0.1", () => ok(s));
   });
-const [c, b, a, charging, usage, investigator] = await Promise.all(
+const [c, b, a, charging, usage, drafter] = await Promise.all(
   ["contractd", "billd", "accountingd", "chargingd", "usaged", "agentd"].map(stub),
 );
-process.env.AGENTD_URL = `http://127.0.0.1:${investigator.address().port}`;
-process.env.AGENTD_TOKEN = "investigator-guard-canary";
+process.env.AGENTD_URL = `http://127.0.0.1:${drafter.address().port}`;
+process.env.AGENTD_TOKEN = "drafter-guard-canary";
 process.env.TELCO_USAGED_URL = `http://127.0.0.1:${usage.address().port}`;
 process.env.TELCO_CHARGING_URL = `http://127.0.0.1:${charging.address().port}`;
 process.env.TELCO_TOKEN = canary;
@@ -121,7 +121,8 @@ try {
     ["/api/billd/finance-close/2026-11", "GET"],
     ["/api/chargingd/charging-sessions", "PUT"],
     ["/api/agentd/private", "GET"],
-    ["/api/billd/bills/123/investigation-evidence", "GET"],
+    ["/api/agentd/drafts/01234567-89ab-cdef-0123-456789abcdef/0", "GET"],
+    ["/api/agentd/drafts/01234567-89ab-cdef-0123-456789abcdef/1", "POST"],
     ["/api/chargingd/charging-bindings/id", "PUT"],
     ["/api/accountingd/prepaid/proposals", "GET"],
     ["/api/accountingd/prepaid/proposals/receipt/ack/", "PUT"],
@@ -130,18 +131,18 @@ try {
     must(response.status >= 400, `the edge answered ${method} ${path} with ${response.status}`);
   }
   must(seen.length === 0, `the edge forwarded ${seen.map((s) => s.url).join(", ")}`);
-  const investigationPath = "/api/agentd/investigations/01234567-89ab-cdef-0123-456789abcdef";
-  await fetch(base + investigationPath, {
+  const draftPath = "/api/agentd/drafts/01234567-89ab-cdef-0123-456789abcdef/3";
+  await fetch(base + draftPath, {
     method: "PUT",
     headers: { authorization: "Bearer browser", cookie: "private=test" },
   });
   const inv = seen.at(-1);
   must(
-    inv?.name === "agentd" && inv.auth === "Bearer investigator-guard-canary" && !inv.cookie,
-    "private investigator credential is edge-owned",
+    inv?.name === "agentd" && inv.auth === "Bearer drafter-guard-canary" && !inv.cookie,
+    "private drafter credential is edge-owned",
   );
   delete process.env.AGENTD_TOKEN;
-  must((await fetch(base + investigationPath)).status === 404, "unconfigured investigator stays hidden");
+  must((await fetch(base + draftPath)).status === 404, "unconfigured drafter stays hidden");
   await fetch(`${base}/api/billd/clock`, { headers: { authorization: "Bearer from-the-browser" } });
   const hit = seen.find((s) => s.name === "billd" && s.url === "/clock");
   must(hit?.auth === `Bearer ${canary}`, `billd got Authorization ${hit?.auth ?? "nothing"}, not the edge's`);
@@ -214,7 +215,7 @@ try {
   b.close();
   a.close();
   usage.close();
-  investigator.close();
+  drafter.close();
   charging.close();
 }
 execFileSync("rm", ["-rf", join(here, "dist-guard")]);

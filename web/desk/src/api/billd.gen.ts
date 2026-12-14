@@ -1650,73 +1650,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bills/{id}/investigation-evidence": {
+    "/bills/{id}/explanation": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Compare retained originals for consecutive months on one account using the configured pilot tariff versions. Line amounts follow the stated price basis. Positions in the tariff replay start at one. */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Sealed comparison or a reason for handoff. */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            current: string;
-                            /** Format: uuid */
-                            previous?: string | null;
-                            number: string;
-                            previous_number?: string | null;
-                            seal: string;
-                            previous_seal?: string | null;
-                            /** @enum {unknown} */
-                            prices: "gross" | "net";
-                            gross_delta?: string | null;
-                            /** @enum {unknown} */
-                            refusal: null | "first" | "cancelled" | "basis" | "retention" | "product" | "size" | "totals";
-                            reconciliation: {
-                                previous_gross: string;
-                                current_gross: string;
-                                position_delta: string;
-                                additional_vat_delta: string | null;
-                            } | null;
-                            changes: {
-                                kind: string;
-                                label: string;
-                                before: string;
-                                after: string;
-                                delta: string;
-                                old_lines: number[];
-                                new_lines: number[];
-                                final_discount: boolean;
-                            }[];
-                        };
-                    };
-                };
-                /** @description Unknown bill */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
+        /** @description Why every line of a sealed bill costs what it costs. billd recomposes the retained rating facts with the pinned, fingerprint-checked price books. A line is `confirmed` only when the recomputed line and every charge behind it equal the sealed ones; its claims then cite the tariff rule, the contract date, the usage records or the previously billed charges. Otherwise the line is `unknown` with the missing evidence and no claims. Read-only; operator and drafter keys only. */
+        get: operations["getBillExplanation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bills/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
+        /** @description The change against the same account's bill for the previous month, from sealed totals and both bills' explanations. Each changed position names the cause the rules can prove, or `open`. A pair that cannot be compared carries a `refusal` and no changes. Operator keys only. */
+        get: operations["getBillComparison"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2140,6 +2099,69 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Explanation: {
+            number: string;
+            lines: components["schemas"]["Briefing"][];
+        };
+        Briefing: {
+            line: number;
+            item: string;
+            kind: string;
+            label: string;
+            /** @description The sealed line amount. */
+            amount: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            verdict: {
+                /** @constant */
+                status: "confirmed";
+            } | {
+                /** @constant */
+                status: "unknown";
+                missing: {
+                    /** @enum {unknown} */
+                    reason: "record" | "book" | "fingerprint" | "recomputation" | "contract-date";
+                    reference?: string;
+                };
+            };
+            claims: components["schemas"]["Claim"][];
+        };
+        Claim: {
+            /** @enum {unknown} */
+            kind: "price" | "proration" | "discount" | "last-discount-month" | "one-off" | "usage" | "correction";
+            values: {
+                [key: string]: string;
+            };
+            cites: components["schemas"]["Cite"][];
+            /** @description The claim in one German sentence. */
+            text: string;
+        };
+        Cite: {
+            /** @constant */
+            type: "rule";
+            book: string;
+            fingerprint: string;
+            rule: string;
+        } | {
+            /** @constant */
+            type: "contract";
+            subscription: string;
+            /** @enum {unknown} */
+            event: "start" | "end" | "plan-change";
+            /** Format: date */
+            date: string;
+        } | {
+            /** @constant */
+            type: "usage";
+            records: string[];
+        } | {
+            /** @constant */
+            type: "previous";
+            month: string;
+            charges: string[];
+        };
         OpenHold: {
             /** Format: uuid */
             billing_account: string;
@@ -4689,6 +4711,85 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Ok"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBillExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One briefing per sealed line, in bill order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Explanation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBillComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comparison, or the reason it is withheld. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        current: string;
+                        /** Format: uuid */
+                        previous?: string | null;
+                        number: string;
+                        previous_number?: string | null;
+                        seal: string;
+                        previous_seal?: string | null;
+                        /** @enum {unknown} */
+                        prices: "gross" | "net";
+                        gross_delta?: string | null;
+                        /** @enum {unknown} */
+                        refusal: null | "first" | "cancelled" | "basis" | "retention" | "size" | "totals";
+                        reconciliation: {
+                            previous_gross: string;
+                            current_gross: string;
+                            position_delta: string;
+                            additional_vat_delta: string | null;
+                        } | null;
+                        changes: {
+                            kind: string;
+                            label: string;
+                            before: string;
+                            after: string;
+                            delta: string;
+                            old_lines: number[];
+                            new_lines: number[];
+                            /** @enum {unknown} */
+                            cause: "discount-ended" | "prorated" | "usage-changed" | "corrected" | "price-changed" | "one-off" | "open";
+                            /** @description The cause in one German sentence. */
+                            why: string;
+                        }[];
+                    };
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

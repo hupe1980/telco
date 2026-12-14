@@ -1,61 +1,85 @@
 {% extends "base.html" %}
-
 {% block body_class %}home{% endblock %}
 
-{% block structured_data %}{
+{% block structured_data %}{%- set x = section.extra -%}[{
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
   "name": "{{ config.extra.crate_name }}",
   "description": "{{ config.description }}",
+  "url": "{{ section.permalink | safe }}",
+  "inLanguage": "{{ lang }}",
   "codeRepository": "{{ config.extra.repository }}",
   "programmingLanguage": "Rust",
   "runtimePlatform": "Rust {{ config.extra.msrv | default(value='1.94') }}",
   "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
   "author": { "@type": "Person", "name": "{{ config.extra.author }}" },
-  "keywords": "telecom billing, rating engine, tariff, BSS, XRechnung, CloudEvents, Standard Webhooks, Germany, Rust"
-}{% endblock %}
+  "keywords": "telecom billing, Telekommunikation Abrechnung, rating engine, tariff, BSS, XRechnung, ZUGFeRD, EN 16931, CloudEvents, Standard Webhooks, Germany, Rust"
+}, {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "inLanguage": "{{ lang }}",
+  "mainEntity": [{% for q in x.faq %}{
+    "@type": "Question",
+    "name": {{ q[0] | json_encode | safe }},
+    "acceptedAnswer": { "@type": "Answer", "text": {{ q[1] | json_encode | safe }} }
+  }{% if not loop.last %},{% endif %}{% endfor %}]
+}]{% endblock %}
 
 {% block content %}
+{%- set x = section.extra -%}
+{%- set en = lang != "en" -%}
 <section class="cover">
   <div class="cover-inner wrap">
     <div>
-      <p class="kicker">Telecom billing for Germany</p>
-      <p class="status-note"><strong>Pre-1.0</strong> · experimental · APIs can change between minor versions</p>
-      <h1>From the first call to the final bill.</h1>
-      <p class="intro">Run contracts, rate usage and issue invoices with telco. Every charge carries the tariff, units and rounding behind the amount a customer sees.</p>
+      <p class="kicker">{{ x.kicker }}</p>
+      <p class="status-note">{{ x.status | safe }}</p>
+      <h1>{{ x.headline }}</h1>
+      <p class="intro">{{ x.intro }}</p>
       <div class="cta">
-        <a class="btn primary" href="{{ get_url(path='@/docs/services.md') | safe }}#run-them">Run the demo</a>
-        <a class="btn ghost" href="{{ get_url(path='@/docs/_index.md') | safe }}">Explore the documentation</a>
+        <a class="btn primary" href="{{ get_url(path='@/docs/services.md', lang='en') | safe }}#run-them"{% if en %} hreflang="en"{% endif %}>{{ x.cta_primary }}</a>
+        <a class="btn ghost" href="{{ get_url(path='@/docs/_index.md', lang='en') | safe }}"{% if en %} hreflang="en"{% endif %}>{{ x.cta_secondary }}</a>
       </div>
     </div>
     <figure class="call-slip" aria-labelledby="slip-title">
-      <figcaption id="slip-title">Example charge <span lang="de">Glasfaser 1000</span></figcaption>
-      <div class="slip-total"><span>Call to a mobile number</span><strong>€0.38</strong></div>
-      <dl><div><dt>Connected time</dt><dd>61 seconds</dd></div><div><dt>Billing increment</dt><dd>60 seconds</dd></div><div><dt>Rated usage</dt><dd>2 × €0.19</dd></div></dl>
-      <a href="{{ get_url(path='@/docs/voice-imports.md') | safe }}">Follow the call through billing</a>
+      <figcaption id="slip-title">{{ x.slip_caption }} <span lang="de">Glasfaser 1000</span></figcaption>
+      <div class="slip-total"><span>{{ x.slip_what }}</span><strong>{{ x.slip_amount }}</strong></div>
+      <dl>{% for row in x.slip_rows %}<div><dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd></div>{% endfor %}</dl>
+      <a href="{{ get_url(path='@/docs/voice-imports.md', lang='en') | safe }}"{% if en %} hreflang="en"{% endif %}>{{ x.slip_link }}</a>
     </figure>
   </div>
 </section>
+<section class="why wrap" aria-labelledby="why-title">
+  <div>
+    <h2 id="why-title">{{ x.why_title }}</h2>
+    <p>{{ x.why_text }}</p>
+    <a href="{{ get_url(path='@/docs/explanations.md', lang='en') | safe }}"{% if en %} hreflang="en"{% endif %}>{{ x.why_link }}</a>
+  </div>
+  <figure class="briefing" lang="de" aria-label="Warum? Glasfaser 1000, 43,54 €">
+    <figcaption><span>Glasfaser 1000 · 05.10.2026 – 31.10.2026</span><strong>43,54 €</strong><span class="verdict">✓ {{ x.why_verdict }}</span></figcaption>
+    <ol>{% for c in x.why_claims %}<li><p>{{ c[0] }}</p><span class="cite">↳ {{ c[1] }}</span></li>{% endfor %}</ol>
+  </figure>
+</section>
 <section class="product wrap">
   <div>
-    <h2>At the operator’s desk</h2>
-    <p>Review a quote before signup, resolve a held invoice or open a sealed bill beside the facts that produced it. The Desk uses the same APIs as your integrations.</p>
-    <a href="{{ get_url(path='@/docs/desk.md') | safe }}">Tour the Desk</a>
-    <h2>In the customer portal</h2>
-    <p>Customers can check a fibre bill line by line, save the original PDF and follow an objection through to its answer.</p>
-    <a href="{{ get_url(path='@/docs/selfcare.md') | safe }}">Host the customer portal</a> · <a href="{{ get_url(path='@/docs/portal-api.md') | safe }}">Integrate the customer API</a>
+    <h2>{{ x.desk_title }}</h2>
+    <p>{{ x.desk_text }}</p>
+    <a href="{{ get_url(path='@/docs/desk.md', lang='en') | safe }}"{% if en %} hreflang="en"{% endif %}>{{ x.desk_link }}</a>
+    <h2>{{ x.portal_title }}</h2>
+    <p>{{ x.portal_text }}</p>
+    {% for l in x.portal_links %}<a href="{{ get_url(path=l[1], lang='en') | safe }}"{% if en %} hreflang="en"{% endif %}>{{ l[0] }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
   </div>
-  <a class="desk-shot" href="{{ get_url(path='screenshots/desk-rechnung.png') | safe }}">
-    <img src="{{ get_url(path='screenshots/desk-rechnung.png') | safe }}" alt="German invoice with payment details and an itemised explanation in the Desk" loading="lazy" width="1280" height="1100">
+  <a class="desk-shot" href="{{ get_url(path='screenshots/desk-rechnung.png', lang='en') | safe }}">
+    <img src="{{ get_url(path='screenshots/desk-rechnung.png', lang='en') | safe }}" alt="{{ x.shot_alt }}" loading="lazy" width="1280" height="1100">
   </a>
 </section>
 <section class="paths wrap">
-  <h2>Build on telco</h2>
+  <h2>{{ x.paths_title }}</h2>
   <div class="path-grid">
-    <article><h3>Write a tariff</h3><p>Describe prices, allowances and discounts in TOML. Test the expected invoice lines before using a book.</p><a href="{{ get_url(path='@/playground.md') | safe }}">Try the tariff playground</a></article>
-    <article><h3>Connect a partner</h3><p>Start wholesale billing on carrier completion, or let a partner retrieve its sealed invoices through TMF678.</p><a href="{{ get_url(path='@/docs/open-access.md') | safe }}">Connect a carrier</a></article>
-    <article><h3>Embed the engine</h3><p>Pass a price book and usage records to the Rust library to calculate a month of charges in your own application.</p><a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Rate a month in Rust</a></article>
-    <article><h3>Replace a service</h3><p>Write your own service with the same feed, signed webhooks, keys and problems as telco’s, so subscribers cannot tell the difference.</p><a href="{{ get_url(path='@/docs/build-a-service.md') | safe }}">Build a service</a></article>
+    {% for p in x.paths %}<article><h3>{{ p[0] }}</h3><p>{{ p[1] }}</p><a href="{{ get_url(path=p[3], lang='en') | safe }}"{% if en %} hreflang="en"{% endif %}>{{ p[2] }}</a></article>{% endfor %}
   </div>
+</section>
+<section class="faq wrap" aria-labelledby="faq-title">
+  <h2 id="faq-title">{{ x.faq_title }}</h2>
+  {% for q in x.faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q[0] }}</summary><p>{{ q[1] }}</p></details>{% endfor %}
 </section>
 {% endblock content %}

@@ -103,32 +103,39 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
     .await
     .unwrap();
     assert!(out.findings.is_empty());
-    let bill: String = sqlx::query_scalar("SELECT id::text FROM bills ORDER BY number LIMIT 1")
-        .fetch_one(&c.pool)
-        .await
-        .unwrap();
-    let (number, lines) = telco::why::lines(&c.billd_url, common::TOKEN, &bill, None)
-        .await
-        .unwrap();
-    assert!(number.starts_with("RE-"));
-    assert!(
-        !lines.is_empty()
-            && lines
-                .iter()
-                .all(|l| !l.why.is_empty() && l.amount.ends_with('€'))
-    );
-    let (_, one) = telco::why::lines(&c.billd_url, common::TOKEN, &bill, Some(1))
-        .await
-        .unwrap();
-    assert_eq!(one, lines[..1]);
-    let err = telco::why::lines("http://127.0.0.1:1", common::TOKEN, &bill, None)
+    // Every line of every bill the year sealed is explained, recomputed and cited.
+    let sealed: Vec<String> = sqlx::query_scalar(
+        "SELECT b.id::text FROM bills b JOIN available_bill_replays r ON r.bill_id = b.id ORDER BY b.number",
+    )
+    .fetch_all(&c.pool)
+    .await
+    .unwrap();
+    assert!(sealed.len() > 5, "{sealed:?}");
+    for bill in &sealed {
+        let e = telco::why::explanation(&c.billd_url, common::TOKEN, bill)
+            .await
+            .unwrap();
+        assert!(e.number.starts_with("RE-"));
+        for line in &e.lines {
+            assert_eq!(
+                line.verdict,
+                telco_core::explain::Verdict::Confirmed,
+                "{} line {}: {line:#?}",
+                e.number,
+                line.line
+            );
+            assert!(
+                !line.claims.is_empty() && line.claims.iter().all(|c| !c.cites.is_empty()),
+                "{} line {}",
+                e.number,
+                line.line
+            );
+        }
+    }
+    let err = telco::why::explanation("http://127.0.0.1:1", common::TOKEN, &sealed[0])
         .await
         .unwrap_err();
     assert!(!err.contains(common::TOKEN), "{err}");
-    let err = telco::why::lines(&c.billd_url, common::TOKEN, &bill, Some(99))
-        .await
-        .unwrap_err();
-    assert!(err.contains("keine Zeile 99"), "{err}");
     server.abort();
     c.finish().await;
 }

@@ -2,16 +2,24 @@
 {% block alternate %}<link rel="alternate" type="text/markdown" href="{{ config.base_url | safe }}/docs/{{ page.slug }}.md">{% endblock %}
 {% block body_class %}doc{% endblock %}
 
-{% block structured_data %}{
+{% block structured_data %}[{
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "{{ page.title }}",
-  "description": "{{ page.description | default(value=config.description) }}",
+  "headline": {{ page.title | json_encode | safe }},
+  "description": {{ page.description | default(value=config.description) | json_encode | safe }},
   "url": "{{ page.permalink }}",
   "inLanguage": "en",
   "author": { "@type": "Person", "name": "{{ config.extra.author }}" },
   "isPartOf": { "@type": "WebSite", "name": "{{ config.title }}", "url": "{{ config.base_url }}" }
-}{% endblock %}
+}, {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "{{ config.title }}", "item": "{{ config.base_url }}/" },
+    { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "{{ get_url(path='@/docs/_index.md') }}" },
+    { "@type": "ListItem", "position": 3, "name": {{ page.title | json_encode | safe }} }
+  ]
+}]{% endblock %}
 
 {% block content %}
 <div class="doclayout wrap">

@@ -51,4 +51,14 @@ For a signed-in customer, request `GET /api/v1/portal/bills/{bill}/itemisation`.
 
 Record actual dispatch in billd with an operator-authenticated `PUT /invoice-dispatches/{bill}` and `{"dispatched_on":"2026-11-23","reference":"<delivery receipt>"}`. The date can follow sealing. A seal alone supplies no dispatch date. Keep the reference stable for retries. At month close, compare these proofs with the delivery provider’s handoffs. [Reconcile invoice dispatch](@/docs/invoice-dispatch.md)
 
-Usaged reconciles call details with billd at startup and hourly. Operators can run the same pass immediately with `POST /evn/purge`. The sweep reports deleted itemisation and classified billing records separately, plus calls awaiting an invoice or dispatch evidence. After deletion, each owner keeps an opaque replay key. Retransmitting a call under another batch identifier cannot restore its detail or charge it again. A dispatch date starts the six-calendar-month window. For a dispatch on 31 August, the last day is 28 February in a non-leap year. An objection on 28 February is timely and an unheld record expires on 1 March. An unresolved, timely objection to the corresponding invoice position keeps its evidence available. Record final resolution in billd with `PUT /billing-objections/{id}/resolution` and `{"reference":"<final decision or withdrawal receipt>"}`. Sending the customer an answer leaves the hold in place until resolution. Once the hold is released, the next pass deletes expired detail. A customer read enforces expiry even between passes. Missing dispatch evidence leaves the expiry undetermined, so monitor actual dispatch acknowledgements as part of invoice delivery. [BGB § 188](https://www.gesetze-im-internet.de/bgb/__188.html) · [TDDDG § 10 (2)](https://www.gesetze-im-internet.de/ttdsg/__10.html)
+usaged reconciles call details with billd at startup and hourly; `POST /evn/purge` runs it on demand. The pass reports deleted itemisation and billing records separately, and the calls still awaiting an invoice or dispatch evidence.
+
+| Rule | Example or effect |
+|---|---|
+| The dispatch date starts a six-calendar-month window | Dispatch on 31 August: the last day is 28 February (non-leap year); an objection that day is timely, the record expires on 1 March |
+| A timely, unresolved objection holds the evidence | Record the outcome with `PUT /billing-objections/{id}/resolution` and `{"reference":"<decision or withdrawal receipt>"}`; answering the customer does not release the hold |
+| Released or expired detail is deleted at the next pass | A customer read enforces expiry between passes |
+| Missing dispatch evidence leaves expiry open | Monitor dispatch acknowledgements with invoice delivery |
+| Deleted calls cannot return | Each owner keeps an opaque replay key, so a call resent under another batch is neither restored nor charged again |
+
+[BGB § 188](https://www.gesetze-im-internet.de/bgb/__188.html) · [TDDDG § 10 (2)](https://www.gesetze-im-internet.de/ttdsg/__10.html)

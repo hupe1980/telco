@@ -45,11 +45,10 @@ function service(name: string, target: string): ProxyOptions {
         res?.setHeader("Cache-Control", "private, no-store");
         return process.env.AGENTD_TOKEN &&
           ["GET", "PUT", "DELETE"].includes(req.method ?? "") &&
-          /^\/api\/agentd\/investigations\/[0-9a-f-]{36}$/i.test(path)
+          /^\/api\/agentd\/drafts\/[0-9a-f-]{36}\/[1-9][0-9]{0,4}$/i.test(path)
           ? undefined
           : false;
       }
-      if (/^\/api\/billd\/bills\/[^/?]+\/investigation-evidence/.test(path)) return false;
       if (/^\/api\/contractd\/outage-claims(?:[/?]|$)/.test(path)) {
         res?.setHeader("Cache-Control", "private, no-store");
         const permitted =

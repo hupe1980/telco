@@ -70,7 +70,6 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         Some(dir) => Registry::load_for_replay(std::path::Path::new(dir), &cfg.replay_books)?,
         None => Registry::default(),
     }
-    .investigate(&cfg.investigation_books)
     .selfcare_origin(cfg.selfcare_origin.as_deref())?
     .publish(&cfg.public_plans)?;
     tracing::info!(books = books.list().len(), "price books loaded");

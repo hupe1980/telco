@@ -17,7 +17,7 @@ Each domain service owns a PostgreSQL schema and an HTTP API. Commands and queri
 | **accountingd** | 9404 | Invoice balances, bank receipts, journal, prepaid wallets | Your ERP |
 | **chargingd** | 9405 | Network quota, settlement and session evidence | Your charging function |
 | **portald** | 9406 | Customer API, overview and mailbox; stateless | A compatible customer gateway |
-| **agentd** (optional) | 9408 | Read-only investigations and their run journal | An operator assistant |
+| **agentd** (optional) | 9408 | Reply drafts and their run journal | Wording a checked bill explanation for a customer reply |
 
 contractd delivers each event, signed and in order, to billd's `/inbox`; billd reads the resource's current state from contractd and bills from its own copy. A late fact is corrected by the next bill, never by re-opening a sealed one.
 
@@ -166,7 +166,7 @@ TELCO_API_KEYS="desk operator $DESK_KEY; crm integration $CRM_KEY contract,custo
 | `field` | Submit field evidence on assigned appointment cases |
 | `booking` | Accounting bookings, statutory credits, prepaid enrollments and charge revisions; read receivables and credit basis; execute approved goodwill and tariff changes |
 | `fault-desk` | Timestamped outage and repair observations, bound to the original sender |
-| `investigator` | Read paired invoice evidence from billd for agentd |
+| `drafter` | Read bill explanations from billd, for agentd |
 | `billing-source` | billd reading contract resources and approved awards from contractd |
 | `outage-receipt` | contractd reading posted outage receipts from accountingd |
 | `finance` | DATEV batches on accountingd; the pending booking count on billd. [Finance export](@/docs/finance-export.md) |

@@ -1,6 +1,6 @@
 +++
-title = "Investigate bills and review proposals"
-description = "Explain a charge from retained evidence, approve a credit or tariff change in the Desk, and follow the execution or delivery receipt."
+title = "Explain bill changes and review proposals"
+description = "Explain a bill change by rules, draft a checked reply, explain a charge from retained evidence, approve a credit or tariff change in the Desk, and follow the execution or delivery receipt."
 weight = 97
 
 [extra]
@@ -9,15 +9,13 @@ topic = "Operate the services"
 
 A customer asks where their €20 top-up went. A support assistant cites the €5 spent and €15 still available; if the customer disputes the charge, it prepares a credit, a named reviewer decides it and finance records the adjustment. Connect your own assistant over MCP or REST: billd checks its claims against retained evidence and records each proposal, whatever the model provider.
 
-## Investigate a fibre bill
+## Explain a bill change
 
-On the invoice, **Bruttodifferenz** shows how the previous total becomes the current total. For net tariffs, the calculation adds the change in VAT. For gross tariffs, the position amounts already include VAT. Equal and opposite position changes remain visible even when the bill total stays the same.
+On an invoice, **Änderung zum Vormonat** shows how the previous gross total becomes the current one. For net tariffs, the calculation adds the change in VAT. Equal and opposite position changes stay visible even when the total is unchanged.
 
-Open **Rechnungen und Prüffälle** to see each changed position and its source lines. **Abweichung untersuchen** asks the assistant to inspect one position. You can leave and return to the invoice or stop a running investigation. A VAT-only change is explained immediately.
+Each changed position carries a cause decided by rules, such as „Der Rabatt ist nach seinem letzten Monat ausgelaufen.“, or **Ursache offen** when the evidence does not settle it. No model is involved. [How causes are decided](@/docs/explanations.md#compare-with-the-previous-month)
 
-The optional investigator compares the immediately preceding month on the same billing account. It can identify an expired discount when the prior charge traces show the final month. A measured change without this evidence keeps its cause open. First bills, cancellations, incompatible price bases and expired source evidence require manual review.
-
-For the local sample, start Ollama with a model installed and run `AGENTD_MODEL=qwen3:8b just dev`. Seed the estate with `just seed`. [Investigation API](../../schemas/agent.openapi.yaml)
+To answer the customer, expand the line under **Positionen** and choose **Antwort entwerfen (KI)**. The optional [reply drafter](https://github.com/hupe1980/telco/tree/main/services/agentd) rewords the line's briefing as a short German reply. Every number in the draft must appear in the briefing. Otherwise the Desk withholds the draft and names the number. Copy the draft only after reading it. [Draft API](../../schemas/agent.openapi.yaml)
 
 ## Explain a charge
 
@@ -50,7 +48,7 @@ Delivery adapters poll `GET /agent/dispatches` and send the approved message. De
 
 Assign one named `reviewer` key per authorized person. The Desk edge uses the operator credential for ordinary work. For a decision, Caddy calls the deployment’s `DESK_REVIEW_AUTH` at `/review-session`. The adapter authenticates the signed-in session and supplies `X-Telco-Reviewer-Authorization: Bearer <personal reviewer key>` on success. Deny unrecognized sessions. Keep the adapter and billd on trusted transport, expose only the Desk to the browser and protect the whole Desk with operator sign-in. For a single-user loopback development Desk, set `TELCO_DESK_REVIEWER_TOKEN` to that developer’s named reviewer credential. A `proposer:<account-uuid>` credential can prepare remedies for one billing account. Assign a separate `reply-delivery` credential to the delivery adapter.
 
-An answer that reaches the customer opens with „KI-gestützte Antwort. …“, repeats that sentence in `disclosure` and marks it in `provenance`: `{"origin": "ai-assisted", "verification": "field-bound", "rendering": "deterministic", "language": "de"}`. `GET /agent/dispatches` hands that body to the delivery adapter unchanged; deliver the text verbatim and keep the marking with it (a message header or metadata). A model behind the investigator brings its own provider and deployer obligations. [EU AI Act, Article 50](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-50)
+An answer that reaches the customer opens with „KI-gestützte Antwort. …“, repeats that sentence in `disclosure` and marks it in `provenance`: `{"origin": "ai-assisted", "verification": "field-bound", "rendering": "deterministic", "language": "de"}`. `GET /agent/dispatches` hands that body to the delivery adapter unchanged; deliver the text verbatim and keep the marking with it (a message header or metadata). A model behind the reply drafter brings its own provider and deployer obligations. [EU AI Act, Article 50](https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-50)
 
 ## Measure confirmed resolutions
 

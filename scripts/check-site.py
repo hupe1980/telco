@@ -18,6 +18,7 @@ class PageLinks(HTMLParser):
         self.canonical = []
         self.markdown = []
         self.links = set()
+        self.hreflang = {}
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
@@ -32,6 +33,8 @@ class PageLinks(HTMLParser):
             and attrs.get("type") == "text/markdown"
         ):
             self.markdown.append(href)
+        if tag == "link" and attrs.get("rel") == "alternate" and attrs.get("hreflang"):
+            self.hreflang[attrs["hreflang"]] = href
 
 
 def same_urls(label, expected, actual):
@@ -51,6 +54,7 @@ def check(public):
         p.stem for p in (site / "content/docs").glob("*.md") if p.name != "_index.md"
     }
     urls = set()
+    alternates = {}
     directory_links = set()
     manifest = (public / "llms.txt").read_text().splitlines()
 
@@ -62,6 +66,8 @@ def check(public):
         if links.canonical != [url]:
             raise ValueError(f"{path}index.html: expected canonical {url}")
         urls.add(url)
+        if links.hreflang:
+            alternates[url] = links.hreflang
         if path == "docs/":
             directory_links = links.links
         if path.startswith("docs/") and path != "docs/":
@@ -88,7 +94,17 @@ def check(public):
     docs = json.loads(index.removeprefix("window.searchIndex = ").removesuffix(";"))[
         "documentStore"
     ]["docs"]
-    same_urls("Search index", urls, set(docs))
+    german = {url for url in urls if url.startswith(base + "de/")}
+    if base + "de/" not in german:
+        raise ValueError("The German home page is missing")
+    for url in german:
+        pair = alternates.get(url, {})
+        english = pair.get("en")
+        if pair.get("de") != url or english not in urls or pair.get("x-default") != english:
+            raise ValueError(f"{url}: missing hreflang alternates")
+        if alternates.get(english, {}).get("de") != url:
+            raise ValueError(f"{english}: missing hreflang to {url}")
+    same_urls("Search index", urls - german, set(docs))
     for url, doc in docs.items():
         if doc["id"] != url:
             raise ValueError(f"Search document ID differs from its URL: {url}")

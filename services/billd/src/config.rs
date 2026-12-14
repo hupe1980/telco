@@ -17,8 +17,6 @@ pub struct Config {
     pub public_plans: String,
     /// Complete tariff sources approved for client-side bill verification.
     pub replay_books: String,
-    /// Tariff book versions eligible for the billing investigator.
-    pub investigation_books: String,
     /// Canonical customer-facing origin.
     pub selfcare_origin: Option<String>,
     pub accounting_url: String,
@@ -85,7 +83,6 @@ pub fn from_vars(
         (Some(common), Some(source_url)) => Some(Config {
             common,
             pricebooks,
-            investigation_books: r.get("TELCO_INVESTIGATION_BOOKS").unwrap_or_default(),
             selfcare_origin: r.get("TELCO_SELFCARE_ORIGIN"),
             replay_books: r.get("TELCO_PUBLIC_REPLAY_BOOKS").unwrap_or_default(),
             public_plans: r.get("TELCO_PUBLIC_PLANS").unwrap_or_default(),
@@ -106,7 +103,6 @@ impl std::fmt::Debug for Config {
             .field("common", &self.common)
             .field("booking_token", &"[redacted]")
             .field("pricebooks", &self.pricebooks)
-            .field("investigation_books", &self.investigation_books)
             .field("selfcare_origin", &self.selfcare_origin)
             .field("replay_books", &self.replay_books)
             .field("public_plans", &self.public_plans)

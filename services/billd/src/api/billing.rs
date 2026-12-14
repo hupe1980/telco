@@ -2,7 +2,6 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Deserialize;
-use serde_json::Value;
 use telco_core::bill::Composed;
 use telco_core::period::Period;
 
@@ -47,22 +46,6 @@ pub async fn bills(State(s): State<AppState>, Id(id): Id) -> Result<Json<Vec<Bil
 
 pub async fn bill(State(s): State<AppState>, Id(id): Id) -> Result<Json<BillRow>, Problem> {
     Ok(Json(billing::bill(&s.pool, id).await?))
-}
-
-pub async fn investigation(
-    State(s): State<AppState>,
-    Id(id): Id,
-) -> Result<impl axum::response::IntoResponse, Problem> {
-    let evidence: Value = sqlx::query_scalar(include_str!("investigation.sql"))
-        .bind(id)
-        .bind(&s.books.investigation_books)
-        .fetch_optional(&s.pool)
-        .await?
-        .ok_or_else(|| Problem::not_found("Rechnung"))?;
-    Ok((
-        [(axum::http::header::CACHE_CONTROL, "private, no-store")],
-        Json(evidence),
-    ))
 }
 
 pub async fn credit_note(

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
@@ -563,7 +563,7 @@ describe("Kunde löschen", () => {
     expect(screen.getByRole("button", { name: "Endgültig löschen" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(erase).toHaveFocus();
+    await waitFor(() => expect(erase).toHaveFocus());
 
     await userEvent.click(erase);
     await userEvent.type(

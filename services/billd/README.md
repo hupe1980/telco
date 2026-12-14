@@ -18,7 +18,7 @@ just conformance billd http://127.0.0.1:9402 --secret dev-inbox-secret-012345678
 | Publish a tariff or review a proposed adjustment | [Public checks](../../site/content/docs/public-checks.md) · [Agent proposals](../../site/content/docs/agent-assistance.md) |
 | Check accounting acknowledgements before a finance close (`GET /finance-close/{period}`) | [DATEV export](../../site/content/docs/finance-export.md) |
 | Book an approved outage credit | [Outage workflow](../../site/content/docs/service-status.md#resolve-a-total-fibre-outage) |
-| Compare two consecutive fibre invoices (`GET /bills/{id}/investigation-evidence`) | [Billing investigator](../agentd) |
+| Explain each line of a sealed bill (`GET /bills/{id}/explanation`) or its change since the previous one (`GET /bills/{id}/comparison`) | [Charge explanations](../../site/content/docs/explanations.md) |
 | Issue the first invoice after a legacy import | [Cutover](../../site/content/docs/cutover.md) |
 
 [Configuration](../../site/content/docs/services.md) · [HTTP contract](openapi.yaml) · [Invoice formats](../../site/content/docs/documents.md)

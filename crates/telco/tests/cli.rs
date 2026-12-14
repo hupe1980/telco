@@ -365,3 +365,44 @@ fn saved_shadow_evidence_belongs_to_one_exact_snapshot() {
     std::fs::write(&report, serde_json::to_vec_pretty(&edited).unwrap()).unwrap();
     assert_eq!(verify().status.code(), Some(2));
 }
+
+#[test]
+fn explanation_cases_are_graded_offline_and_bounded() {
+    let cases = books().join("../samples/explain");
+    let grade = |path: &Path| {
+        telco()
+            .args(["price", "explain"])
+            .arg(path)
+            .arg("--book")
+            .arg(books().join("example-fibre"))
+            .output()
+            .unwrap()
+    };
+    let out = grade(&cases);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("14 von 14 Fällen bestanden"), "{text}");
+
+    let dir = tempdir::Dir::new();
+    let mut case: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(cases.join("first-month-base.json")).unwrap())
+            .unwrap();
+    case["briefing"]["claims"][1]["cites"] = serde_json::json!([]);
+    let bare = dir.path().join("bare.json");
+    std::fs::write(&bare, case.to_string()).unwrap();
+    let out = grade(&bare);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Aussage 2"));
+
+    let foreign = dir.path().join("foreign.json");
+    std::fs::write(&foreign, r#"{"format":"something-else"}"#).unwrap();
+    let out = grade(&foreign);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("kein Erklärungsfall"));
+
+    let huge = dir.path().join("huge.json");
+    std::fs::write(&huge, vec![b' '; 4 * 1024 * 1024 + 1]).unwrap();
+    let out = grade(&huge);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("MiB"));
+}

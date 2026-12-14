@@ -11,7 +11,6 @@ use telco_core::{PriceBook, Prices};
 #[derive(Debug, Default, Clone)]
 pub struct Registry {
     by_ref: BTreeMap<String, Arc<PriceBook>>,
-    pub(crate) investigation_books: Vec<String>,
     pub(crate) selfcare_origin: Option<String>,
     pub(crate) replay_sources: BTreeMap<String, Vec<(String, String)>>,
     pub(crate) published: Arc<BTreeMap<String, Arc<PriceBook>>>,
@@ -97,18 +96,6 @@ impl Registry {
         let mut registry = Self::from_books(books)?;
         registry.replay_sources = sources;
         Ok(registry)
-    }
-
-    /// Pinned tariff versions eligible for the operator's investigation cohort.
-    #[must_use]
-    pub fn investigate(mut self, books: &str) -> Self {
-        self.investigation_books = books
-            .split(',')
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_owned)
-            .collect();
-        self
     }
 
     /// Use only the configured customer origin in verification QR codes.

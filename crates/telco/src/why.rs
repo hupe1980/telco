@@ -1,32 +1,17 @@
-//! `telco why`: a sealed bill's lines and their „Warum?", from billd.
+//! `telco why`: why each line of a sealed bill costs what it costs, from billd's rules.
 
-use serde_json::Value;
+use telco_core::explain::{Briefing, Cite, ContractEvent, Explanation, Verdict};
 
-/// One explained line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Explained {
-    /// 1-based position on the bill.
-    pub n: usize,
-    /// The product the line belongs to.
-    pub product: String,
-    /// The label.
-    pub label: String,
-    /// `05.10.2026 – 31.10.2026`.
-    pub period: String,
-    /// `43,54 €`.
-    pub amount: String,
-    /// The explanation.
-    pub why: String,
-}
-
-/// Reads bill `id` from billd and returns its lines, or line `n` only.
-pub async fn lines(
-    billd: &str,
-    token: &str,
-    id: &str,
-    n: Option<usize>,
-) -> Result<(String, Vec<Explained>), String> {
-    let url = format!("{}/bills/{}", billd.trim_end_matches('/'), id.trim());
+/// Reads bill `id`'s explanation from billd.
+///
+/// # Errors
+/// A German sentence when billd is unreachable or refuses.
+pub async fn explanation(billd: &str, token: &str, id: &str) -> Result<Explanation, String> {
+    let url = format!(
+        "{}/bills/{}/explanation",
+        billd.trim_end_matches('/'),
+        id.trim()
+    );
     let res = reqwest::Client::new()
         .get(&url)
         .bearer_auth(token)
@@ -34,48 +19,47 @@ pub async fn lines(
         .await
         .map_err(|_| format!("billd antwortet nicht unter {billd}"))?;
     let status = res.status();
-    let v: Value = res.json().await.unwrap_or(Value::Null);
     if !status.is_success() {
+        let v: serde_json::Value = res.json().await.unwrap_or_default();
         return Err(format!(
             "Rechnung {id}: {} {}",
             status.as_u16(),
             v["code"].as_str().unwrap_or_default()
         ));
     }
-    let doc = &v["content"]["document"];
-    let mut out = Vec::new();
-    for g in doc["groups"].as_array().into_iter().flatten() {
-        for l in g["lines"].as_array().into_iter().flatten() {
-            let date = |k: &str| {
-                l[k].as_str()
-                    .and_then(|d| telco_core::period::parse_date(d).ok())
-                    .map(telco_core::period::german)
-                    .unwrap_or_default()
+    res.json()
+        .await
+        .map_err(|e| format!("Unerwartete Antwort von billd: {e}"))
+}
+
+/// A citation in a few words for the terminal.
+#[must_use]
+pub fn cite(c: &Cite) -> String {
+    match c {
+        Cite::Rule { book, rule, .. } => format!("Tarif {book} · {rule}"),
+        Cite::Contract { event, date, .. } => {
+            let what = match event {
+                ContractEvent::Start => "Vertragsbeginn",
+                ContractEvent::End => "Vertragsende",
+                ContractEvent::PlanChange => "Tarifwechsel",
             };
-            let (from, to) = (date("from"), date("to"));
-            out.push(Explained {
-                n: out.len() + 1,
-                product: g["product"].as_str().unwrap_or_default().to_owned(),
-                label: l["label"].as_str().unwrap_or_default().to_owned(),
-                period: if from == to {
-                    from
-                } else {
-                    format!("{from} – {to}")
-                },
-                amount: l["amount"]
-                    .as_str()
-                    .and_then(|a| a.parse().ok())
-                    .map(telco_core::money::eur)
-                    .unwrap_or_default(),
-                why: l["why"].as_str().unwrap_or_default().to_owned(),
-            });
+            let day = telco_core::period::parse_date(date)
+                .map_or_else(|_| date.clone(), telco_core::period::german);
+            format!("{what} {day}")
+        }
+        Cite::Usage { records } if records.len() == 1 => "1 Nutzungsdatensatz".into(),
+        Cite::Usage { records } => format!("{} Nutzungsdatensätze", records.len()),
+        Cite::Previous { month, charges } => {
+            format!("{} berechnete Position(en) für {month}", charges.len())
         }
     }
-    if let Some(n) = n {
-        out.retain(|l| l.n == n);
-        if out.is_empty() {
-            return Err(format!("Rechnung {id} hat keine Zeile {n}"));
-        }
+}
+
+/// The verdict in a few German words.
+#[must_use]
+pub fn verdict(b: &Briefing) -> String {
+    match &b.verdict {
+        Verdict::Confirmed => "nachgerechnet".into(),
+        Verdict::Unknown { missing } => format!("nicht bestätigt: {}", missing.german()),
     }
-    Ok((doc["number"].as_str().unwrap_or_default().to_owned(), out))
 }

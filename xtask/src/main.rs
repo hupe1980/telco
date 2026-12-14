@@ -434,6 +434,16 @@ pub fn check_cents(dir: &Path) -> Result<String, Vec<String>> {
 }
 
 /// Write a Markdown twin of every docs page at `docs/<page>.md` and
+/// The facts an answer engine should quote, ahead of the page list.
+const FACTS: &str = "\
+- Status: pre-1.0 and experimental; APIs can change between minor versions.
+- Licence: MIT OR Apache-2.0. Language: Rust 1.94+. Source: https://github.com/hupe1980/telco
+- Crates: telco-core (pure rating and contract dates), telco-events (CloudEvents catalogue), \
+telco-render (HTML, PDF/UA-1, PDF/A-3b, XRechnung, ZUGFeRD), telco (CLI), telco-service (service shell).
+- Every line of a sealed bill can be recomputed and explained with cited evidence; an AI model \
+never decides a charge, it may only word a checked reply draft.
+";
+
 /// `llms.txt` listing them, so a coding agent reads the docs without HTML.
 pub fn docs_md(site: &Path, public: &Path) -> Result<String, Vec<String>> {
     let content = site.join("content/docs");
@@ -499,12 +509,12 @@ pub fn docs_md(site: &Path, public: &Path) -> Result<String, Vec<String>> {
     }
     pages.sort();
     let mut llms = format!(
-        "# telco\n\n> {summary}\n\nEvery page also exists as Markdown at the same address with `.md`.\n\n## Docs\n\n"
+        "# telco\n\n> {summary}\n\n{FACTS}\nEvery page also exists as Markdown at the same address with `.md`.\n\n## Docs\n\n"
     );
     for (_, title, slug, desc) in &pages {
         let _ = writeln!(llms, "- [{title}](docs/{slug}.md): {desc}");
     }
-    llms.push_str("\n## Optional\n\n- [Source](https://github.com/hupe1980/telco): crates, services, price books\n");
+    llms.push_str("\n## Optional\n\n- [Source](https://github.com/hupe1980/telco): crates, services, price books\n- [Deutsch](de/): the home page in German\n");
     std::fs::write(public.join("llms.txt"), llms).map_err(|e| vec![e.to_string()])?;
     Ok(format!(
         "📄 docs-md: {} pages as Markdown, llms.txt written",
