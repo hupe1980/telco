@@ -1,6 +1,7 @@
 //! Assemble issued documents from the account-bound owner projections, with an action for this exact version.
 use serde::Serialize;
 use serde_json::Value;
+use telco_core::period::{Period, parse_date};
 use telco_service::problem::Problem;
 use uuid::Uuid;
 
@@ -49,6 +50,16 @@ fn document<'a>(
     })
 }
 
+/// The month names it: its number stands on no invoice the customer gets.
+fn month_title(bill: &Value) -> Result<String, Problem> {
+    let first = parse_date(field(bill, "period")?).map_err(|_| unavailable())?;
+    let word = match field(bill, "kind")? {
+        "final" => "Schlussabrechnung",
+        _ => "Abrechnung",
+    };
+    Ok(format!("{word} {}", Period::containing(first).german()))
+}
+
 fn billing_documents(b: &Value) -> Result<Vec<Document<'_>>, Problem> {
     let mut result = Vec::new();
     for d in entries(b, "bills")? {
@@ -56,7 +67,7 @@ fn billing_documents(b: &Value) -> Result<Vec<Document<'_>>, Problem> {
             d,
             "bill",
             field(d, "sealed_on")?,
-            format!("Rechnung {}", field(d, "number")?),
+            month_title(d)?,
             "Abrechnung",
             "?version=issued",
         )?);

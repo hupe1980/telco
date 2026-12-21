@@ -40,9 +40,7 @@ fn body(order: &str, approved: bool) -> String {
         "concluded_on": "2026-11-20",
         "customer": { "name": "Erika Mustermann", "street": "Hauptstr. 1", "postcode": "12345",
                       "city": "Kleinwalde", "consumer": true, "salutation": "sie" },
-        "account": { "invoice_email": "erika@example.org", "payment_method": "direct-debit",
-                     "mandate_reference": "MANDAT-0001", "mandate_signed_on": "2026-11-20",
-                     "iban": "DE02120300000000202051" },
+        "account": { "invoice_email": "erika@example.org" },
         "contract": contract,
         "subscriptions": [
             { "product": "Glasfaser 1000", "plan": "example-fibre@2026-11/glasfaser-1000" },

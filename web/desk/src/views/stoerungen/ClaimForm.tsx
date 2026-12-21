@@ -8,7 +8,7 @@ import { ClaimReceipt } from "./ClaimReceipt";
 
 type Intake = components["schemas"]["OutageIntake"];
 type Case = components["schemas"]["OutageCase"];
-const control = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-ink";
+const control = "mt-1 w-full rounded-control border border-control-edge bg-surface px-3 py-2 text-text";
 
 const utf8 = new TextEncoder();
 function referenceProblem(value: string) {
@@ -117,7 +117,7 @@ export function ClaimForm({ id, hasClaim }: { id: string; hasClaim: boolean }) {
 
   if (record.data || !request) {
     return (
-      <Card title={record.data ? "Eingangsbeleg" : undefined} tone={record.data ? "accent" : undefined}>
+      <Card title={record.data ? "Eingangsbeleg" : undefined} tone={record.data ? "done" : undefined}>
         {record.data && (
           <div role="status" tabIndex={-1} ref={focusReceipt} className="mb-3 grid gap-1">
             <p>Antrag erfasst.</p>
@@ -173,13 +173,13 @@ export function ClaimForm({ id, hasClaim }: { id: string; hasClaim: boolean }) {
             />
           </label>
           {gap && (
-            <p id="intake-time-gap" role="alert" className="text-sm">
+            <p id="intake-time-gap" role="alert" className="text-body">
               Diese Ortszeit gibt es in Berlin nicht. Prüfen Sie die Uhrzeit auf dem Originalbeleg.
             </p>
           )}
           {choices.length === 2 && (
             <fieldset className="grid gap-1">
-              <legend className="font-medium">
+              <legend className="font-semibold">
                 Diese Uhrzeit kommt zweimal vor. Welcher Eingang ist belegt?
               </legend>
               {choices.map((choice, index) => (
@@ -209,14 +209,14 @@ export function ClaimForm({ id, hasClaim }: { id: string; hasClaim: boolean }) {
             />
           </label>
           {referenceError && (
-            <p id="intake-reference-error" role="alert" className="text-sm">
+            <p id="intake-reference-error" role="alert" className="text-body">
               {referenceError}
             </p>
           )}
         </fieldset>
         {record.error && <Problem error={record.error} />}
         {submitted && (
-          <div role="status" className="text-sm">
+          <div role="status" className="text-body">
             <p>
               {conflict
                 ? "Zu dieser Nummer liegen andere Angaben vor. Prüfen Sie den Eingangsbeleg in der Fallliste."
@@ -224,7 +224,7 @@ export function ClaimForm({ id, hasClaim }: { id: string; hasClaim: boolean }) {
                   ? "Eingang unbestätigt. Senden Sie den Antrag erneut oder suchen Sie mit dieser Nummer in der Fallliste."
                   : "Antrag wird übermittelt …"}
             </p>
-            <p className="break-all font-mono">{request}</p>
+            <p className="break-all num">{request}</p>
           </div>
         )}
         {!conflict && (

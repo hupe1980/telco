@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const bill = {
   id: "latest",
-  number: "RE-2",
+  number: "UE-2026-000002",
   kind: "invoice",
   billing_account_id: "a",
   period: "2026-10",
@@ -22,7 +22,7 @@ const rule = {
 };
 
 const explanation = {
-  number: "RE-2",
+  number: "UE-2026-000002",
   lines: [
     {
       line: 1,
@@ -64,9 +64,9 @@ const explanation = {
 
 const comparison = {
   current: "latest",
-  number: "RE-2",
+  number: "UE-2026-000002",
   previous: "prior",
-  previous_number: "RE-1",
+  previous_number: "UE-2026-000001",
   seal: "a",
   previous_seal: "b",
   prices: "gross",
@@ -96,15 +96,14 @@ const comparison = {
 const base = {
   "/api/billd/bills/latest": bill,
   "/api/billd/billing-accounts/a/bills": [bill],
-  "/api/billd/bills/latest/html": { text: "<p>Rechnung</p>" },
   "/api/billd/bills/latest/explanation": explanation,
   "/api/billd/bills/latest/comparison": comparison,
 };
 
 it("answers „Warum?“ per line with evidence, and never guesses an unconfirmed one", async () => {
   const seen = serve(base);
-  open("/rechnungen/latest");
-  const lines = await screen.findByRole("list", { name: "Rechnungspositionen" });
+  open("/abrechnungen/latest");
+  const lines = await screen.findByRole("list", { name: "Abgerechnete Positionen" });
   expect(screen.getByText("1 von 2 nachgerechnet")).toBeVisible();
   const user = userEvent.setup();
   await user.click(within(lines).getByText("Glasfaser 1000"));
@@ -117,6 +116,16 @@ it("answers „Warum?“ per line with evidence, and never guesses an unconfirme
   expect(screen.getByText("Der Rabatt ist nach seinem letzten Monat ausgelaufen.")).toBeVisible();
   expect(screen.getByRole("table", { name: /Bruttodifferenz \+30,00/ })).toBeVisible();
   expect(seen.filter((p) => p.startsWith("/api/agentd/") && !p.includes("/drafts/"))).toEqual([]);
+});
+
+it("keeps the opened line in the address, so a link shows the same answer", async () => {
+  serve(base);
+  open("/abrechnungen/latest?warum=1");
+  const lines = await screen.findByRole("list", { name: "Abgerechnete Positionen" });
+  const evidence = within(lines).getByText(/Anteilig für 27 von 31 Tagen/);
+  expect(evidence).toBeVisible();
+  await userEvent.click(within(lines).getByText("Glasfaser 1000"));
+  await vi.waitFor(() => expect(evidence).not.toBeVisible());
 });
 
 it("shows an AI draft only as a labelled, checked draft to copy", async () => {
@@ -134,12 +143,12 @@ it("shows an AI draft only as a labelled, checked draft to copy", async () => {
       };
     return Response.json(state);
   });
-  open("/rechnungen/latest");
+  open("/abrechnungen/latest");
   const user = userEvent.setup();
-  const lines = await screen.findByRole("list", { name: "Rechnungspositionen" });
+  const lines = await screen.findByRole("list", { name: "Abgerechnete Positionen" });
   await user.click(within(lines).getByText("Glasfaser 1000"));
   await user.click(await screen.findByRole("button", { name: "Antwort entwerfen (KI)" }));
-  expect(await screen.findByText(/KI-Entwurf · jede Zahl stammt aus der Begründung/)).toBeVisible();
+  expect(await screen.findByText(/KI-Entwurf, von niemandem geprüft/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Entwurf kopieren" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /senden/i })).toBeNull();
 });
@@ -149,18 +158,18 @@ it("withholds a draft that names a number the briefing does not hold", async () 
     ...base,
     "/api/agentd/drafts/latest/1": { status: "withheld", value: "28", briefing: explanation.lines[0] },
   });
-  open("/rechnungen/latest");
+  open("/abrechnungen/latest");
   const user = userEvent.setup();
-  const lines = await screen.findByRole("list", { name: "Rechnungspositionen" });
+  const lines = await screen.findByRole("list", { name: "Abgerechnete Positionen" });
   await user.click(within(lines).getByText("Glasfaser 1000"));
   expect(await screen.findByText(/Die Zahl „28“ steht nicht in der Begründung/)).toBeVisible();
 });
 
 it("shows no draft control when no drafter is configured", async () => {
   serve(base);
-  open("/rechnungen/latest");
+  open("/abrechnungen/latest");
   const user = userEvent.setup();
-  const lines = await screen.findByRole("list", { name: "Rechnungspositionen" });
+  const lines = await screen.findByRole("list", { name: "Abgerechnete Positionen" });
   await user.click(within(lines).getByText("Glasfaser 1000"));
   expect(await screen.findByText(/27 von 31 Tagen/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Antwort entwerfen (KI)" })).toBeNull();

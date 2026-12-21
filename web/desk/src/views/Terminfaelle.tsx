@@ -1,9 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import type { components } from "../api/accountingd.gen";
-import { ApiError, accountingd, contractd, ok } from "../api/client";
+import { contractd, ok } from "../api/client";
 import { date, eur } from "../lib/format";
-import { Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
+import { action, Badge, Button, Card, Empty, Loading, Page, Problem, Status } from "../ui/bits";
 import {
   type Case,
   calledOff,
@@ -25,9 +24,7 @@ const states = {
 function StateBadge({ state }: { state: Case["state"] }) {
   return (
     <Badge
-      tone={
-        state === "review" ? "warn" : state === "approved" ? "ok" : state === "proposed" ? "accent" : "muted"
-      }
+      tone={state === "approved" ? "done" : state === "review" || state === "proposed" ? "info" : undefined}
     >
       {states[state]}
     </Badge>
@@ -50,10 +47,7 @@ export function Terminfaelle() {
       title="Terminfälle"
       lead="Service- und Installationstermine prüfen und Entschädigungen freigeben."
       actions={
-        <Link
-          className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-paper"
-          to="/terminfaelle/neu"
-        >
+        <Link className={action.primary} to="/terminfaelle/neu">
           Terminfall eröffnen
         </Link>
       }
@@ -66,17 +60,17 @@ export function Terminfaelle() {
         <Empty>Es liegen keine Terminfälle vor.</Empty>
       ) : (
         <Card title="Fallliste">
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-separator">
             {list.data.pages.flat().map((item) => (
               <li key={item.id}>
                 <Link
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-1 py-3 hover:bg-soft"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-control px-1 py-3 hover:bg-fill"
                   to="/terminfaelle/$id"
                   params={{ id: item.id }}
                 >
                   <div className="grid min-w-0 gap-1">
                     <span className="font-semibold text-accent">{item.tariff_reference}</span>
-                    <span className="break-all font-mono text-xs text-muted">{item.id}</span>
+                    <span className="break-all num text-callout text-text-2">{item.id}</span>
                   </div>
                   <div className="flex items-center gap-3">
                     {item.amount && <strong>{eur(item.amount)}</strong>}
@@ -99,36 +93,21 @@ export function Terminfaelle() {
   );
 }
 
-function CreditStatus({ id }: { id: string }) {
-  const credit = useQuery({
-    queryKey: ["appointment-credit", id],
-    queryFn: async () => {
-      try {
-        return await ok<components["schemas"]["CompensationReceipt"]>(
-          "accountingd",
-          accountingd.GET("/appointment-credits/{id}", { params: { path: { id } } }),
-        );
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return null;
-        throw e;
-      }
-    },
-    refetchInterval: (query) => (query.state.data === null ? 5000 : false),
-    retry: false,
-  });
+/** Whether the approved credit has reached the account system. */
+function CreditStatus({ item }: { item: Case }) {
   return (
-    <Card title="Buchung">
-      {credit.error ? (
-        <Problem error={credit.error} />
-      ) : credit.isPending ? (
-        <Loading what="Buchungsstatus" />
-      ) : credit.data ? (
+    <Card title="Gutschrift">
+      {item.booking_status === "posted" ? (
         <>
-          <p className="font-semibold">{eur(credit.data.amount)} gutgeschrieben</p>
-          <p className="break-all font-mono text-sm text-muted">{credit.data.reference}</p>
+          <p className="font-semibold">{eur(item.amount ?? "0")} an das Kontosystem übergeben</p>
+          <p className="break-all num text-body text-text-2">{item.reference}</p>
         </>
       ) : (
-        <p role="status">Freigegeben. Die Buchung im Journal steht aus.</p>
+        <p role="status">
+          {item.booking_status === "unavailable"
+            ? "Freigegeben. Der Stand im Kontosystem ist derzeit nicht abrufbar."
+            : "Freigegeben. Das Kontosystem hat die Gutschrift noch nicht angenommen."}
+        </p>
       )}
     </Card>
   );
@@ -140,20 +119,20 @@ function EvidenceList({ item }: { item: Case }) {
       {!item.evidence.length ? (
         <p>Es wurden noch keine Nachweise erfasst.</p>
       ) : (
-        <ol className="divide-y divide-line">
+        <ol className="divide-y divide-separator">
           {item.evidence.map((e) => (
             <li key={JSON.stringify([e.actor, e.source, e.id])} className="grid gap-1 py-3 first:pt-0">
               <h3 className="font-semibold">
                 {names[e.kind]} · {date(e.data.on)}
               </h3>
-              {e.data.performer && <p className="break-words text-sm">{e.data.performer}</p>}
+              {e.data.performer && <p className="break-words text-body">{e.data.performer}</p>}
               {(e.data.from || e.data.until) && (
-                <p className="text-sm">
+                <p className="text-body">
                   Zeitfenster: {e.data.from ?? "offen"} – {e.data.until ?? "offen"} Uhr
                 </p>
               )}
               {e.kind === "called-off" && (
-                <p className="text-sm">
+                <p className="text-body">
                   Abgesagt durch {e.data.by ? cancellers[e.data.by] : "unbekannt"}
                   {e.data.cancelled_at ? (
                     <>
@@ -166,30 +145,30 @@ function EvidenceList({ item }: { item: Case }) {
                 </p>
               )}
               {e.data.half_day && (
-                <p className="text-sm">
+                <p className="text-body">
                   Zeitfenster: {e.data.half_day === "morning" ? "vormittags" : "nachmittags"}
                 </p>
               )}
               {e.data.responsible && (
-                <p className="text-sm">Gemeldete Verantwortung: {parties[e.data.responsible]}</p>
+                <p className="text-body">Gemeldete Verantwortung: {parties[e.data.responsible]}</p>
               )}
-              {e.data.disputed && <p className="text-sm font-semibold text-warn">Verantwortung strittig</p>}
-              {e.data.reason && <p className="break-words text-sm">{e.data.reason}</p>}
-              <details className="text-sm text-muted">
+              {e.data.disputed && <Status tone="critical">Verantwortung strittig</Status>}
+              {e.data.reason && <p className="break-words text-body">{e.data.reason}</p>}
+              <details className="text-body text-text-2">
                 <summary className="cursor-pointer">Herkunft des Nachweises</summary>
                 <p className="break-all">
                   Erfasst am {date(e.recorded_on)} · Quelle: {e.source} · Schlüssel: {e.actor}
                 </p>
                 <p className="break-all">
-                  Meldungstyp: <span className="font-mono">{e.type}</span>
+                  Meldungstyp: <span className="num">{e.type}</span>
                   {e.data.appointment && (
                     <>
                       {" "}
-                      · Besuch beim Absender: <span className="font-mono">{e.data.appointment}</span>
+                      · Besuch beim Absender: <span className="num">{e.data.appointment}</span>
                     </>
                   )}
                 </p>
-                <p className="break-all font-mono">{e.id}</p>
+                <p className="break-all num">{e.id}</p>
               </details>
             </li>
           ))}
@@ -206,6 +185,8 @@ export function Terminfall() {
     queryKey: ["appointment-case", id],
     queryFn: () =>
       ok<Case>("contractd", contractd.GET("/appointment-cases/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) =>
+      query.state.data?.approved_on && query.state.data.booking_status !== "posted" ? 5000 : false,
     retry: false,
   });
   const update = (item: Case) => {
@@ -234,13 +215,13 @@ export function Terminfall() {
       ) : (
         <>
           <Card title={item.tariff_reference} aside={<StateBadge state={item.state} />}>
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <dl className="grid gap-3 text-body sm:grid-cols-2">
               <div>
-                <dt className="text-muted">Vertraglicher Monatspreis</dt>
+                <dt className="text-text-2">Vertraglicher Monatspreis</dt>
                 <dd>{eur(item.monthly_fee)}</dd>
               </div>
               <div>
-                <dt className="text-muted">Abrechnungskonto</dt>
+                <dt className="text-text-2">Abrechnungskonto</dt>
                 <dd>
                   <Link
                     className="break-all text-accent underline"
@@ -252,21 +233,21 @@ export function Terminfall() {
                 </dd>
               </div>
               <div>
-                <dt className="text-muted">Besuchs-ID</dt>
-                <dd className="break-all font-mono">{item.id}</dd>
+                <dt className="text-text-2">Besuchs-ID</dt>
+                <dd className="break-all num">{item.id}</dd>
               </div>
               <div>
-                <dt className="text-muted">Anschluss-ID</dt>
-                <dd className="break-all font-mono">{item.subscription}</dd>
+                <dt className="text-text-2">Anschluss-ID</dt>
+                <dd className="break-all num">{item.subscription}</dd>
               </div>
               <div>
-                <dt className="text-muted">Eröffnet</dt>
+                <dt className="text-text-2">Eröffnet</dt>
                 <dd>
                   {date(item.registered_on)} · {item.registered_by}
                 </dd>
               </div>
               <div>
-                <dt className="text-muted">Meldeschlüssel</dt>
+                <dt className="text-text-2">Meldeschlüssel</dt>
                 <dd>{item.sender}</dd>
               </div>
             </dl>
@@ -282,10 +263,10 @@ export function Terminfall() {
                       : "Voraussetzungen für eine Terminentschädigung fehlen"}
                   </p>
                   {item.decision.incident_on && (
-                    <p className="text-sm">Besuchstag: {date(item.decision.incident_on)}</p>
+                    <p className="text-body">Besuchstag: {date(item.decision.incident_on)}</p>
                   )}
                   <p className="my-2 break-words">{item.decision.reason}</p>
-                  <p className="text-sm text-muted">
+                  <p className="text-body text-text-2">
                     Entschieden am {date(item.decision.decided_on)} durch {item.decision.actor}
                   </p>
                 </Card>
@@ -295,10 +276,9 @@ export function Terminfall() {
               {item.amount && (
                 <Card
                   title={item.state === "approved" ? "Freigegebene Entschädigung" : "Entschädigungsvorschlag"}
-                  tone="accent"
                 >
-                  <p className="text-2xl font-semibold">{eur(item.amount)}</p>
-                  <p className="mb-3 text-sm">
+                  <p className="text-title1 font-semibold">{eur(item.amount)}</p>
+                  <p className="mb-3 text-body">
                     {item.rule === "DE-TKG-58-4-appointment" ? (
                       <>
                         20 % von {eur(item.monthly_fee)} Monatspreis, mindestens 10,00 € je versäumtem Termin
@@ -308,9 +288,9 @@ export function Terminfall() {
                       <>§ 58 Abs. 4 TKG · Monatspreis {eur(item.monthly_fee)}</>
                     )}
                   </p>
-                  {item.rule && <p className="break-all font-mono text-xs text-muted">{item.rule}</p>}
+                  {item.rule && <p className="break-all num text-callout text-text-2">{item.rule}</p>}
                   {item.approved_on && (
-                    <p className="mt-3 text-sm">
+                    <p className="mt-3 text-body">
                       Freigegeben am {date(item.approved_on)} durch {item.approved_by}
                     </p>
                   )}
@@ -329,7 +309,7 @@ export function Terminfall() {
                 </Card>
               )}
               {item.state === "approved" ? (
-                <CreditStatus id={id} />
+                <CreditStatus item={item} />
               ) : (
                 <>
                   {item.state === "review" && <DecisionForm item={item} update={update} />}

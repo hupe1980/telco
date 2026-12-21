@@ -1,5 +1,5 @@
 +++
 title = "Tariff playground"
-description = "Explore fibre discounts, mobile allowances and business VAT. Inspect the invoice and download a golden test for the matching price book."
+description = "Rate fibre discounts, mobile allowances and business VAT in the browser, read why each line costs what it does and download a golden test."
 template = "playground.html"
 +++

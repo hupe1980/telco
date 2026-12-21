@@ -44,13 +44,14 @@ const calledOffAt = new Intl.DateTimeFormat("de-DE", {
 export function calledOff(instant: string) {
   return calledOffAt.format(new Date(instant));
 }
-const input = "w-full min-w-0 rounded-lg border border-line bg-raise px-3 py-2 text-ink";
+const input =
+  "w-full min-w-0 rounded-control border border-control-edge bg-surface-raised px-3 py-2 text-text";
 const uuidPattern = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 function Control({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
   const id = useId();
   return (
-    <div className="grid content-start gap-1 text-sm">
+    <div className="grid content-start gap-1 text-body">
       <label htmlFor={id}>{label}</label>
       {cloneElement(children, { id })}
     </div>
@@ -122,7 +123,7 @@ export function NeuerTerminfall() {
               required
             />
           </Control>
-          <p className="text-sm text-muted" id="visit-help">
+          <p className="text-body text-text-2" id="visit-help">
             Für eine externe Meldung die vereinbarte Besuchs-ID übernehmen. Für eine manuelle Erfassung ist
             eine ID vorbelegt.
           </p>
@@ -280,7 +281,7 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
                 <input type="datetime-local" name="at" className={input} />
               </Control>
             </div>
-            <p className="text-sm text-muted">
+            <p className="text-body text-text-2">
               Eine Absage durch Anbieter oder ausführende Firma am zuletzt vereinbarten Besuchstag gilt als
               versäumter Termin (§ 58 Abs. 4 TKG). Fehlen Absender oder Zeitpunkt, ist der Fall zu prüfen.
             </p>
@@ -298,7 +299,7 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
                 ))}
               </select>
             </Control>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-body">
               <input type="checkbox" name="disputed" />
               Verantwortung ist strittig
             </label>
@@ -306,7 +307,7 @@ export function EvidenceForm({ id, update }: { id: string; update: (item: Case) 
         )}
         {mutation.error && <Problem error={mutation.error} />}
         {mutation.isSuccess && (
-          <p role="status" className="text-sm text-muted">
+          <p role="status" className="text-body text-text-2">
             Nachweis gespeichert.
           </p>
         )}
@@ -340,7 +341,7 @@ export function DecisionForm({ item, update }: { item: Case; update: (item: Case
     onSuccess: update,
   });
   return (
-    <Card title="Verantwortung klären" tone="warn">
+    <Card title="Verantwortung klären" tone="info">
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -349,14 +350,14 @@ export function DecisionForm({ item, update }: { item: Case; update: (item: Case
         }}
       >
         {item.evidence.some((report) => report.data.responsible === "nobody") && (
-          <p className="text-sm">
+          <p className="text-body">
             Der Bericht nennt weder den Anbieter noch den Kunden als Verursacher. Prüfen Sie anhand der
             Nachweise, wer den vereinbarten Termin versäumt hat und ob der Kunde das Versäumnis zu vertreten
             hat.
           </p>
         )}
         {item.evidence.some((report) => report.kind === "called-off") && (
-          <p className="text-sm">
+          <p className="text-body">
             Der Termin wurde abgesagt. Prüfen Sie, wer ihn abgesagt hat, wann und ob die Absage den zuletzt
             vereinbarten Besuchstag betrifft. Hat der Kunde abgesagt, entsteht kein Anspruch.
           </p>

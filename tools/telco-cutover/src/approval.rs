@@ -15,7 +15,6 @@ pub struct Approval {
     validated_at_epoch: i64,
     pub target_database: String,
     pub destination_id: String,
-    pub ledger_id: String,
     pub approved_by: String,
     variances: Vec<Variance>,
 }
@@ -40,14 +39,13 @@ impl Approval {
         register_digest: &str,
         target_database: String,
         destination_id: String,
-        ledger_id: String,
         approved_by: String,
     ) -> Result<Self, Failure> {
-        if [&target_database, &ledger_id, &approved_by]
+        if [&target_database, &approved_by]
             .into_iter()
             .any(|v| v.trim().is_empty() || v.len() > 200 || v.chars().any(char::is_control))
         {
-            return Err("Zieldatenbank, Buch und Freigebender sind erforderlich.".into());
+            return Err("Zieldatenbank und Freigebender sind erforderlich.".into());
         }
         let mut variances = Vec::new();
         for invoice in run.report()["invoices"]
@@ -83,14 +81,13 @@ impl Approval {
             }
         }
         Ok(Self {
-            format: "telco.cutover-approval.v2".to_owned(),
+            format: "telco.cutover-approval.v3".to_owned(),
             snapshot_digest: run.digest().to_owned(),
             report_digest: run.report_digest().to_owned(),
             register_digest: register_digest.to_owned(),
             validated_at_epoch: telco_service::clock::unix_seconds(),
             target_database,
             destination_id,
-            ledger_id,
             approved_by,
             variances,
         })
@@ -105,7 +102,6 @@ impl Approval {
             register_digest,
             self.target_database.clone(),
             self.destination_id.clone(),
-            self.ledger_id.clone(),
             self.approved_by.clone(),
         )?;
         if self.validated_at_epoch <= 0 || self.validated_at_epoch > expected.validated_at_epoch {

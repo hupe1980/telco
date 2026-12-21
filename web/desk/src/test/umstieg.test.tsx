@@ -91,7 +91,7 @@ it("rejects an input package and clears the preceding comparison", async () => {
   const picker = await screen.findByLabelText(/Lokalen JSON-Bericht/);
   await userEvent.upload(picker, file(report));
   await screen.findByText("Laufergebnis");
-  await userEvent.upload(picker, file({ format: "telco.migration.v1", account: "sensitive-invalid-id" }));
+  await userEvent.upload(picker, file({ format: "telco.migration.v2", account: "sensitive-invalid-id" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Erwartet wird ein Schattenlaufbericht");
   expect(screen.queryByText(/sensitive-invalid-id|Laufergebnis/)).toBeNull();
 });

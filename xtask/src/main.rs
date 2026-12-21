@@ -439,8 +439,10 @@ const FACTS: &str = "\
 - Status: pre-1.0 and experimental; APIs can change between minor versions.
 - Licence: MIT OR Apache-2.0. Language: Rust 1.94+. Source: https://github.com/hupe1980/telco
 - Crates: telco-core (pure rating and contract dates), telco-events (CloudEvents catalogue), \
-telco-render (HTML, PDF/UA-1, PDF/A-3b, XRechnung, ZUGFeRD), telco (CLI), telco-service (service shell).
-- Every line of a sealed bill can be recomputed and explained with cited evidence; an AI model \
+telco-render (letters and call itemisations: HTML, PDF/UA-1, PDF/A-3b), telco (CLI), telco-service (service shell).
+- telco rates and explains; the account system (konto, or one that takes the same signed handover) \
+issues the invoice, keeps the account and collects the money.
+- Every line of a closed month can be recomputed and explained with cited evidence; an AI model \
 never decides a charge, it may only word a checked reply draft.
 ";
 
@@ -803,9 +805,9 @@ mod estate_tests {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p)).unwrap()
     }
 
-    /// The base demo exposes the Desk and the scoped customer API on loopback.
+    /// The base demo exposes the Desk, the scoped customer API and konto on loopback.
     #[test]
-    fn the_demo_publishes_its_two_loopback_entries() {
+    fn the_demo_publishes_only_loopback_entries() {
         let compose = read("compose.yaml");
         let mut ports = Vec::new();
         let mut service = "";
@@ -828,12 +830,37 @@ mod estate_tests {
                     "desk",
                     r#"- "${TELCO_BIND:-127.0.0.1}:${TELCO_PORT:-9400}:9400""#
                 ),
+                ("konto", r#"- "127.0.0.1:${TELCO_KONTO_PORT:-9409}:8080""#),
                 (
                     "portald",
                     r#"- "127.0.0.1:${TELCO_PORTAL_PORT:-9406}:9406""#
                 ),
             ]
         );
+    }
+
+    /// The account system uses credentials from the repository in the demo and in
+    /// development: loopback only, and the same image by digest in both.
+    #[test]
+    fn the_local_account_system_is_pinned_and_loopback_only() {
+        let images = ["compose.yaml", "deploy/dev/compose.yaml"].map(|f| {
+            let compose = read(f);
+            assert!(
+                compose
+                    .lines()
+                    .filter(|l| l.contains("TELCO_KONTO_PORT"))
+                    .all(|l| l.trim().starts_with(r#"- "127.0.0.1:"#)),
+                "{f}"
+            );
+            compose
+                .lines()
+                .find(|l| l.contains("/konto-kontod"))
+                .expect("konto runs beside telco")
+                .trim()
+                .to_owned()
+        });
+        assert!(images[0].contains("@sha256:"), "{}", images[0]);
+        assert_eq!(images[0], images[1]);
     }
 
     /// The image runs as a non-root user on a distroless base without a shell.
@@ -858,48 +885,46 @@ mod estate_tests {
         }
     }
 
-    /// The proof lanes run only verified tools: every download has a pinned SHA-256 and
-    /// goes through `fetch`, which compares before anything runs; veraPDF is pinned by
-    /// digest; every `java -jar` runs a fetched file.
+    /// telco issues no invoice and keeps no accounts: nothing may send a reader to the
+    /// service, settings or guides that once did.
     #[test]
-    fn the_proof_lanes_run_only_pinned_tools() {
+    fn nothing_names_the_former_ledger() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let gone = [
+            ["account", "ingd"].concat(),
+            ["TELCO_INVOICE_", "ISSUER"].concat(),
+            ["TELCO_", "ACCOUNTS"].concat(),
+            ["TELCO_", "ACCOUNTING_URL"].concat(),
+            ["docs/invoice-", "issuer"].concat(),
+        ];
+        let mut found = Vec::new();
+        for file in super::tracked_files(&root) {
+            if file.ends_with("CHANGELOG.md") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            for name in &gone {
+                if text.contains(name.as_str()) {
+                    found.push(format!("{}: {name}", file.display()));
+                }
+            }
+        }
+        assert!(found.is_empty(), "{found:#?}");
+    }
+
+    /// The proof runs veraPDF pinned by digest and downloads nothing itself.
+    #[test]
+    fn the_proof_runs_only_a_pinned_tool() {
         let script = read("scripts/proof.sh");
-        let urls: Vec<&str> = script
+        let digest = script
             .lines()
-            .filter_map(|l| l.split_once("_URL=").map(|(name, _)| name))
-            .collect();
-        assert_eq!(urls.len(), 3, "KoSIT, the XRechnung configuration, Mustang");
-        for name in &urls {
-            let sha = script
-                .lines()
-                .find_map(|l| l.strip_prefix(&format!("{name}_SHA=")))
-                .unwrap_or_else(|| panic!("{name} has no pinned SHA-256"));
-            assert!(
-                sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()),
-                "{name}_SHA"
-            );
-            assert!(
-                script.contains(&format!("fetch \"${name}_URL\" \"${name}_SHA\"")),
-                "{name} is not fetched through the verifying fetch"
-            );
-        }
-        assert!(
-            script.contains(r#"[ "$got" = "$want" ] || { rm -f "$file"; fail"#),
-            "fetch must refuse a mismatch"
-        );
-        let verified = script.find("tools verified").unwrap();
-        let first_java = script.find("java -").unwrap();
-        assert!(verified < first_java, "a tool runs before it is verified");
-        for l in script.lines().filter(|l| l.contains("java -jar")) {
-            assert!(
-                l.contains("java -jar \"$kosit\"") || l.contains("java -jar \"$mustang\""),
-                "{l}"
-            );
-        }
-        assert!(
-            script.contains("VERAPDF=verapdf/cli@sha256:"),
-            "veraPDF by digest"
-        );
+            .find_map(|l| l.strip_prefix("VERAPDF=verapdf/cli@sha256:"))
+            .and_then(|l| l.split_whitespace().next())
+            .expect("veraPDF by digest");
+        assert!(digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(!script.contains("curl") && !script.contains("java -"));
     }
 
     /// The playground writes text, never markup, and caps what a share link may expand to.

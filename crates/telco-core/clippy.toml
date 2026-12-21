@@ -14,4 +14,4 @@ disallowed-methods = [
 ]
 
 # German legal and payment terms read as words, not code.
-doc-valid-idents = ["..", "UStG", "GiroCode", "XRechnung", "ZUGFeRD", "OpenAPI", "PostgreSQL"]
+doc-valid-idents = ["..", "UStG", "GiroCode", "OpenAPI", "PostgreSQL"]

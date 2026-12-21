@@ -9,8 +9,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use telco_core::{money, period, rules};
 use telco_service::{
     auth::{Caller, Role},
+    compensation::CompensationAward,
     facts::{Change, Payload, record},
-    finance::CompensationAward,
     problem::Problem,
 };
 use time::Date;
@@ -101,6 +101,12 @@ pub(super) struct Case {
     amount: Option<Decimal>,
     #[sqlx(skip)]
     rule: Option<String>,
+    /// Where an approved credit stands at the account system. Asked only for one case.
+    #[sqlx(skip)]
+    booking_status: Option<&'static str>,
+    /// The name the account system knows the credit by.
+    #[sqlx(skip)]
+    reference: Option<String>,
 }
 
 fn dates_for(reports: &[Value], kind: &str) -> std::collections::BTreeSet<String> {
@@ -376,8 +382,19 @@ pub(super) async fn list(
     Ok(Json(rows.into_iter().map(Case::assessed).collect()))
 }
 pub(super) async fn get(State(s): State<AppState>, Id(id): Id) -> Result<Json<Case>, Problem> {
-    let mut c = s.pool.acquire().await?;
-    Ok(Json(load(&mut c, id).await?))
+    let mut case = load(&mut *s.pool.acquire().await?, id).await?;
+    if case.approved_on.is_some() {
+        let answer = match &s.billing {
+            Some(peer) => peer.accepted(&awarded(&s, id).await?).await,
+            None => Err(()),
+        };
+        (case.booking_status, case.reference) = match answer {
+            Ok(Some(reference)) => (Some("posted"), Some(reference)),
+            Ok(None) => (Some("pending"), None),
+            Err(()) => (Some("unavailable"), None),
+        };
+    }
+    Ok(Json(case))
 }
 
 /// A `CloudEvent` carrying field evidence. Routed by `dataschema`, never by `type`; other
@@ -806,6 +823,9 @@ pub(super) async fn award(
     State(s): State<AppState>,
     Id(id): Id,
 ) -> Result<Json<CompensationAward>, Problem> {
+    Ok(Json(awarded(&s, id).await?))
+}
+async fn awarded(s: &AppState, id: Uuid) -> Result<CompensationAward, Problem> {
     let (subscription, account, amount, approved_on, rule): (Uuid, Uuid, Decimal, Date, String) =
         sqlx::query_as(
             "SELECT c.subscription,c.account,a.amount,a.approved_on,a.rule
@@ -815,14 +835,14 @@ pub(super) async fn award(
         .fetch_optional(&s.pool)
         .await?
         .ok_or_else(missing)?;
-    Ok(Json(CompensationAward {
+    Ok(CompensationAward {
         id,
         subscription,
         account,
         amount,
         approved_on,
         rule,
-    }))
+    })
 }
 
 #[cfg(test)]

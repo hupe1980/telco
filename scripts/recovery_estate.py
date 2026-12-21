@@ -14,14 +14,17 @@ from datetime import date
 from pathlib import Path
 from uuid import UUID
 
+from recovery_handover import RECEIVER
+
 PORTS = {
     "contractd": 9401,
-    "accountingd": 9404,
     "billd": 9402,
     "usaged": 9403,
     "chargingd": 9405,
     "portald": 9406,
 }
+# Stands in for the account system; the probe can ask what it received.
+RECEIVER_PORT = 8080
 LABEL = "dev.telco.recovery.owner"
 DATA = "/var/lib/postgresql/data"
 ISOLATED = "com.docker.network.bridge.gateway_mode_ipv4"
@@ -124,7 +127,8 @@ class Estate:
                 "reply-delivery",
                 "charging",
                 "charging-client",
-                "finance",
+                "outage-receipt",
+                "handoff",
                 "inbox",
                 "webhook",
             )
@@ -368,6 +372,14 @@ class Estate:
             self.fixture_sql(
                 "".join(EXTENSION.findall((ROOT / "deploy/postgres/init.sql").read_text()))
             )
+        if "receiver" not in self.ids:
+            self._create(
+                "receiver",
+                self.helper_image,
+                [],
+                ["python", "-c", RECEIVER],
+                ["--read-only", "--cap-drop", "ALL"],
+            )
         for svc in PORTS:
             self.start_worker(svc)
 
@@ -438,10 +450,9 @@ class Estate:
         r = self.roles
         roles = {
             "contractd": ["booking"],
-            "accountingd": ["booking", "charging", "finance"],
-            "billd": ["mediation", "reviewer", "reply-delivery", "charging", "finance"],
+            "billd": ["mediation", "reviewer", "reply-delivery", "charging", "outage-receipt"],
             "usaged": ["switch"],
-            "chargingd": ["charging-client"],
+            "chargingd": ["charging-client", "booking"],
         }[name]
         api = [f"desk operator {r['operator']}"] + [
             f"{role} {role} {r[role]}" for role in roles
@@ -452,18 +463,24 @@ class Estate:
             TELCO_API_KEYS="; ".join(api),
             TELCO_WEBHOOK_KEY=r["webhook"],
             TELCO_CLOCK="test:" + day,
-            TELCO_OPERATOR="deploy/operator.example.toml",
             TELCO_DATABASE_URL=db(name + "_app"),
             TELCO_MIGRATION_URL=db(name + "_owner"),
         )
         if name == "contractd":
             base.update(
+                TELCO_OPERATOR="deploy/operator.example.toml",
+                TELCO_BILLD_URL="http://billd:9402",
+                TELCO_BILLD_TOKEN=r["outage-receipt"],
                 TELCO_SUBSCRIBERS="billd=http://billd:9402/inbox",
                 TELCO_SUBSCRIBER_BILLD_SECRET=r["inbox"],
             )
         if name == "billd":
             base.update(
-                TELCO_ACCOUNTING_URL="http://accountingd:9404",
+                TELCO_CHARGING_URL="http://chargingd:9405",
+                TELCO_HANDOFF_URL=f"http://receiver:{RECEIVER_PORT}/v1",
+                TELCO_HANDOFF_SECRET="whsec_"
+                + base64.b64encode(bytes.fromhex(r["handoff"])).decode(),
+                TELCO_HANDOFF_TOKEN=r["handoff"],
                 TELCO_BOOKING_TOKEN=r["booking"],
                 TELCO_SOURCE_URL="http://contractd:9401",
                 TELCO_SOURCE_TOKEN=r["operator"],
@@ -481,7 +498,6 @@ class Estate:
             )
         if name == "chargingd":
             base.update(
-                TELCO_ACCOUNTING_URL="http://accountingd:9404",
                 TELCO_BILLD_URL="http://billd:9402",
                 TELCO_CHARGING_TOKEN=r["charging"],
                 TELCO_PRICEBOOKS="pricebooks",
@@ -510,7 +526,8 @@ class Estate:
         *,
         content_type="application/json",
     ):
-        if service not in PORTS or not path.startswith("/") or path.startswith("//"):
+        port = RECEIVER_PORT if service == "receiver" else PORTS.get(service)
+        if port is None or not path.startswith("/") or path.startswith("//"):
             raise EstateError("http-path")
         if body is not None and not isinstance(body, bytes):
             body = json.dumps(body).encode()
@@ -518,7 +535,7 @@ class Estate:
         if role is not None:
             headers["Authorization"] = "Bearer " + self.roles[role]
         args = {
-            "url": f"http://{service}:{PORTS[service]}{path}",
+            "url": f"http://{service}:{port}{path}",
             "method": method,
             "headers": headers,
             "body": None if body is None else base64.b64encode(body).decode(),

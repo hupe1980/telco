@@ -30,10 +30,6 @@ pub struct Package {
     pub prior_charges: Vec<BillCharge>,
     pub invoices: Vec<Invoice>,
     pub cutover_history: Option<CutoverHistory>,
-    pub open_items: Vec<OpenItem>,
-    pub mandates: Vec<Mandate>,
-    pub opening_balances: Vec<OpeningBalance>,
-    pub number_series: Vec<NumberSeries>,
 }
 
 #[derive(Deserialize)]
@@ -243,44 +239,6 @@ pub struct LegacyLine {
     pub gross: Decimal,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OpenItem {
-    pub id: String,
-    pub account: String,
-    #[serde(with = "dec_str")]
-    pub amount: Decimal,
-    pub dunning_level: u8,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Mandate {
-    pub id: String,
-    pub account: String,
-    pub reference: String,
-    #[serde(with = "date_str")]
-    pub signed_on: Date,
-    pub sequence: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OpeningBalance {
-    pub account: String,
-    #[serde(with = "dec_str")]
-    pub amount: Decimal,
-    #[serde(with = "dec_str")]
-    pub residual: Decimal,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NumberSeries {
-    pub series: String,
-    pub next: i64,
-}
-
 #[derive(Debug, Serialize)]
 pub struct Issue {
     pub record: &'static str,
@@ -376,7 +334,7 @@ impl Package {
             checks.reject("package", "", "records", "limit");
             return Err(checks.issues);
         }
-        if self.format != "telco.migration.v1" {
+        if self.format != "telco.migration.v2" {
             checks.reject("package", "", "format", "unsupported");
         }
         for (field, value) in [("source", &self.source), ("snapshot", &self.snapshot)] {
@@ -409,7 +367,6 @@ impl Package {
         let books = self.books(&mut checks);
         self.agreements(&accounts, &books, &mut checks);
         self.documents(&accounts, &mut checks);
-        self.finance(&accounts, &mut checks);
         if checks.issues.is_empty() {
             Ok(books)
         } else {
@@ -425,10 +382,6 @@ impl Package {
             + self.invoices.len()
             + self.usage.len()
             + self.prior_charges.len()
-            + self.open_items.len()
-            + self.mandates.len()
-            + self.opening_balances.len()
-            + self.number_series.len()
             + self.invoices.iter().map(|i| i.lines.len()).sum::<usize>()
             + self
                 .subscriptions
@@ -707,121 +660,6 @@ impl Package {
             }
         }
     }
-
-    fn finance(&self, accounts: &BTreeSet<&str>, checks: &mut Checks) {
-        checks.ids("open-item", self.open_items.iter().map(|i| &i.id));
-        let mut balances = BTreeMap::<&str, Decimal>::new();
-        for i in &self.open_items {
-            checks.reference(
-                "open-item",
-                &i.id,
-                "account",
-                accounts.contains(i.account.as_str()),
-            );
-            if checks.money("open-item", &i.id, "amount", i.amount) {
-                *balances.entry(&i.account).or_default() += i.amount;
-            }
-            if i.dunning_level > 0 && i.amount <= Decimal::ZERO {
-                checks.reject(
-                    "open-item",
-                    &i.id,
-                    "dunning_level",
-                    "nonpositive-dunned-item",
-                );
-            }
-        }
-        let submitted = checks.ids(
-            "opening-balance",
-            self.opening_balances.iter().map(|b| &b.account),
-        );
-        for b in &self.opening_balances {
-            checks.reference(
-                "opening-balance",
-                &b.account,
-                "account",
-                accounts.contains(b.account.as_str()),
-            );
-            let amount_ok = checks.money("opening-balance", &b.account, "amount", b.amount);
-            let residual_ok = checks.money("opening-balance", &b.account, "residual", b.residual);
-            if amount_ok
-                && residual_ok
-                && balances
-                    .get(b.account.as_str())
-                    .copied()
-                    .unwrap_or_default()
-                    + b.residual
-                    != b.amount
-            {
-                checks.reject(
-                    "opening-balance",
-                    &b.account,
-                    "amount",
-                    "open-item-control-mismatch",
-                );
-            }
-        }
-        for missing in accounts.difference(&submitted) {
-            checks.reject("opening-balance", missing, "account", "missing");
-        }
-        checks.ids("mandate", self.mandates.iter().map(|m| &m.id));
-        let mut references = BTreeSet::new();
-        for m in &self.mandates {
-            checks.reference(
-                "mandate",
-                &m.id,
-                "account",
-                accounts.contains(m.account.as_str()),
-            );
-            if m.reference.trim().is_empty()
-                || m.reference.chars().count() > 35
-                || m.reference.chars().any(char::is_control)
-                || !references.insert(&m.reference)
-            {
-                checks.reject("mandate", &m.id, "reference", "invalid-or-duplicate");
-            }
-            if m.signed_on > self.cutover_on {
-                checks.reject("mandate", &m.id, "signed_on", "after-cutover");
-            }
-            if !matches!(m.sequence.as_str(), "FRST" | "RCUR" | "FNAL" | "OOFF") {
-                checks.reject("mandate", &m.id, "sequence", "invalid-sequence");
-            }
-        }
-        self.numbers(checks);
-    }
-
-    fn numbers(&self, checks: &mut Checks) {
-        let series = checks.ids(
-            "number-series",
-            self.number_series.iter().map(|s| &s.series),
-        );
-        if !series.contains(format!("RE-{}", self.cutover_on.year()).as_str()) {
-            checks.reject("package", "", "number_series", "missing-invoice-series");
-        }
-        let mut used = BTreeMap::new();
-        for invoice in &self.invoices {
-            if let Some((series, sequence)) = invoice.id.rsplit_once('-')
-                && sequence.bytes().all(|b| b.is_ascii_digit())
-                && let Ok(n) = sequence.parse::<i64>()
-            {
-                let max = used.entry(series).or_insert(0_i64);
-                *max = (*max).max(n);
-            }
-        }
-        for s in &self.number_series {
-            if !s.series.split_once('-').is_some_and(|(kind, year)| {
-                matches!(kind, "RE" | "ST")
-                    && year.len() == 4
-                    && year.bytes().all(|c| c.is_ascii_digit())
-            }) {
-                checks.reject("number-series", &s.series, "series", "invalid-series");
-            }
-            if s.next <= used.get(s.series.as_str()).copied().unwrap_or_default()
-                || s.next == i64::MAX
-            {
-                checks.reject("number-series", &s.series, "next", "invalid-continuation");
-            }
-        }
-    }
 }
 
 // Sweep half-open assignments once in effective-date order. Dates after cutover
@@ -884,15 +722,13 @@ mod tests {
         let mut s = sample();
         s["contracts"][0]["account"] = json!("missing-account");
         s["subscriptions"][0]["input"]["slices"][0]["book_version"] = json!("missing-book");
-        s["opening_balances"][0]["amount"] = json!("30.36");
-        s["mandates"][0]["reference"] = json!("PRIVATE MANDATE VALUE".repeat(4));
+        s["invoices"][0]["lines"][0]["item"] = json!("PRIVATE ITEM VALUE");
         let found = problems(s);
         let issues = found.as_array().unwrap();
         for (record, field) in [
             ("contract", "account"),
             ("subscription", "book_version"),
-            ("opening-balance", "amount"),
-            ("mandate", "reference"),
+            ("invoice-line", "item"),
         ] {
             assert!(
                 issues
@@ -923,14 +759,19 @@ mod tests {
     }
 
     #[test]
-    fn subcent_money_and_reused_continuations_are_refused() {
+    fn money_beyond_a_cent_or_the_limit_is_refused() {
         let mut s = sample();
-        s["invoices"][0]["id"] = json!("RE-2027-000280");
-        s["open_items"][0]["amount"] = json!("30.351");
+        s["invoices"][0]["gross"] = json!("30.351");
         s["invoices"][0]["net"] = json!("79228162514264337593543950335");
         let issues = problems(s);
-        assert!(issues.to_string().contains("invalid-continuation"));
-        assert!(issues.to_string().contains("invalid-eur"));
+        let refused = |field: &str| {
+            issues
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["field"] == field && i["code"] == "invalid-eur")
+        };
+        assert!(refused("gross") && refused("net"), "{issues}");
     }
 
     #[test]

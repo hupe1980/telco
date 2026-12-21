@@ -99,7 +99,7 @@ function outage(fact, history) {
       amountRow("Monatliches Entgelt", fact.monthly_fee_cents),
       amountRow("Berücksichtigte Minderung", fact.reduction_cents),
     ),
-    fact.journal ? muted(`Buchungsbeleg: ${fact.journal}`) : null,
+    fact.reference ? muted(`Beleg: ${fact.reference}`) : null,
     fact.rule ? muted(`Berechnungsregel: ${fact.rule}`) : null,
     timeline(history.filter((f) => !fact.incident || f.incident === fact.incident)),
   );
@@ -246,7 +246,7 @@ function serviceCard(sub) {
               amountRow("Davon strittig", arrears.disputed_cents),
             ),
             arrears.reference ? muted(`Nachweis: ${arrears.reference}`) : null,
-            el("a", { href: "#rechnung" }, "Rechnungsposition beanstanden"),
+            el("a", { href: "#abrechnung" }, "Position beanstanden"),
           ),
         )
       : null,

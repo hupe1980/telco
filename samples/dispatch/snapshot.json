@@ -6,7 +6,6 @@
   "until": "2026-12-01",
   "captured_on": "2026-12-02",
   "eligible_count": 2,
-  "excluded_credit_count": 1,
   "invoices": [
     {
       "bill": "00000000-0000-4000-8000-000000000001",

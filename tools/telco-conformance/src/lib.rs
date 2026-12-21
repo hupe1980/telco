@@ -254,7 +254,7 @@ pub async fn contractd(target: Target, ids: Option<[String; 4]>) -> Report {
     r
 }
 
-/// The four reads with the fields billd reads; the IBAN masked.
+/// The four reads with the fields billd reads.
 async fn check_reads(h: &Http, r: &mut Report, ids: [&String; 4]) {
     let [customer, account, contract, subscription] = ids;
     for (name, path, fields) in [
@@ -274,13 +274,7 @@ async fn check_reads(h: &Http, r: &mut Report, ids: [&String; 4]) {
         (
             "GET /billing-accounts/{id}",
             format!("/billing-accounts/{account}"),
-            &[
-                "id",
-                "number",
-                "customer_id",
-                "payment_terms_days",
-                "payment_method",
-            ][..],
+            &["id", "number", "customer_id"][..],
         ),
         (
             "GET /contracts/{id}",
@@ -304,22 +298,11 @@ async fn check_reads(h: &Http, r: &mut Report, ids: [&String; 4]) {
     ] {
         let a = h.send("GET", &path, None, true).await;
         let m = missing(&a.body, fields);
-        if r.check(
+        r.check(
             name,
             a.status == 200 && m.is_empty(),
             format!("status {}, missing {m:?}", a.status),
-        ) && name.starts_with("GET /billing-accounts")
-        {
-            let iban = a.body["iban"].as_str().unwrap_or("");
-            r.check(
-                "the billing account's IBAN is served masked",
-                iban.is_empty() || telco_masked(iban),
-                format!(
-                    "`iban` must be null or masked like DE…3000, got {} characters",
-                    iban.chars().count()
-                ),
-            );
-        }
+        );
     }
 }
 
@@ -431,11 +414,6 @@ async fn check_feed_filter(h: &Http, r: &mut Report) {
         ok.is_ok(),
         ok.err().unwrap_or_default(),
     );
-}
-
-fn telco_masked(s: &str) -> bool {
-    let mut parts = s.split('…');
-    matches!((parts.next(), parts.next(), parts.next()), (Some(c), Some(t), None) if c.len() == 2 && t.len() == 4)
 }
 
 async fn create_chain(h: &Http, r: &mut Report) -> Option<[String; 4]> {

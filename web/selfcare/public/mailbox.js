@@ -6,7 +6,6 @@ import {
   card,
   date,
   el,
-  endpoint,
   errorText,
   feedback,
   KitElement,
@@ -14,6 +13,7 @@ import {
   muted,
   saveText,
   stack,
+  status,
 } from "./ui.js";
 
 const formatReceipt = (r, type) => {
@@ -21,9 +21,10 @@ const formatReceipt = (r, type) => {
     return [
       caseState(r.status),
       `Beleg: ${r.id}`,
-      `Rechnung: ${r.bill} · Position ${Number(r.line) + 1}`,
+      `Abrechnung: ${r.bill} · Position ${Number(r.line) + 1}`,
       r.reason,
       r.answer,
+      r.credit ? "Der Betrag wird Ihrem Kundenkonto gutgeschrieben." : null,
     ]
       .filter(Boolean)
       .join("\n");
@@ -62,9 +63,6 @@ function entry(doc) {
     const warning = live();
     body.append(
       ...text.split("\n").map((s) => el("p", {}, s)),
-      ...(kind === "objection" && d.remedy_bill
-        ? [el("a", { href: `/?bill=${endpoint(d.remedy_bill)}` }, "Zugehörigen Korrekturbeleg öffnen")]
-        : []),
       el(
         "div",
         {},
@@ -106,7 +104,7 @@ export class Mailbox extends KitElement {
     return card(
       errors.length
         ? stack(
-            ...errors.map((e) => el("p", { class: "sc-alert" }, e)),
+            ...errors.map((e) => status("critical", e)),
             el(
               "div",
               {},

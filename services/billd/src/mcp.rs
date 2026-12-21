@@ -17,7 +17,7 @@ use telco_service::problem::Problem;
 use uuid::Uuid;
 
 use crate::api::AppState;
-use crate::{billing, documents};
+use crate::billing;
 
 /// The tools, by name: the allowlist the tests hold the server to.
 pub const TOOLS: &[&str] = &[
@@ -84,7 +84,7 @@ impl Handler {
     #[tool(
         description = "A sealed bill: number, kind, period, totals (net, VAT, gross in euros \
                        as decimal strings), its SHA-256. A sealed bill never changes; a \
-                       correction is a Stornorechnung citing it.",
+                       correction is a line of a later bill or a credit on one of its lines.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_bill(&self, Parameters(p): Parameters<ById>) -> Result<CallToolResult, McpError> {
@@ -94,7 +94,7 @@ impl Handler {
                 "id": b.id, "number": b.number, "kind": b.kind, "period": telco_core::period::iso(b.period),
                 "sealed_on": telco_core::period::iso(b.sealed_on), "prices": b.prices,
                 "net": b.net.to_string(), "vat": b.vat.to_string(), "gross": b.gross.to_string(),
-                "cites": b.cites, "sha256": b.sha256,
+                "sha256": b.sha256,
             }))
         }
         .await;
@@ -103,9 +103,8 @@ impl Handler {
 
     #[tool(
         description = "Why a sealed bill says what it says: every line with its period, VAT \
-                       rate, amount and telco's own German explanation („Warum?\"), the totals, \
-                       and what changed against the previous bill. Quote these sentences; do \
-                       not recompute the figures.",
+                       rate, amount and telco's own German explanation („Warum?\"), and the \
+                       totals. Quote these sentences; do not recompute the figures.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn explain_bill(
@@ -113,14 +112,10 @@ impl Handler {
         Parameters(p): Parameters<ById>,
     ) -> Result<CallToolResult, McpError> {
         let r = async {
-            let doc = documents::document(&self.state.pool, uuid(&p.id)?).await?;
-            Ok(json!({
-                "number": doc.number,
-                "headline": doc.headline,
-                "lines": doc.lines().collect::<Vec<_>>(),
-                "totals": doc.totals,
-                "diff": doc.diff,
-            }))
+            let b = billing::bill(&self.state.pool, uuid(&p.id)?).await?;
+            let mut told = crate::selfcare::told(&b.content);
+            told["number"] = json!(b.number);
+            Ok(told)
         }
         .await;
         Ok(answer(r))
@@ -225,7 +220,7 @@ impl ServerHandler for Handler {
                  by construction. Do not recompute a figure.\n\
                  \n\
                  A change is a REST operation a person performs on billd:\n\
-                 - cancel a bill: POST /bills/{id}/credit-note (a Stornorechnung)\n\
+                 - credit a line: POST /agent/proposals, then a reviewer decides\n\
                  Contract changes are contractd's (terminate, change plan).",
             )
     }

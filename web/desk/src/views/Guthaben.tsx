@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { components } from "../api/accountingd.gen";
-import { ApiError, accountingd, billd, ok } from "../api/client";
+import type { components } from "../api/chargingd.gen";
+import { ApiError, billd, chargingd, ok } from "../api/client";
 import { eur } from "../lib/format";
-import { Button, Card, Field, Loading, Problem } from "../ui/bits";
+import { Button, Card, Field, Loading, Problem, Status } from "../ui/bits";
 
 import { GuthabenKorrektur } from "./GuthabenKorrektur";
 
@@ -75,6 +75,55 @@ function Enrollment({
   );
 }
 
+/** A payment the account system does not report by itself, added once however often it is sent. */
+function TopUp({ wallet, refresh }: { wallet: Wallet; refresh: () => Promise<void> }) {
+  const [payment, setPayment] = useState("");
+  const [amount, setAmount] = useState("");
+  const [day, setDay] = useState(wallet.business_date);
+  const cents = parseCents(amount);
+  const fund = useMutation({
+    mutationFn: () =>
+      ok(
+        "chargingd",
+        chargingd.POST("/prepaid/top-ups", {
+          body: { account: wallet.account, payment: payment.trim(), amount_cents: cents ?? 0, date: day },
+        }),
+      ),
+    onSuccess: async () => {
+      setPayment("");
+      setAmount("");
+      await refresh();
+    },
+  });
+  const edit = (setter: (s: string) => void) => (value: string) => {
+    setter(value);
+    fund.reset();
+  };
+  return (
+    <details>
+      <summary className="cursor-pointer text-accent">Aufladung erfassen</summary>
+      <div className="mt-3 grid gap-3">
+        <p className="measure text-body">
+          Nur für Zahlungen, die nicht von selbst erscheinen, etwa weil der Verwendungszweck fehlte.
+        </p>
+        <Field label="Zahlung (Kennung im Kontosystem)" value={payment} onChange={edit(setPayment)} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Betrag in Euro" value={amount} onChange={edit(setAmount)} />
+          <Field label="Eingegangen am" type="date" value={day} onChange={edit(setDay)} />
+        </div>
+        <Button
+          isDisabled={!payment.trim() || !cents || !day || fund.isPending}
+          onPress={() => fund.mutate()}
+        >
+          {cents ? `${eur(cents / 100)} aufladen` : "Aufladen"}
+        </Button>
+        {fund.error && <Problem error={fund.error} />}
+        {fund.isSuccess && <p role="status">Aufladung erfasst.</p>}
+      </div>
+    </details>
+  );
+}
+
 function ChangeLimit({
   account,
   date,
@@ -91,8 +140,8 @@ function ChangeLimit({
   const change = useMutation({
     mutationFn: () =>
       ok(
-        "accountingd",
-        accountingd.POST("/prepaid/caps", {
+        "chargingd",
+        chargingd.POST("/prepaid/caps", {
           body: { id, account, date, cap_cents: cents ?? 0, reason: reason.trim() },
         }),
       ),
@@ -136,31 +185,16 @@ export function Guthaben({
 }) {
   const cache = useQueryClient();
   const [provisioning, setProvisioning] = useState(false);
-  const [receipt, setReceipt] = useState("");
   const key = ["prepaid-wallet", account];
   const refresh = async () => {
-    await Promise.all([
-      cache.invalidateQueries({ queryKey: key }),
-      cache.invalidateQueries({ queryKey: ["payment-review"] }),
-    ]);
+    await cache.invalidateQueries({ queryKey: key });
   };
   const wallet = useQuery({
     queryKey: key,
     retry: false,
     refetchInterval: (query) => (provisioning && !query.state.data ? 3000 : false),
     queryFn: () =>
-      ok<Wallet>(
-        "accountingd",
-        accountingd.GET("/prepaid/wallets/{id}", { params: { path: { id: account } } }),
-      ),
-  });
-  const fund = useMutation({
-    mutationFn: () =>
-      ok("accountingd", accountingd.POST("/prepaid/top-ups", { body: { account, receipt: receipt.trim() } })),
-    onSuccess: async () => {
-      setReceipt("");
-      await refresh();
-    },
+      ok<Wallet>("chargingd", chargingd.GET("/prepaid/wallets/{id}", { params: { path: { id: account } } })),
   });
   const w = wallet.data;
   return (
@@ -179,8 +213,12 @@ export function Guthaben({
       ) : (
         <div className="grid gap-3">
           <div>
-            <strong className="text-2xl tabular-nums">{eur(w.available_cents / 100)}</strong> verfügbar
+            <strong className="text-title1 tabular-nums">{eur(w.available_cents / 100)}</strong> verfügbar
           </div>
+          <p className="measure">
+            Aufladen per Überweisung mit dem Verwendungszweck <strong className="num">{w.rf}</strong>. Das
+            Guthaben steigt von selbst, sobald das Kontosystem das Geld gebucht hat.
+          </p>
           <p>
             Monatsverbrauch {eur(w.spent_cents / 100)} von {eur(w.cap_cents / 100)}.
           </p>
@@ -191,7 +229,7 @@ export function Guthaben({
             </p>
           )}
           {w.shortfall_cents > 0 && (
-            <p className="text-warn">Rückbuchung in Klärung · {eur(w.shortfall_cents / 100)}</p>
+            <Status tone="critical">Rückbuchung in Klärung · {eur(w.shortfall_cents / 100)}</Status>
           )}
           {w.restriction && (
             <p>
@@ -203,15 +241,18 @@ export function Guthaben({
                   : "Bestätigung ausstehend"}
             </p>
           )}
-          <a className="text-accent underline" href={`/api/accountingd/prepaid/wallets/${account}/html`}>
-            Guthaben und Buchungen ansehen
+          <a className="text-accent underline" href={`/api/chargingd/prepaid/wallets/${account}/html`}>
+            Guthabenauszug ansehen
           </a>
           {w.movements.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-accent">Buchungsnachweise</summary>
-              <ol className="divide-y divide-line">
+              <summary className="cursor-pointer text-accent">Bewegungen</summary>
+              <ol className="divide-y divide-separator">
                 {w.movements.map((row) => (
-                  <li key={row.journal ?? row.recorded_at} className="grid gap-1 py-2 text-sm">
+                  <li
+                    key={`${row.recorded_at}/${row.kind}/${row.input?.payment ?? row.rating_evidence ?? ""}`}
+                    className="grid gap-1 py-2 text-body"
+                  >
                     <strong>
                       {
                         {
@@ -232,10 +273,7 @@ export function Guthaben({
                     {!!row.exposure_cents && (
                       <span>Vom Betreiber getragen: {eur(row.exposure_cents / 100)}</span>
                     )}
-                    {row.journal && <span className="break-all">Journal: {row.journal}</span>}
-                    {row.input?.receipt && (
-                      <span className="break-all">Zahlungsbeleg: {row.input.receipt}</span>
-                    )}
+                    {row.input?.payment && <span className="break-all">Zahlung: {row.input.payment}</span>}
                     {row.rating_evidence && (
                       <a
                         className="text-accent underline"
@@ -249,29 +287,9 @@ export function Guthaben({
               </ol>
             </details>
           )}
+          <TopUp wallet={w} refresh={refresh} />
           <GuthabenKorrektur wallet={w} refresh={refresh} />
           <ChangeLimit account={account} date={w.business_date} refresh={refresh} />
-          <details>
-            <summary className="cursor-pointer text-accent">Gebuchten Zahlungseingang zuordnen</summary>
-            <div className="mt-3 grid gap-3">
-              <p>
-                Verwendungszweck für dieses Konto: <strong>{w.rf}</strong>
-              </p>
-              <Field
-                label="Beleg-ID aus der Zahlungsprüfung"
-                value={receipt}
-                onChange={(s) => {
-                  setReceipt(s);
-                  fund.reset();
-                }}
-              />
-              <Button isDisabled={!receipt.trim() || fund.isPending} onPress={() => fund.mutate()}>
-                Aufladung buchen
-              </Button>
-              {fund.error && <Problem error={fund.error} />}
-              {fund.isSuccess && <p role="status">Aufladung gebucht.</p>}
-            </div>
-          </details>
         </div>
       )}
     </Card>

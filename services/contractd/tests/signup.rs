@@ -194,15 +194,14 @@ async fn a_refusal_names_the_field_and_takes_nothing() {
     assert_eq!(problem["pointer"], "/subscriptions/0/term_months");
     assert!(!problem.to_string().contains("personal value"));
     let mut bad = order("SHOP-1");
-    bad["account"] = json!({ "payment_method": "direct-debit", "mandate_reference": "M-1",
-                              "mandate_signed_on": "2026-11-20", "iban": "DE00 0000 0000 0000 0000 00" });
+    bad["account"] = json!({ "invoice_email": "keine Adresse" });
     let (s, p) = c.call("POST", "/signups", Some(bad)).await;
     assert_eq!(
         (s, p["code"].clone(), p["pointer"].clone()),
         (
             StatusCode::UNPROCESSABLE_ENTITY,
-            json!("account.invalid-iban"),
-            json!("/account")
+            json!("request.invalid"),
+            json!("/account/invoice_email")
         ),
         "{p}"
     );

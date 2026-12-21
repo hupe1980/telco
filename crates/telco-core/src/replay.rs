@@ -58,7 +58,7 @@ pub struct BillReplay {
     pub sealed_on: Date,
     /// Actual inputs used to rate the bill.
     pub facts: RatingFacts,
-    /// Original composition as stored on the sealed invoice.
+    /// Original composition as stored on the sealed bill.
     pub expected: Value,
 }
 

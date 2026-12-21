@@ -1,6 +1,6 @@
 +++
 title = "Documentation"
-description = "Run a local billing system, connect a switch or carrier, or embed the Rust rating engine in your own application."
+description = "Rate telecom tariffs in Rust, run the telco services and Desk, connect switches and carriers, and hand closed months to the account system."
 sort_by = "weight"
 template = "docs/section.html"
 page_template = "docs/page.html"

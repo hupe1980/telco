@@ -84,7 +84,7 @@ components:
               seconds: {type: integer, minimum: 1}
               billed_units: {type: integer, minimum: 0, description: Seconds charged after tariff rounding and allowances}
               amount: {type: string, description: Decimal EUR charge from the sealed rating}
-              lines: {type: array, items: {type: integer, minimum: 0}, description: Zero-based positions in the sealed invoice}
+              lines: {type: array, items: {type: integer, minimum: 0}, description: Zero-based positions in the sealed bill}
     UsageEvent:
       type: object
       required: [id, type, specversion, source, time, datacontenttype, dataschema, dataclassification, dataregulation, datacategory, businessdate, data]
@@ -121,6 +121,7 @@ paths:
       - {name: after, in: query, schema: {type: integer, minimum: 0}}
       - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500}}
       - {name: filter, in: query, description: "A CloudEvents Subscriptions API filter list as URL-encoded JSON", schema: {type: string}}
+      - {name: subjects, in: query, description: "1 to 50 comma-separated subjects, selected before filter applies.", schema: {type: string}}
       responses:
         '200':
           description: Oldest events first and the next cursor
@@ -231,13 +232,13 @@ paths:
   /evn/bills/{id}:
     get:
       operationId: getBillItemisation
-      summary: Read the current customer's fixed-line call detail for a sealed invoice
+      summary: Read the current customer's fixed-line call detail for a sealed bill
       parameters:
         - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: format, in: query, schema: {type: string, enum: [json, pdf], default: json}}
       responses:
         '200':
-          description: Eligible outbound calls with their charge on the sealed invoice
+          description: Eligible outbound calls with their charge on the sealed bill
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Itemisation'}
@@ -261,5 +262,5 @@ paths:
                   deleted: {type: integer, minimum: 0}
                   classified_deleted: {type: integer, minimum: 0, description: Classified billing records purged by this pass}
                   awaiting_dispatch: {type: integer, minimum: 0, description: Matched call records with no recorded invoice dispatch}
-                  awaiting_invoice: {type: integer, minimum: 0, description: Call records with no sealed invoice yet}
+                  awaiting_invoice: {type: integer, minimum: 0, description: Call records with no sealed bill yet}
         '503': {description: Billing facts unavailable}

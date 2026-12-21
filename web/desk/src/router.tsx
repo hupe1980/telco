@@ -1,7 +1,9 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { Shell } from "./ui/Shell";
+import { Abrechnung } from "./views/Abrechnung";
 import { Anschlussnutzung } from "./views/Anschlussnutzung";
 import { Eingang } from "./views/Eingang";
+import { Gallery } from "./views/Gallery";
 import { Konten } from "./views/Konten";
 import { Konto } from "./views/Konto";
 import { Mobilfunk } from "./views/Mobilfunk";
@@ -10,14 +12,12 @@ import { Neukunde } from "./views/Neukunde";
 import { Nutzung } from "./views/Nutzung";
 import { OnlineAbrechnung } from "./views/OnlineAbrechnung";
 import { Preisbuch, Preisbuecher } from "./views/Preisbuch";
-import { Rechnung } from "./views/Rechnung";
 import { Stoerungen, Stoerungsfall } from "./views/Stoerungen";
 import { Terminfaelle, Terminfall } from "./views/Terminfaelle";
 import { NeuerTerminfall } from "./views/terminfaelle/forms";
 import { Umstieg } from "./views/Umstieg";
 import { Vorschlaege, Vorschlag } from "./views/Vorschlaege";
 import { Webhooks } from "./views/Webhooks";
-import { Zahlungen } from "./views/Zahlungen";
 import { Zeitreise } from "./views/Zeitreise";
 
 const root = createRootRoute({ component: Shell });
@@ -43,6 +43,7 @@ export const routes = root.addChildren([
     validateSearch: proposalView,
   }),
   createRoute({ getParentRoute: () => root, path: "/", component: Eingang }),
+  createRoute({ getParentRoute: () => root, path: "/dev/gallery", component: Gallery }),
   createRoute({
     getParentRoute: () => root,
     path: "/konten",
@@ -58,7 +59,6 @@ export const routes = root.addChildren([
   }),
   createRoute({ getParentRoute: () => root, path: "/mobilfunk", component: Mobilfunk }),
   createRoute({ getParentRoute: () => root, path: "/nutzung", component: Nutzung }),
-  createRoute({ getParentRoute: () => root, path: "/zahlungen", component: Zahlungen }),
   createRoute({ getParentRoute: () => root, path: "/stoerungen", component: Stoerungen }),
   createRoute({ getParentRoute: () => root, path: "/stoerungen/$id", component: Stoerungsfall }),
   createRoute({ getParentRoute: () => root, path: "/terminfaelle", component: Terminfaelle }),
@@ -74,7 +74,14 @@ export const routes = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/umstieg", component: Umstieg }),
   createRoute({ getParentRoute: () => root, path: "/netz", component: Netz }),
   createRoute({ getParentRoute: () => root, path: "/neukunde", component: Neukunde }),
-  createRoute({ getParentRoute: () => root, path: "/rechnungen/$bill", component: Rechnung }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/abrechnungen/$bill",
+    component: Abrechnung,
+    validateSearch: (s: Record<string, unknown>): { warum?: number } => ({
+      warum: Number.isSafeInteger(Number(s.warum)) && Number(s.warum) > 0 ? Number(s.warum) : undefined,
+    }),
+  }),
   createRoute({ getParentRoute: () => root, path: "/zeitreise", component: Zeitreise }),
   createRoute({ getParentRoute: () => root, path: "/webhooks", component: Webhooks }),
   createRoute({ getParentRoute: () => root, path: "/preisbuch", component: Preisbuecher }),

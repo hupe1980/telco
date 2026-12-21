@@ -13,7 +13,7 @@ def require(condition, control):
 
 
 def clocks(estate, day):
-    for service in ("contractd", "accountingd", "billd", "usaged"):
+    for service in ("contractd", "chargingd", "billd", "usaged"):
         estate.call(service, "/clock", method="PUT", body={"today": day})
 
 
@@ -70,7 +70,7 @@ def submit_batch(estate, batch, body):
 
 
 def seed(estate):
-    """Seal two monthly invoices and keep the first call under an unresolved objection."""
+    """Close two months and keep the first call under an unresolved objection."""
 
     def create(path, **body):
         return estate.call("contractd", path, method="POST", body=body)
@@ -85,7 +85,7 @@ def seed(estate):
         salutation="sie",
     )["id"]
     account = create(
-        "/billing-accounts", customer=customer, invoice_email="test@example.org"
+        "/billing-accounts", customer=customer
     )["id"]
     contract = create(
         "/contracts",
@@ -141,7 +141,7 @@ def seed(estate):
         if month == "11":
             object_to_line(estate, bill, case, only_call(estate, bill)["lines"][0])
 
-    # Both invoices still lack dispatch evidence. The checkpoint predates the external
+    # Both months still lack dispatch evidence. The checkpoint predates the external
     # handoff receipts. Review the protected list before reading the eligible details.
     estate.protection(CHECKPOINT_DAY)
     clocks(estate, CHECKPOINT_DAY)
@@ -216,7 +216,7 @@ def apply(estate, fixture, record):
         object_to_line(estate, record["bill"], ref, record["line"])
     elif kind == "revoke":
         portal(estate, record["bill"], "verification", method="DELETE", status=204)
-        # Check revocation while the invoice still has a live replay and the link
+        # Check revocation while the month still has a live replay and the link
         # would otherwise still be within its seven-day lifetime.
         denied_share(estate, fixture)
     elif kind == "resolve":

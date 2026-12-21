@@ -1,17 +1,17 @@
 +++
 title = "Rehearse a billing migration"
-description = "Validate a legacy export, re-bill closed cycles locally and trace differences between legacy invoices and telco in the Desk."
+description = "Validate a legacy billing export, re-bill its closed months offline, reconcile the invoice register and trace each difference in the Desk."
 weight = 104
 
 [extra]
 topic = "Operate the services"
 +++
 
-The shadow run re-bills closed legacy cycles and compares them line by line: in the worked November invoice, €3 moves between the base charge and the router while the gross total stays at €30.35.
+A migration rehearsal (shadow run) re-bills closed legacy months with telco and compares them with the legacy invoices line by line, without touching a live system. In the worked November invoice, €3 moves between the base charge and the router while the gross total stays at €30.35.
 
 ## Run the example
 
-Run these commands from a checkout with the telco CLI installed. The example covers one account and two closed cycles, with a pinned fibre tariff, usage, prior charges and opening financial controls.
+Run these commands from a checkout with the telco CLI installed. The example covers one account and two closed cycles, with a pinned fibre tariff, usage, prior charges and the legacy invoices.
 
 ```sh
 telco migration validate samples/migration/package.json
@@ -24,7 +24,7 @@ Open **Umstieg** in the Desk and select `shadow.json`; it is processed in the br
 
 ## Check the invoice population
 
-Ask finance for the legacy issued-invoice register with the snapshot's cutoff, cohort and months, exported separately from the package so it cannot repeat the package's omissions.
+Get the legacy issued-invoice register for the snapshot's cutoff, cohort and months from finance, exported separately from the package so it cannot repeat the package's omissions. [Register format](@/docs/migration-format.md#independent-invoice-register)
 
 Open `control.json` alongside `shadow.json` in **Umstieg**. November’s source register has one invoice for €30.35 and December’s has one for €29.97. Both headers agree with the snapshot. The €3 November line differences still need their own review. [Sample shadow report](../../examples/migration-report.json) · [Sample register](../../examples/migration-register.json) · [Sample control](../../examples/migration-control.json)
 
@@ -53,4 +53,4 @@ The report carries the snapshot’s SHA-256 and the compiled tariff hashes. `ver
 
 ## From rehearsal to cutover
 
-Rehearsal issues no invoices, posts no balances and reserves no numbers. After review, the deployment tool takes a separate approval for a named destination. [Cut over to the first live invoice](@/docs/cutover.md)
+A rehearsal runs offline and hands nothing over. After review, the deployment tool takes a separate approval for a named destination. [Cut over to the first live month](@/docs/cutover.md)

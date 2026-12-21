@@ -119,7 +119,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the current customer's fixed-line call detail for a sealed invoice */
+        /** Read the current customer's fixed-line call detail for a sealed bill */
         get: operations["getBillItemisation"];
         put?: never;
         post?: never;
@@ -204,7 +204,7 @@ export interface components {
                 billed_units: number;
                 /** @description Decimal EUR charge from the sealed rating */
                 amount: string;
-                /** @description Zero-based positions in the sealed invoice */
+                /** @description Zero-based positions in the sealed bill */
                 lines: number[];
             }[];
         };
@@ -299,6 +299,8 @@ export interface operations {
                 limit?: number;
                 /** @description A CloudEvents Subscriptions API filter list as URL-encoded JSON */
                 filter?: string;
+                /** @description 1 to 50 comma-separated subjects, selected before filter applies. */
+                subjects?: string;
             };
             header?: never;
             path?: never;
@@ -534,7 +536,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Eligible outbound calls with their charge on the sealed invoice */
+            /** @description Eligible outbound calls with their charge on the sealed bill */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -581,7 +583,7 @@ export interface operations {
                         classified_deleted: number;
                         /** @description Matched call records with no recorded invoice dispatch */
                         awaiting_dispatch: number;
-                        /** @description Call records with no sealed invoice yet */
+                        /** @description Call records with no sealed bill yet */
                         awaiting_invoice: number;
                     };
                 };

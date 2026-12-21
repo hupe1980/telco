@@ -724,7 +724,7 @@ mod tests {
             scope: crate::filter::Scope::of(&["de.telco.contract."]),
         }]));
         for role in [
-            crate::auth::Role::BillReader(uuid::Uuid::nil()),
+            crate::auth::Role::UsageReader(uuid::Uuid::nil()),
             crate::auth::Role::UsageReader(uuid::Uuid::nil()),
             crate::auth::Role::Customer(uuid::Uuid::nil()),
             crate::auth::Role::Carrier,

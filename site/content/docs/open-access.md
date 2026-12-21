@@ -1,13 +1,13 @@
 +++
-title = "Open-access provisioning"
-description = "Follow a carrier's S/PRI new-line order through to its first wholesale bill."
+title = "Open-access provisioning with S/PRI"
+description = "Connect a carrier gateway to contractd, bind an S/PRI new-line order and bill the line from the day the network operator completes it."
 weight = 93
 
 [extra]
 topic = "Connect systems"
 +++
 
-The example Bitstrom tariff charges €31 net per month from the day the network operator completes the line. A requested date, an acknowledgement and a confirmed appointment each leave the line unbilled. The Desk’s **Netz** view shows the appointment and the first chargeable day side by side.
+contractd takes a carrier's S/PRI milestones for an open-access line and starts billing on the completion date the network operator reports, never on a requested or appointed date. The example Bitstrom tariff charges €31 net per month. The Desk’s **Netz** view shows the appointment and the first chargeable day side by side.
 
 ## Connect a gateway
 
@@ -54,7 +54,7 @@ for stage in qeb abm erlm; do
 done
 ```
 
-QEB acknowledges the order. ABM confirms 22 March. ERLM 0010 starts service on 22 March. Advance the estate’s test clocks in the Desk to seal the invoice.
+QEB acknowledges the order. ABM confirms 22 March. ERLM 0010 starts service on 22 March. Move the test clocks into April to seal March.
 
 ```sh
 set_day 2027-04-01
@@ -70,4 +70,4 @@ The supported exchange is NEU/Bereitstellung with QEB 0000, ABM 0000 and ERLM 00
 
 ## Commission the billing handoff
 
-Have the carrier gateway resend a redacted completion for an agreed test order and check the effective date and the single prorated charge on the sealed invoice; a cancelled test order must produce no charge. Include any later credit or supplemental issue in the [month-close review](@/docs/finance-export.md#review-the-complete-month).
+Have the carrier gateway resend a redacted completion for an agreed test order and check the effective date and the single prorated charge on the sealed bill; a cancelled test order must produce no charge.

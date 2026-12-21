@@ -171,6 +171,24 @@ async fn a_webhook_is_scoped_tested_logged_and_replayed() {
             .starts_with("de.telco.contract.")
     }));
 
+    // Naming a subject selects within the scope and never widens it.
+    let (_, all) = c.call("GET", "/events", None).await;
+    let customer = all["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["type"] == "de.telco.customer.created")
+        .unwrap()["subject"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/events?subjects={customer}");
+    let (_, operator) = c.call("GET", &path, None).await;
+    assert!(!operator["events"].as_array().unwrap().is_empty());
+    let (s, scoped) = c.raw("GET", &path, None, Some(CRM_TOKEN)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(scoped["events"], json!([]), "{scoped}");
+
     // An integration key sees and manages its own webhooks only; no list shows a secret.
     let (_, mine) = c
         .raw("GET", "/webhooks", None, Some(CRM_REPLACEMENT_TOKEN))

@@ -4,11 +4,11 @@ The contract service on port 9401. It keeps customers, billing accounts, contrac
 
 Its events (`de.telco.customer.*`, `billing-account.*`, `contract.*`, `subscription.*`, source `urn:telco:contractd`, or `<TELCO_SOURCE>/contractd`) reach every subscriber in order as CloudEvents signed per Standard Webhooks, and are readable on `GET /events`. billd is the first subscriber. contractd also emits the open-utility-stack role contracts `order@1`, `product-lifecycle@1` and `erasure@1`, and takes other systems' signed events on `POST /inbox`.
 
-**Replace it with your CRM.** billd needs only those events and four reads (`/customers/{id}`, `/billing-accounts/{id}` with the IBAN masked, `/contracts/{id}`, `/subscriptions/{id}`). `just conformance contractd <url>` says whether yours fits.
+**Replace it with your CRM.** billd needs only those events and four reads (`/customers/{id}`, `/billing-accounts/{id}`, `/contracts/{id}`, `/subscriptions/{id}`). `just conformance contractd <url>` says whether yours fits.
 
 ```bash
 just dev            # start the local services and the Desk
-just demo-signup    # sign up a customer and seal October in billd
+just demo-signup    # sign up a customer and close October in billd
 just test-db        # the integration tests, one fresh database each
 ```
 

@@ -1,6 +1,6 @@
 +++
-title = "Quotes and signup"
-description = "Quote a plan, submit an order once, and follow the contract events using the original order reference."
+title = "Quote a plan and sign up a customer"
+description = "Quote a plan's first and following bills, submit an order once with a safe retry, and follow its contract events by the original order reference."
 weight = 94
 
 [extra]
@@ -35,7 +35,7 @@ curl -sS "https://billd.example/quote?plan=example-fibre@2026-11/glasfaser-1000&
 - **A plan has an address:** `book@version/plan`. The version is pinned, so the quote
   you show today is the price the contract is billed at, even after the book gets a later version.
 - **The same function that bills.** The quote composes the first bill (from the start
-  day, with one-off charges) and every month after it, exactly as the seals will.
+  day, with one-off charges) and every month after it, exactly as the monthly close will.
   `steps` follows the monthly price until it settles (36 months at most). The start must
   leave room for a following calendar month.
 - **Show `sentence` verbatim.** It is German and complete; each line carries its

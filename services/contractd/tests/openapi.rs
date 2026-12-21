@@ -129,12 +129,12 @@ async fn every_route_in_the_table_is_routed() {
         .acquire_timeout(Duration::from_millis(200))
         .connect_lazy_with(PgConnectOptions::new().host("127.0.0.1").port(1));
     let state = AppState {
-        accounting: None,
+        billing: None,
         inbox: Arc::new(Vec::new()),
         pool,
         clock: Arc::new(TestClock::new(date!(2026 - 10 - 01))),
         lead_days: 30,
-        issuer: Arc::new(
+        operator: Arc::new(
             toml::from_str(include_str!("../../../deploy/operator.example.toml")).unwrap(),
         ),
         hub: telco_service::testing::hub(contractd::api::SOURCE, Vec::new()),

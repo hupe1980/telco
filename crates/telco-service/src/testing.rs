@@ -20,8 +20,6 @@ pub const ROLES: &[&str] = &[
     "usaged_app",
     "contractd_owner",
     "contractd_app",
-    "accountingd_owner",
-    "accountingd_app",
     "chargingd_owner",
     "chargingd_app",
     "billd_owner",
@@ -74,7 +72,7 @@ pub async fn database() -> Option<TestDb> {
         .expect("create database");
     admin
         .execute(sqlx::raw_sql(AssertSqlSafe(format!(
-            "GRANT CREATE ON DATABASE {name} TO usaged_owner, contractd_owner, billd_owner, accountingd_owner, chargingd_owner, notice_owner"
+            "GRANT CREATE ON DATABASE {name} TO usaged_owner, contractd_owner, billd_owner, chargingd_owner, notice_owner"
         ))))
         .await
         .expect("grant create");
@@ -230,7 +228,6 @@ pub fn keys(operator_token: &str) -> crate::auth::Keys {
             Role::OutageReceipt,
             "test-outage-receipt-token",
         ),
-        ("finance", Role::Finance, "test-finance-token"),
         ("usaged", Role::Mediation, "test-mediation-service-token"),
         ("chargingd", Role::Charging, "test-charging-service-token"),
         (

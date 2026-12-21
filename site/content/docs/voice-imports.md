@@ -1,13 +1,13 @@
 +++
-title = "Fixed-line voice imports"
-description = "Reconcile outbound switch calls against sealed invoices."
+title = "Import fixed-line switch calls"
+description = "Connect a voice switch to usaged, import outbound calls as CSV or JSON, classify destinations by prefix and reconcile each batch with billd."
 weight = 94
 
 [extra]
 topic = "Connect systems"
 +++
 
-usaged (port 9403) accepts a switch export for subscriptions the source has already identified. A 61-second fixed-line call to a mobile number on the example Glasfaser 1000 tariff produces a €0.38 line for two started minutes on the following month's invoice.
+usaged (port 9403) accepts a switch export for subscriptions the source has already identified. A 61-second fixed-line call to a mobile number on the example Glasfaser 1000 tariff produces a €0.38 line for two started minutes on the following month's bill.
 
 Download the [usage OpenAPI](../../schemas/usage.openapi.yaml) or fetch `GET /openapi.yaml` from the service. The local development estate starts it with `just dev`. Compose exposes the redacted receipts in the Desk and keeps switch intake on the private service network.
 
@@ -45,11 +45,11 @@ curl --fail-with-body -X PUT "${TELCO_USAGED_URL:-http://127.0.0.1:9403}/voice-b
 
 Sources with structured records may send `application/json` with a `records` array using the same field names and numeric seconds.
 
-Send at most 1,000 records and 64 KiB per import. Save the batch UUID before sending. Retrying identical bytes in the original format with the same principal and UUID returns the original receipt, including after a restart, plan change or invoice seal. A new batch containing an already charged source call returns a duplicate if subscription, tariff kind, day and seconds agree. A change to those charge facts is rejected. Native `POST /usage` reserves the `voice:` ID prefix.
+Send at most 1,000 records and 64 KiB per import. Save the batch UUID before sending. Retrying identical bytes in the original format with the same principal and UUID returns the original receipt, including after a restart, plan change or the month's seal. A new batch containing an already charged source call returns a duplicate if subscription, tariff kind, day and seconds agree. A change to those charge facts is rejected. Native `POST /usage` reserves the `voice:` ID prefix.
 
 If billd is unavailable after usaged accepts the input, the source receives `503 voice.delivery-pending`. The worker retries the frozen classification. Reusing the original UUID lets the switch recover the resulting receipt.
 
-In **Gesprächsimporte**, open a batch to match its one-based data-record numbers to the original CSV. Each record is accepted, duplicate, held, rejected, suppressed or sent to online reconciliation. A reconciliation row refers to usage already reported through online charging. Resolve held or malformed records at the source and send a corrected export under a fresh batch UUID. Usage for an already sealed period or an account with a final invoice stays held. For offline prepaid subscriptions, submit the held usage through the prepaid intake. Their wallet receipt has no postpaid invoice dispatch date. Online-owned calls are counted for reconciliation without charging the subscriber again. The receipt records the plan revision, counts and reasons. Raw switch call IDs and dialled numbers stay out of the stored usage, receipt and event feed.
+In **Gesprächsimporte**, open a batch to match its one-based data-record numbers to the original CSV. Each record is accepted, duplicate, held, rejected, suppressed or sent to online reconciliation. A reconciliation row refers to usage already reported through online charging. Resolve held or malformed records at the source and send a corrected export under a fresh batch UUID. Usage for an already sealed period or an account with a final bill stays held. For offline prepaid subscriptions, submit the held usage through the prepaid intake. Their wallet receipt has no postpaid dispatch date. Online-owned calls are counted for reconciliation without charging the subscriber again. The receipt records the plan revision, counts and reasons. Raw switch call IDs and dialled numbers stay out of the stored usage, receipt and event feed.
 
 The estate feed at `GET /usage/events` emits one `de.telco.usage.batch-reconciled` event per completed batch. Consumers can follow its UUID to the redacted receipt.
 

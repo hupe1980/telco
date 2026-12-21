@@ -1,12 +1,12 @@
 //! The PDF: one file that is PDF/UA-1 and PDF/A-3b, typeset by Typst.
 //!
-//! The world serves exactly four files — the harness, the template, the print view as
-//! JSON and the GiroCode SVG — plus the fonts bundled with Typst. Packages, the network
+//! The world serves exactly three files — the harness, the template and the print view as
+//! JSON — plus the fonts bundled with Typst. Packages, the network
 //! and the file system do not exist for it. Values reach the template as JSON data and
 //! are never spliced into Typst source.
 //!
 //! The same document renders to the same bytes: the PDF id is derived from the document
-//! number and the timestamp is the issue date.
+//! itself and the timestamp is its date.
 
 use std::sync::LazyLock;
 
@@ -19,11 +19,10 @@ use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, PdfStandard, PdfStandards, Timestamp};
 
-use crate::{RenderError, qr, view};
-use telco_core::document::{BillDocument, Letter};
+use crate::{RenderError, view};
+use telco_core::document::Letter;
 
-const TEMPLATE: &str = include_str!("../templates/document.typ");
-const BILL: &str = "#import \"/template.typ\": bill\n#bill(json(\"/view.json\"))\n";
+const TEMPLATE: &str = include_str!("../templates/letter.typ");
 const LETTER: &str = "#import \"/template.typ\": letter\n#letter(json(\"/view.json\"))\n";
 
 struct Fonts {
@@ -61,19 +60,17 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    fn new(harness: &str, view: String, girocode: Option<String>, today: Datetime) -> Self {
+    fn new(harness: &str, view: String, today: Datetime) -> Self {
         let main = id("/main.typ");
-        let mut files = Vec::new();
-        files.push((main, Entry::Source(Source::new(main, harness.to_owned()))));
         let template = id("/template.typ");
-        files.push((
-            template,
-            Entry::Source(Source::new(template, TEMPLATE.to_owned())),
-        ));
-        files.push((id("/view.json"), Entry::Data(Bytes::from_string(view))));
-        if let Some(svg) = girocode {
-            files.push((id("/girocode.svg"), Entry::Data(Bytes::from_string(svg))));
-        }
+        let files = vec![
+            (main, Entry::Source(Source::new(main, harness.to_owned()))),
+            (
+                template,
+                Entry::Source(Source::new(template, TEMPLATE.to_owned())),
+            ),
+            (id("/view.json"), Entry::Data(Bytes::from_string(view))),
+        ];
         Self { main, files, today }
     }
 
@@ -120,7 +117,7 @@ impl World for Sandbox {
 fn missing(file: FileId) -> FileError {
     if let VirtualRoot::Package(_) = file.root() {
         return FileError::Other(Some(
-            "packages are not available: a bill must still render without a registry".into(),
+            "packages are not available: a letter must still render without a registry".into(),
         ));
     }
     FileError::NotFound(file.vpath().get_with_slash().into())
@@ -142,11 +139,10 @@ fn messages(diags: &[SourceDiagnostic]) -> String {
 fn compile(
     harness: &str,
     view: String,
-    girocode: Option<String>,
     date: time::Date,
 ) -> Result<(PagedDocument, Datetime), RenderError> {
     let today = datetime(date)?;
-    let world = Sandbox::new(harness, view, girocode, today);
+    let world = Sandbox::new(harness, view, today);
     let document = typst::compile::<PagedDocument>(&world)
         .output
         .map_err(|e| RenderError::new(format!("typesetting failed: {}", messages(&e))))?;
@@ -156,11 +152,10 @@ fn compile(
 fn typeset(
     harness: &str,
     view: String,
-    girocode: Option<String>,
     ident: &str,
     date: time::Date,
 ) -> Result<Vec<u8>, RenderError> {
-    let (document, today) = compile(harness, view, girocode, date)?;
+    let (document, today) = compile(harness, view, date)?;
     let standards = PdfStandards::new(&[PdfStandard::Ua_1, PdfStandard::A_3b])
         .map_err(|e| RenderError::new(e.message().to_string()))?;
     let options = PdfOptions {
@@ -176,55 +171,19 @@ fn typeset(
         .map_err(|e| RenderError::new(format!("PDF export failed: {}", messages(&e))))
 }
 
-/// The bill as a PDF that conforms to PDF/UA-1 and PDF/A-3b.
-pub fn bill(doc: &BillDocument) -> Result<Vec<u8>, RenderError> {
-    bill_with_portal(doc, None)
-}
-
-pub(crate) fn bill_with_portal(
-    doc: &BillDocument,
-    portal: Option<&str>,
-) -> Result<Vec<u8>, RenderError> {
-    let v = view::bill(doc);
-    let girocode = v
-        .payment
-        .as_ref()
-        .and_then(|p| p.girocode.as_deref())
-        .and_then(qr::svg);
-    let mut data = serde_json::to_value(&v).map_err(|e| RenderError::new(e.to_string()))?;
-    if let Some(url) = portal {
-        let svg =
-            qr::svg(url).ok_or_else(|| RenderError::new("the portal link exceeds QR capacity"))?;
-        data["verification"] = serde_json::json!({"url":url, "svg":svg});
-    }
-    let json = data.to_string();
-    typeset(BILL, json, girocode, &doc.number, doc.issued)
-}
-
 /// A letter as a PDF that conforms to PDF/UA-1 and PDF/A-3b.
 pub fn letter(l: &Letter) -> Result<Vec<u8>, RenderError> {
     let v = view::letter(l);
     let json = serde_json::to_string(&v).map_err(|e| RenderError::new(e.to_string()))?;
-    typeset(
-        LETTER,
-        json,
-        None,
-        &format!("{}-{}", l.kind, l.date),
-        l.date,
-    )
+    typeset(LETTER, json, &format!("{}-{}", l.kind, l.date), l.date)
 }
 
-/// The text the bill's pages show, glyph runs joined by spaces and pages by form feeds:
+/// The text the letter's pages show, glyph runs joined by spaces and pages by form feeds:
 /// what a reader of the PDF sees, for tests that compare it with the HTML.
-pub fn bill_text(doc: &BillDocument) -> Result<String, RenderError> {
-    let v = view::bill(doc);
-    let girocode = v
-        .payment
-        .as_ref()
-        .and_then(|p| p.girocode.as_deref())
-        .and_then(qr::svg);
-    let json = serde_json::to_string(&v).map_err(|e| RenderError::new(e.to_string()))?;
-    let (document, _) = compile(BILL, json, girocode, doc.issued)?;
+pub fn letter_text(l: &Letter) -> Result<String, RenderError> {
+    let json =
+        serde_json::to_string(&view::letter(l)).map_err(|e| RenderError::new(e.to_string()))?;
+    let (document, _) = compile(LETTER, json, l.date)?;
     let mut out = String::new();
     for page in document.pages() {
         collect(&page.frame, &mut out);
@@ -255,7 +214,7 @@ pub struct ItemisedCall {
     pub seconds: i64,
     pub billed_units: u64,
     pub amount: String,
-    /// Zero-based positions in the sealed invoice.
+    /// Zero-based positions in the sealed month.
     pub lines: Vec<usize>,
 }
 
@@ -270,7 +229,6 @@ pub fn itemisation(
     typeset(
         include_str!("../templates/itemisation.typ"),
         view.to_string(),
-        None,
         number,
         date,
     )

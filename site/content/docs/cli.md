@@ -1,13 +1,13 @@
 +++
 title = "CLI reference"
-description = "Check and compare price books, explain a bill line by line and grade explanation cases, inspect event schemas or listen for signed deliveries."
+description = "Every telco command: check, rate and compare price books, explain a closed month line by line, run offline reviews and follow events or webhooks."
 weight = 70
 
 [extra]
 topic = "Build and test tariffs"
 +++
 
-Install the CLI with `cargo install telco`, or from a checkout with `cargo install --path crates/telco`. Run `telco --help` for global options.
+The `telco` CLI checks, rates and compares price books, explains closed months, runs offline reviews and follows events. Install it with `cargo install telco`, or from a checkout with `cargo install --path crates/telco`. Run `telco --help` for global options.
 
 ```text
 telco price check <BOOK_DIR> [--json]
@@ -30,16 +30,11 @@ telco migration shadow <PACKAGE.json>
 telco migration verify <PACKAGE.json> <REPORT.json>
 telco migration reconcile <PACKAGE.json> <REGISTER.json> [--details]
 
-telco finance batches <YYYY-MM> --journal <JOURNAL> --adviser <NUMBER> --client <NUMBER>
-                     [--url <ACCOUNTING_ORIGIN>] [--token-file <FILE>]
-telco finance reconcile <RECEIPT.json> <IMPORTED.json>
-telco finance review-month <REGISTER.json> <EVIDENCE_DIR>
-
 telco dispatch review <SNAPSHOT.json> <SENDER.json>
 telco complaints review <REGISTRY.json> <RETURN.json>…
 telco complaints draft  <REGISTRY.json> <RETURN.json>… --reviewed <REVIEW_SHA256>
 
-telco demo                    [--contractd URL] [--billd URL] [--accountingd URL] [--chargingd URL] [--usaged URL]
+telco demo                    [--contractd URL] [--billd URL] [--chargingd URL] [--usaged URL]
 telco why <BILL_ID> [N]       [--json] [--url URL]                # TELCO_TOKEN
 telco listen [--type T,…] [--filter JSON] [--json] [--all]        # TELCO_TOKEN
 telco listen --webhook ADDR --secret S                            # TELCO_WEBHOOK_SECRET
@@ -51,7 +46,7 @@ telco events asyncapi
 --edge URL   (TELCO_EDGE) reach operator services through the Desk’s edge
 ```
 
-`finance batches` reads accountingd (`TELCO_ACCOUNTING_URL`) with a named finance key file (`TELCO_FINANCE_TOKEN_FILE`). `finance review-month`, `finance reconcile`, `evidence`, `migration`, `price` (except `--from-bill`) and `events` run offline. [Reconcile a DATEV import](@/docs/finance-export.md) · [Billing assurance](@/docs/billing-assurance.md) · [Migration guide](@/docs/migration.md)
+`evidence`, `migration`, `dispatch`, `complaints`, `price` (except `--from-bill`) and `events` run offline. [Billing assurance](@/docs/billing-assurance.md) · [Migration guide](@/docs/migration.md)
 
 Service commands reach contractd on `127.0.0.1:9401` and billd on `127.0.0.1:9402`
 (`just dev`); `--edge http://localhost:9400` goes through the Desk's edge (`just demo`).
@@ -148,14 +143,13 @@ A test keeps `pricebooks/schema.json` equal to the generated schema.
 ## demo
 
 `telco demo` plays a year through running services on a test clock: signups, a plan
-change, usage, an ending, a Stornorechnung, and a public authority without an invoice
-email whose first bill waits in the Desk's Eingang. It then checks that lines sum to each
-bill, numbers rise, a Stornorechnung negates its bill, no month is billed twice and the
-ledger's receivable equals the bills.
+change, usage, an ending and a public authority that joins late. It then checks that lines
+sum to each month's total, numbers rise, no month is closed twice, and that what was handed
+to [the account system](@/docs/account-system.md) is that total.
 
 ```text
 $ just seed        # = TELCO_TOKEN=dev-token-0123456789 telco demo
-✓ 12 Monate, 26 Rechnungen, 1 Storno, 0 Cent Differenz. 1 Rechnung wartet auf eine E-Mail-Adresse — im Desk unter Eingang.
+✓ 12 Monate, 28 Abrechnungen, 0 Cent Differenz.
 ```
 
 It exits 1 naming each broken invariant, and refuses a service on the system clock
@@ -163,7 +157,7 @@ before writing anything.
 
 ## export and price test
 
-`telco export BILL` and `telco price test --from-bill BILL` write an invoice’s JSON rating case (by number or UUID) to standard output; `telco price test CASE --book DIR` replays it offline. [Replay a sealed invoice](@/docs/golden-tests.md#turn-a-sealed-invoice-into-a-regression-test)
+`telco export BILL` and `telco price test --from-bill BILL` write a closed month’s JSON rating case (by number or UUID) to standard output; `telco price test CASE --book DIR` replays it offline. [Replay a sealed bill](@/docs/golden-tests.md#turn-a-sealed-bill-into-a-regression-test)
 
 ## why
 
@@ -174,7 +168,7 @@ missing. `--json` prints billd's explanation unchanged.
 
 ```text
 $ TELCO_TOKEN=dev-token-0123456789 telco why 01a1f7c8-… 1
-Rechnung RE-2026-000001
+Abrechnung UE-2026-000001
 
    1  Glasfaser 1000                                   43,54 €  ✓ nachgerechnet
       „Glasfaser 1000“ kostet 43,54 € laut Preisbuch 2026-11.

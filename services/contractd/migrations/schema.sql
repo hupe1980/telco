@@ -27,24 +27,17 @@ CREATE TABLE IF NOT EXISTS customers (
 );
 
 -- The customer number printed on bills is `KD-` and the account's `number`.
--- Direct debit needs the mandate (reference, signature date) and the debtor's IBAN.
+-- How an account pays, and any mandate, is the account system's.
 CREATE TABLE IF NOT EXISTS billing_accounts (
     id                 uuid PRIMARY KEY,
     number             bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
     customer_id        uuid NOT NULL REFERENCES customers (id),
     parent_id          uuid REFERENCES billing_accounts (id) CHECK (parent_id <> id),
-    payment_terms_days integer NOT NULL DEFAULT 14 CHECK (payment_terms_days BETWEEN 0 AND 90),
     vat_id             text,
     buyer_reference    text,
     peppol_id          text,
     invoice_email      text CHECK (invoice_email IS NULL OR invoice_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
-    payment_method     text NOT NULL DEFAULT 'transfer' CHECK (payment_method IN ('transfer', 'direct-debit')),
-    mandate_reference  text CHECK (mandate_reference IS NULL OR length(mandate_reference) BETWEEN 1 AND 35),
-    mandate_signed_on  date,
-    iban               text CHECK (iban IS NULL OR iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
-    created_on         date NOT NULL,
-    CHECK (payment_method <> 'direct-debit'
-           OR (mandate_reference IS NOT NULL AND mandate_signed_on IS NOT NULL AND iban IS NOT NULL))
+    created_on         date NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS customer_name_substring ON customers USING gin (name public.gin_trgm_ops);
@@ -278,32 +271,6 @@ CREATE TABLE IF NOT EXISTS migration_receipts (
     applied_on date NOT NULL,
     mappings jsonb NOT NULL
 );
-CREATE TABLE IF NOT EXISTS migration_mandates (
-    source_id text PRIMARY KEY,
-    account uuid NOT NULL REFERENCES billing_accounts(id),
-    reference text UNIQUE CHECK (length(reference) BETWEEN 1 AND 35),
-    signed_on date NOT NULL,
-    sequence text NOT NULL CHECK (sequence IN ('FRST','RCUR','FNAL','OOFF'))
-);
--- Append-only, except that an erasure removes the mandate reference.
-CREATE OR REPLACE FUNCTION migration_mandates_erasure() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF TG_OP = 'UPDATE' AND current_setting('telco.erasure', true) = 'on' AND NEW.reference IS NULL
-       AND (NEW.source_id, NEW.account, NEW.signed_on, NEW.sequence)
-           IS NOT DISTINCT FROM (OLD.source_id, OLD.account, OLD.signed_on, OLD.sequence) THEN
-        RETURN NEW;
-    END IF;
-    RAISE EXCEPTION '%.%: rows are append-only', TG_TABLE_SCHEMA, TG_TABLE_NAME
-        USING ERRCODE = 'insufficient_privilege';
-END;
-$$;
-DROP TRIGGER IF EXISTS migration_mandates_append_only ON migration_mandates;
-CREATE TRIGGER migration_mandates_append_only BEFORE TRUNCATE ON migration_mandates
-    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
-DROP TRIGGER IF EXISTS migration_mandates_rows ON migration_mandates;
-CREATE TRIGGER migration_mandates_rows BEFORE UPDATE OR DELETE ON migration_mandates
-    FOR EACH ROW EXECUTE FUNCTION migration_mandates_erasure();
-
 CREATE TABLE IF NOT EXISTS agent_plan_changes (
     id uuid PRIMARY KEY, command jsonb NOT NULL, receipt jsonb NOT NULL
 );

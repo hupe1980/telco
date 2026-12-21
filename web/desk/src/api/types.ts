@@ -29,13 +29,9 @@ export type Account = {
   id: string;
   number: string;
   customer_id: string;
-  payment_terms_days: number;
   vat_id: string | null;
   buyer_reference: string | null;
   invoice_email: string | null;
-  payment_method: "transfer" | "direct-debit";
-  mandate_reference: string | null;
-  iban: string | null;
 };
 
 export type ContractView = {
@@ -54,14 +50,13 @@ export type ContractView = {
   subscriptions: { id: string; product: string; state: string }[];
 };
 
+/** A closed month: what it is made of. The account system makes the invoice from it. */
 export type Bill = {
   id: string;
   billing_account_id: string;
   period: string;
   number: string;
-  kind: "invoice" | "final" | "credit-note";
-  cites: string | null;
-  reason: string | null;
+  kind: "invoice" | "final";
   sealed_on: string;
   prices: "gross" | "net";
   net: string;
@@ -70,10 +65,11 @@ export type Bill = {
   sha256: string;
   content: {
     charges?: { kind: "advance" | "correction" | "usage"; month: string; subscription: string }[];
-    document?: { recipient?: { consumer?: boolean; buyer_reference?: string | null } };
   };
 };
 
+export type HandoffPage = BillOps["listOpenHandoffs"]["responses"][200]["content"]["application/json"];
+export type Handoff = HandoffPage["items"][number];
 export type OpenHold = HoldPage["items"][number];
 export type Hold = Pick<OpenHold, "period" | "code" | "rules" | "fix" | "since">;
 

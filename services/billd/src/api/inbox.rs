@@ -2,8 +2,8 @@
 //!
 //! The body limit and Standard Webhooks signature check apply before dispatch.
 //! Ordinary contract facts refresh the local projection in the inbox transaction.
-//! A compensation approval reads the frozen award and posts to accounting before
-//! committing its receipt. A retry uses the same case ID at accounting.
+//! A compensation approval reads the frozen award and queues its handover. A retry names
+//! the same case, which is handed over once.
 //! An unavailable source returns 503 so the sender can retry.
 
 use axum::Json;
@@ -120,30 +120,16 @@ async fn issue_compensation(
             "Freigabe und Entschädigungsfall stimmen nicht überein.",
         )
     };
-    let (subscription, case, collection, credits, refused) = if event.ty()
-        == subscription::OUTAGE_CREDIT_APPROVED
-    {
+    let (subscription, case, collection) = if event.ty() == subscription::OUTAGE_CREDIT_APPROVED {
         if event.source() != s.hub.source_of(telco_events::sources::CONTRACTD) {
             return Err(invalid());
         }
         let approval: subscription::OutageCreditApproved = data_as(event).map_err(|_| invalid())?;
-        (
-            approval.id,
-            approval.case_id,
-            "outage-cases",
-            "outage-credits",
-            "outage.credit-refused",
-        )
+        (approval.id, approval.case_id, "outage-cases")
     } else {
         let approval: subscription::AppointmentCreditApproved =
             data_as(event).map_err(|_| invalid())?;
-        (
-            approval.id,
-            approval.case_id,
-            "appointment-cases",
-            "appointment-credits",
-            "appointment.credit-refused",
-        )
+        (approval.id, approval.case_id, "appointment-cases")
     };
     if subject != Some(Subject::new(Kind::Subscription, subscription)) {
         return Err(invalid());
@@ -164,25 +150,10 @@ async fn issue_compensation(
     if award.id != case || award.subscription != subscription {
         return Err(invalid());
     }
-    let ledger_unavailable = || {
-        Problem::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "ledger.unavailable",
-            "Die Entschädigung konnte noch nicht gebucht werden.",
-        )
+    let label = if collection == "outage-cases" {
+        "Entschädigung wegen eines Dienstausfalls"
+    } else {
+        "Entschädigung wegen eines versäumten Termins"
     };
-    let ledger = s.ledger.as_ref().ok_or_else(ledger_unavailable)?;
-    let confirmation = crate::ledger::send(ledger, credits, &award)
-        .await
-        .map_err(|err| {
-            if err.transient {
-                ledger_unavailable()
-            } else {
-                Problem::conflict(refused, "Die Buchhaltung hat die Freigabe abgelehnt. Bitte den ursprünglichen Buchungsbeleg prüfen.")
-            }
-        })?;
-    if confirmation.status() != StatusCode::NO_CONTENT {
-        return Err(ledger_unavailable());
-    }
-    Ok(())
+    crate::handoff::alone::compensation(&s.pool, &s.hub.source, &award, label, s.today()).await
 }

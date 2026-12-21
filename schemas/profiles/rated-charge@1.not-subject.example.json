@@ -1,0 +1,24 @@
+{
+  "profile": "rated-charge@1",
+  "source_reference": "konto-4711",
+  "product": "MAHNGEBUEHR",
+  "section": "fees",
+  "service_period": {
+    "from": "2026-07-01",
+    "to": "2026-07-31",
+    "zone": "Europe/Berlin"
+  },
+  "rating_evidence_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+  "client_reference": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "description": "Mahngebühr",
+  "net_amount": {
+    "currency": "EUR",
+    "value": "2.50",
+    "scale": 2
+  },
+  "tax_category": "O",
+  "tax_exemption": {
+    "text": "Nicht steuerbar: Schadensersatz, kein Leistungsaustausch",
+    "code": "VATEX-EU-O"
+  }
+}

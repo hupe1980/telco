@@ -81,8 +81,6 @@ pub struct Common {
     pub environment: Environment,
     /// How often the passes run.
     pub pass_interval: Duration,
-    /// The operator every document names, read from `TELCO_OPERATOR` and validated.
-    pub operator: telco_core::document::Issuer,
     /// Whether `/mcp` is served (`TELCO_MCP=on`).
     pub mcp: bool,
     /// The master key webhook secrets are derived from (`TELCO_WEBHOOK_KEY`).
@@ -105,7 +103,6 @@ impl fmt::Debug for Common {
             .field("clock", &self.clock)
             .field("environment", &self.environment)
             .field("pass_interval", &self.pass_interval)
-            .field("operator", &self.operator.name)
             .field("mcp", &self.mcp)
             .field(
                 "webhook_key",
@@ -247,7 +244,6 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 false
             }
         };
-        let operator = self.operator();
         Some(Common {
             listen,
             ops_listen,
@@ -260,7 +256,6 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
             clock,
             environment,
             pass_interval,
-            operator: operator?,
             mcp,
         })
     }
@@ -428,13 +423,13 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
         secrets
     }
 
-    /// Reads and validates the operator file: a document without § 62 TKG fields must
-    /// not be produced, so a missing field stops the start, naming the field.
-    fn operator(&mut self) -> Option<telco_core::document::Issuer> {
+    /// Reads and validates the operator file of a service that writes letters: a letter without them must not be
+    /// produced, so a missing field stops the start, naming the field.
+    pub fn operator(&mut self) -> Option<telco_core::document::Operator> {
         let Some(path) = self.get("TELCO_OPERATOR") else {
             self.findings.push(
                 "TELCO_OPERATOR is required: the file with the operator's name, address, \
-                 contact, tax id and bank account that every document carries \
+                 and contact details that every letter carries \
                  (see deploy/operator.example.toml)"
                     .to_owned(),
             );
@@ -448,7 +443,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 return None;
             }
         };
-        let issuer: telco_core::document::Issuer = match toml::from_str(&text) {
+        let operator: telco_core::document::Operator = match toml::from_str(&text) {
             Ok(i) => i,
             Err(e) => {
                 self.findings
@@ -456,7 +451,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
                 return None;
             }
         };
-        if let Err(r) = issuer.validate() {
+        if let Err(r) = operator.validate() {
             self.findings.push(format!(
                 "TELCO_OPERATOR {path}: {} ({})",
                 r.message,
@@ -464,7 +459,7 @@ impl<'a, F: Fn(&str) -> std::io::Result<String>> Reader<'a, F> {
             ));
             return None;
         }
-        Some(issuer)
+        Some(operator)
     }
 
     /// The value, if nothing was found wrong.
@@ -512,8 +507,7 @@ mod tests {
         r.finish(c)
     }
 
-    const BASE: [(&str, &str); 3] = [
-        ("TELCO_OPERATOR", "op.toml"),
+    const BASE: [(&str, &str); 2] = [
         ("TELCO_DATABASE_URL", "postgres://x"),
         ("TELCO_API_KEYS", KEY),
     ];
@@ -609,21 +603,13 @@ mod tests {
 
     #[test]
     fn keys_are_required_outside_development() {
-        let f = read(
-            &[
-                ("TELCO_DATABASE_URL", "postgres://x"),
-                ("TELCO_OPERATOR", "op.toml"),
-            ],
-            "",
-        )
-        .unwrap_err();
+        let f = read(&[("TELCO_DATABASE_URL", "postgres://x")], "").unwrap_err();
         assert!(f.iter().any(|m| m.contains("no API key")));
         assert!(
             read(
                 &[
                     ("TELCO_DATABASE_URL", "postgres://x"),
                     ("TELCO_ENVIRONMENT", "development"),
-                    ("TELCO_OPERATOR", "op.toml"),
                 ],
                 ""
             )
@@ -635,8 +621,7 @@ mod tests {
     fn bad_keys_are_named() {
         let f = read(
             &[
-                ("TELCO_OPERATOR", "op.toml"),
-                ("TELCO_DATABASE_URL", "postgres://x"),
+                        ("TELCO_DATABASE_URL", "postgres://x"),
                 ("TELCO_API_KEYS", "desk operator short; crm boss 0123456789abcdef-x; Bad read 0123456789abcdef-y; bi read 0123456789abcdef-z b@d"),
             ],
             "",
@@ -656,8 +641,7 @@ mod tests {
     fn keys_carry_a_role_and_a_scope() {
         let c = read(
             &[
-                ("TELCO_OPERATOR", "op.toml"),
-                ("TELCO_DATABASE_URL", "postgres://x"),
+                        ("TELCO_DATABASE_URL", "postgres://x"),
                 ("TELCO_API_KEYS", "desk operator 0123456789abcdef-a\ncrm integration 0123456789abcdef-b de.telco.contract.,de.telco.customer.moved\nedge prepaid-oss 0123456789abcdef-c"),
             ],
             "",
@@ -728,11 +712,11 @@ mod tests {
     fn a_partner_rotation_keeps_the_same_billing_account() {
         let env = with(&[("TELCO_API_KEYS_FILE", "keys")]);
         let account = "00000000-0000-0000-0000-000000000001";
-        let first = format!("north bill-reader:{account} north-reader-token-01");
-        let both = format!("{first}\nnorth bill-reader:{account} north-reader-token-02");
+        let first = format!("north usage-reader:{account} north-reader-token-01");
+        let both = format!("{first}\nnorth usage-reader:{account} north-reader-token-02");
         assert!(read(&env, &both).is_ok());
         let different = format!(
-            "{first}\nnorth bill-reader:{} north-reader-token-02",
+            "{first}\nnorth usage-reader:{} north-reader-token-02",
             uuid::Uuid::nil()
         );
         assert!(
@@ -741,14 +725,13 @@ mod tests {
                 .join("\n")
                 .contains("same role")
         );
-        assert!(read(&env, "north bill-reader:invalid north-reader-token-01").is_err());
+        assert!(read(&env, "north usage-reader:invalid north-reader-token-01").is_err());
     }
 
     #[test]
     fn secrets_and_passwords_never_appear_in_debug_output() {
         let c = read(
             &[
-                ("TELCO_OPERATOR", "op.toml"),
                 ("TELCO_DATABASE_URL", "postgres://billd_app:s3cret@db/telco"),
                 ("TELCO_API_KEYS", KEY),
             ],
@@ -767,7 +750,6 @@ mod tests {
     fn keys_can_come_from_a_file() {
         let c = read(
             &[
-                ("TELCO_OPERATOR", "op.toml"),
                 ("TELCO_DATABASE_URL", "postgres://x"),
                 ("TELCO_API_KEYS_FILE", "/run/secrets/keys"),
             ],
@@ -816,46 +798,21 @@ mod tests {
 
     #[test]
     fn a_missing_or_incomplete_operator_stops_the_start() {
-        let dev = [
-            ("TELCO_DATABASE_URL", "postgres://x"),
-            ("TELCO_ENVIRONMENT", "development"),
-        ];
-        let v = vars(&dev);
-        let mut r = Reader::new(&v, |_: &str| Ok(String::new()));
-        let c = r.common("billd", 9402);
-        let f = r.finish(c).unwrap_err();
-        assert!(
-            f.iter().any(|m| m.contains("TELCO_OPERATOR is required")),
-            "{f:?}"
-        );
-        let with_op: Vec<(&str, &str)> = dev
-            .iter()
-            .copied()
-            .chain([("TELCO_OPERATOR", "op.toml")])
-            .collect();
-        let v = vars(&with_op);
+        let read = |set: bool, text: &str| {
+            let vars: BTreeMap<String, String> = set
+                .then(|| ("TELCO_OPERATOR".to_owned(), "op.toml".to_owned()))
+                .into_iter()
+                .collect();
+            let text = text.to_owned();
+            let mut r = Reader::new(&vars, move |_: &str| Ok(text.clone()));
+            let operator = r.operator();
+            r.finish(operator)
+        };
+        assert!(read(false, OPERATOR).unwrap_err()[0].contains("TELCO_OPERATOR is required"));
         let no_phone = OPERATOR.replace("phone = \"0800 1234567\"", "phone = \"\"");
-        let mut r = Reader::new(&v, |_: &str| Ok(no_phone.clone()));
-        let c = r.common("billd", 9402);
-        let f = r.finish(c).unwrap_err();
-        assert!(
-            f.iter()
-                .any(|m| m.contains("phone is empty") && m.contains("DE-TKG-62-1-content")),
-            "{f:?}"
-        );
-        let bad_iban = OPERATOR.replace("DE02120300000000202051", "DE00120300000000202051");
-        let mut r = Reader::new(&v, |_: &str| Ok(bad_iban.clone()));
-        let c = r.common("billd", 9402);
-        assert!(
-            r.finish(c)
-                .unwrap_err()
-                .iter()
-                .any(|m| m.contains("iban is invalid"))
-        );
-        let mut r = Reader::new(&v, |_: &str| Ok(OPERATOR.to_owned()));
-        let c = r.common("billd", 9402);
+        assert!(read(true, &no_phone).unwrap_err()[0].contains("phone is empty"));
         assert_eq!(
-            r.finish(c).unwrap().operator.name,
+            read(true, OPERATOR).unwrap().name,
             "Stadtwerke Musterstadt GmbH"
         );
     }

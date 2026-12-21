@@ -48,14 +48,14 @@ function Choice({
   const id = useId();
   return (
     <div className="grid min-w-0 gap-1">
-      <label htmlFor={id} className="text-sm text-muted">
+      <label htmlFor={id} className="text-body text-text-2">
         {label}
       </label>
       <select
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full min-w-0 rounded-lg border border-line bg-raise px-3 py-2 outline-none focus:border-accent"
+        className="w-full min-w-0 rounded-control border border-control-edge bg-surface-raised px-3 py-2 focus:border-accent"
       >
         {placeholder && (
           <option value="" disabled>
@@ -82,7 +82,7 @@ function Check({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="flex items-center gap-2 text-body">
       <input
         type="checkbox"
         checked={checked}
@@ -97,27 +97,27 @@ function Check({
 /** The quote as the customer will read it: the sentence, then the first bill's lines. */
 function QuoteCard({ quote }: { quote: Quote }) {
   return (
-    <Card title="Was es kostet" tone="accent">
+    <Card title="Was es kostet">
       <div className="grid gap-3">
-        <p className="text-lg font-semibold" aria-live="polite">
+        <p className="text-title2 font-semibold" aria-live="polite">
           {quote.sentence}
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <caption className="pb-1 text-left text-xs text-muted">
+          <table className="w-full text-body">
+            <caption className="pb-1 text-left text-callout text-text-2">
               Erste Rechnung · {month(quote.first.period)}
             </caption>
             <tbody>
               {quote.first.lines.map((l) => (
-                <tr key={`${l.label}-${l.from}`} className="border-t border-line align-top">
+                <tr key={`${l.label}-${l.from}`} className="border-t border-separator align-top">
                   <td className="py-1.5">
                     {l.label}
-                    <span className="block text-xs text-muted">{l.why.join(" ")}</span>
+                    <span className="block text-callout text-text-2">{l.why.join(" ")}</span>
                   </td>
                   <td className="py-1.5 pl-3 text-right tabular-nums">{eur(l.amount)}</td>
                 </tr>
               ))}
-              <tr className="border-t border-line font-semibold">
+              <tr className="border-t border-separator font-semibold">
                 <td className="py-1.5">Summe</td>
                 <td className="py-1.5 pl-3 text-right tabular-nums">{eur(quote.first.gross)}</td>
               </tr>
@@ -125,7 +125,7 @@ function QuoteCard({ quote }: { quote: Quote }) {
           </table>
         </div>
         {quote.steps.length > 1 && (
-          <ul className="flex flex-wrap gap-2 text-xs">
+          <ul className="flex flex-wrap gap-2 text-callout">
             {quote.steps.map((s) => (
               <li key={s.from}>
                 <Badge>
@@ -184,7 +184,7 @@ export function Neukunde() {
     const a = sign.data;
     return (
       <Page title="Vertrag angelegt" lead={`${name} ist Kunde ${a.billing_account.number}.`}>
-        <Card tone="accent">
+        <Card>
           <p>
             Vertrag ab {date(a.contract.start)}
             {a.contract.initial_term_end ? `, Mindestlaufzeit bis ${date(a.contract.initial_term_end)}` : ""}
@@ -196,7 +196,7 @@ export function Neukunde() {
             <Link
               to="/konten/$account"
               params={{ account: a.billing_account.id }}
-              className="font-medium text-accent"
+              className="font-semibold text-accent"
             >
               Zum Konto →
             </Link>
@@ -230,7 +230,7 @@ export function Neukunde() {
                 probe: false,
                 concluded_on: today,
                 customer: { name, street, postcode, city, consumer, salutation: salutation as "sie" | "du" },
-                account: { payment_method: "transfer", ...(email ? { invoice_email: email } : {}) },
+                account: email ? { invoice_email: email } : {},
                 contract: {
                   start: from,
                   initial_months: Number(months),
@@ -351,7 +351,7 @@ export function Neukunde() {
           )}
           {offered.length > 0 && !plan && (
             <Card title="Angebot">
-              <p className="text-sm text-muted">
+              <p className="text-body text-text-2">
                 Wählen Sie einen Tarif, um die erste Rechnung und spätere Preisstufen zu sehen.
               </p>
             </Card>

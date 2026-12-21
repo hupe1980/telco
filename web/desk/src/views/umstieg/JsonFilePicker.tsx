@@ -23,7 +23,7 @@ export function JsonFilePicker({
           if (file) onFile(file);
         }}
       />
-      <span className="rounded-lg border border-line bg-paper px-3 py-2 text-sm font-semibold text-accent hover:bg-soft peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+      <span className="rounded-control border border-control-edge bg-surface px-3 py-2 text-body font-semibold text-accent hover:bg-fill peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
         {label}
       </span>
     </label>

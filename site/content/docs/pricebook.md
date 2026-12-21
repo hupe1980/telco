@@ -1,13 +1,14 @@
 +++
 title = "Write a price book"
-description = "Define recurring charges, one-off fees, usage, allowances and discounts in a versioned TOML tariff."
+description = "Write a versioned TOML price book: tax table, usage kinds, plans with recurring and one-off charges, discounts, unit rounding, allowances and tiers."
 weight = 20
 
 [extra]
 topic = "Build and test tariffs"
 +++
 
-A price book is a directory. `book.toml` holds the header, the tax table and the
+A price book is a versioned directory of TOML files that defines a brand's tariffs;
+telco compiles it and rates every bill from it. `book.toml` holds the header, the tax table and the
 usage kinds; plans and golden tests may live in any `*.toml` below it — by
 convention `plans/` and `tests/`. Keys are English, labels are German because they
 are printed on the bill. **Unknown keys are refused**, with the nearest valid key as

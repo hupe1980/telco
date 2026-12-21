@@ -1,37 +1,50 @@
 +++
 title = "Operator Desk"
-description = "Find accounts, review invoices, reconcile payments and resolve missed service appointments in the operator Desk."
+description = "Use the operator Desk to find accounts, explain every line, follow handovers to the account system, review proposals and claims, and deploy it safely."
 weight = 98
 
 [extra]
 topic = "Operate the services"
 +++
 
-Use the Desk to look up an account, explain an invoice or correct a billing hold. On a phone, **Bereiche** opens the same workspaces as the desktop sidebar.
+The Desk is telco's operator web app: look up an account, explain a line, see why a month is waiting and decide claims and proposals. On a phone, **Bereiche** opens the same workspaces as the desktop sidebar.
 
-[![Eingang: a held bill with its fix and an E-Mail eintragen button](../../screenshots/desk-eingang.thumb.png)](../../screenshots/desk-eingang.png)
-[![An account: payment, the contract as a line, every bill, one timeline](../../screenshots/desk-konto.thumb.png)](../../screenshots/desk-konto.png)
-[![A bill as the customer sees it, beside its facts](../../screenshots/desk-rechnung.thumb.png)](../../screenshots/desk-rechnung.png)
+[![Eingang: what is waiting, and what to do about it](../../screenshots/desk-eingang.thumb.png)](../../screenshots/desk-eingang.png)
+[![An account: the contract as a line, every closed month, one timeline](../../screenshots/desk-konto.thumb.png)](../../screenshots/desk-konto.png)
+[![A closed month: its lines, what was handed over and in which state](../../screenshots/desk-rechnung.thumb.png)](../../screenshots/desk-rechnung.png)
+[![Positionen: every line recomputed, one opened with Warum? to its claims and evidence](../../screenshots/desk-warum-light.thumb.png)](../../screenshots/desk-warum-light.png)
+[![The same explanation in dark](../../screenshots/desk-warum-dark.thumb.png)](../../screenshots/desk-warum-dark.png)
 [![A fibre price book with its plans and golden tests](../../screenshots/desk-preisbuch.thumb.png)](../../screenshots/desk-preisbuch.png)
 [![The test clock with +1 Tag and +1 Monat](../../screenshots/desk-zeitreise.thumb.png)](../../screenshots/desk-zeitreise.png)
 [![Neukunde: the form beside the quote as it will be billed](../../screenshots/desk-neukunde.thumb.png)](../../screenshots/desk-neukunde.png)
 [![Webhooks per service: who receives what, whether it arrives, test, log, replay](../../screenshots/desk-webhooks.thumb.png)](../../screenshots/desk-webhooks.png)
 
-On an invoice, **Positionen** shows each line as confirmed or not, and **Warum?** lists its claims and evidence. **Änderung zum Vormonat** names the cause of each change. [Charge explanations](@/docs/explanations.md)
+On **Abrechnung**, **Positionen** shows each line as confirmed or not, and **Warum?** lists its claims and evidence. **Änderung zum Vormonat** names the cause of each change. [Charge explanations](@/docs/explanations.md)
 
 **Netz** shows each carrier order’s requested and confirmed dates, completion and cancellation. [Open-access provisioning](@/docs/open-access.md)
 
-Open **Online-Abrechnung** to trace a grant from the network request to the wallet journal and its mediation copy. [Operate online charging](@/docs/online-charging.md)
+Open **Online-Abrechnung** to trace a grant from the network request to the wallet and its mediation copy. [Operate online charging](@/docs/online-charging.md)
 
-On **Konto**, open **Prepaid-Guthaben** to enroll subscriptions, assign a booked payment, change a monthly limit or view the customer statement. [Prepaid accounts](@/docs/prepaid.md)
+On **Konto**, open **Prepaid-Guthaben** to enroll subscriptions, record a top-up, change a monthly limit or view the customer statement. [Prepaid accounts](@/docs/prepaid.md)
 
-Under **Weitere Aktionen** on an invoice or final bill, **Tarifprüffall (JSON)** downloads its rating inputs and expected result. [Replay a sealed invoice](@/docs/golden-tests.md)
+On the same page, **Tarifprüffall (JSON)** downloads its rating inputs and expected result. [Replay a closed month](@/docs/golden-tests.md)
 
-In the same menu, **TMF-Rechnungsdaten (JSON)** downloads the same representation a billing partner retrieves for reconciliation. [Partner billing API](@/docs/tmf-bills.md)
+## Work from the keyboard
+
+| Keys | Does |
+|---|---|
+| Ctrl+K, ⌘K on macOS | Opens the palette: type an area or a customer, press Enter |
+| `/` | Goes to the customer search |
+| `g`, then a letter | Goes to an area; the letter stands beside it in the palette |
+| `?` | Lists every key |
+
+Single keys do nothing while you type or a dialog is open. If they disturb a screen reader or speech input, switch them off in the key list; the browser remembers it.
+
+The Desk follows the system's light or dark setting, more contrast and reduced motion. A state is always a word with an icon and a tint: refused or failed, a deadline is near, settled, waiting on someone.
 
 ## Find the account behind a call
 
-Press Ctrl+K (⌘K on macOS), enter a name or the printed customer number, and press Enter. Open the result directly when it has one account. For a customer with several accounts, choose the account number on the invoice. **Weitere Treffer laden** continues the same search. Select an invoice, then use **Zum Konto** beside its billing period to return.
+Press `/`, enter a name or the printed customer number, and press Enter. Open the result directly when it has one account. For a customer with several accounts, ask for the customer number on the invoice. **Weitere Treffer laden** continues the same search. Select a month, then use **Zum Konto** beside its billing period to return.
 
 In **Eingang**, **Weitere Sperren laden** continues the list of held months. A count labelled **angezeigt** describes the rows loaded so far. **Stand aktualisieren** refreshes the list after another employee corrects a hold.
 
@@ -41,21 +54,20 @@ The `GET /customers?q=…` and `GET /holds` APIs return `items` and `next`. Send
 
 | View | Shows | Changes |
 |---|---|---|
-| **Eingang** | Held bills and contract event deliveries, each with its own status | Open **Nachweis zur Sperre**, correct a missing invoice email or follow a delivery backlog to **Webhooks** |
+| **Eingang** | Held months, handovers [the account system](@/docs/account-system.md) has not accepted (what waits behind one is folded under it), and contract event deliveries, each with its own status | Open **Nachweis zur Sperre**, send a refused handover again or follow a delivery backlog to **Webhooks** |
 | **Konten** | Search by name or customer number as you type (from two characters) | „Neukunde" |
-| **Neukunde** | The first invoice and later price steps for the selected plan and start date | Review the quote and submit the signup |
-| **Konto** | Address, masked payment details, contract dates, invoices and account history | Record a move, change the invoice email, or erase a former customer (**Kunde löschen**, [Erase a customer](@/docs/erasure.md)) |
+| **Neukunde** | The first month and later price steps for the selected plan and start date | Review the quote and submit the signup |
+| **Konto** | Address, invoice delivery, contract dates, closed months and account history | Record a move, change the invoice email, or erase a former customer (**Kunde löschen**, [Erase a customer](@/docs/erasure.md)) |
 | **Störungsfälle** | Outage claims, receipt numbers and supporting evidence | Record a claim, recover its receipt and approve compensation |
 | **Vorschläge** | Pending credits, tariff switches and dispute replies | Inspect the evidence, record a decision or reopen its receipt from **Alle**. [Proposal review](@/docs/agent-assistance.md) |
-| **Terminfälle** | Visit evidence, responsibility, proposed amount and journal reference | Register a visit, record evidence, resolve a disputed report and approve compensation |
+| **Terminfälle** | Visit evidence, responsibility, proposed amount and reference at the account system | Register a visit, record evidence, resolve a disputed report and approve compensation |
 | **Umstieg** | Migration shadow run and billing differences | Open a local JSON report |
-| **Zahlungen** | Bank import outcomes and unapplied receipts | Import a bank statement or notification |
 | **Netz** | Carrier orders, appointments and completion | Inspect the date that triggers wholesale billing |
 | **Gesprächsimporte** | The latest switch batches and their accepted, held or rejected records | Expand a receipt to match an outcome to its source row |
 | **Mobilfunk** | Held records by source, receipt day and unit | Map a rating group, retry a container or record a documented exclusion. [Mobile usage](@/docs/mobile-usage.md) |
-| **Anschlussnutzung** | Monthly source records with exact quantities and their assigned invoices | Open from a contract or a sealed usage charge, select a month and follow its records. [Monthly billing](@/docs/billing.md) |
-| **Rechnung** | The bill page exactly as billd serves it, in a sandboxed frame, beside number, net, VAT, gross and hash; PDF and e-invoice | „Stornieren" with a reason creates the Stornorechnung |
-| **Zeitreise** | All five service clocks | „+1 Tag", „+1 Monat", a date: contractd first (it delivers the day's facts), then accountingd, chargingd, billd and usaged; lists what the passes did |
+| **Anschlussnutzung** | Monthly source records with exact quantities and the months that billed them | Open from a contract or a sealed usage charge, select a month and follow its records. [Monthly billing](@/docs/billing.md) |
+| **Abrechnung** | A closed month: number, net, VAT, gross and hash, each line with „Warum?“, the change since the previous month, and what was handed to [the account system](@/docs/account-system.md), and its state | Send a refused handover again |
+| **Zeitreise** | All four service clocks | „+1 Tag", „+1 Monat", a date: contractd first (it delivers the day's facts), then chargingd, billd and usaged; lists what the passes did |
 | **Preisbuch** | The loaded books; a book's plans at their regular monthly price and its golden tests; two versions compared case by case, largest change first | — |
 | **Webhooks** | Subscribers, event filters, delivery status and recent attempts | Register, test, replay or delete a webhook |
 
@@ -74,8 +86,8 @@ just seed     # a year of bills to look at
 ```
 
 Under `just dev` the Desk runs on Vite; under `just demo` it is the built app behind
-Caddy. The page calls `/api/contractd/*`, `/api/billd/*`, `/api/usaged/*`,
-`/api/accountingd/*` and `/api/chargingd/*` on its own origin; the dev server or edge
+Caddy. The page calls `/api/contractd/*`, `/api/billd/*`, `/api/usaged/*`
+and `/api/chargingd/*` on its own origin; the dev server or edge
 forwards them and adds `Authorization`. The browser never sees the token.
 
 ## Deploy it behind an edge
@@ -85,7 +97,7 @@ The Desk is static files. An edge serves them and forwards the API paths with th
 
 ```sh
 cd web/desk && npm ci && npm run build
-TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 USAGED_URL=http://usaged:9403 ACCOUNTINGD_URL=http://accountingd:9404 CHARGINGD_URL=http://chargingd:9405 caddy run
+TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 USAGED_URL=http://usaged:9403 CHARGINGD_URL=http://chargingd:9405 caddy run
 ```
 
 What the edge guarantees, and `npm run guards` checks:
@@ -96,7 +108,7 @@ What the edge guarantees, and `npm run guards` checks:
   edge's token; cookies are dropped. `/inbox` (signed deliveries) and `/mcp` (agents)
   are never routed.
 - **A strict content security policy**: `script-src 'self'`, `connect-src 'self'`,
-  `frame-ancestors 'none'`. Bill pages render in an `<iframe sandbox="">`, without
+  `frame-ancestors 'none'`. Letters and the prepaid statement render in an `<iframe sandbox="">`, without
   scripts and without access to the Desk's origin.
 - **The dev edge listens on 127.0.0.1 only.**
 
@@ -105,10 +117,6 @@ Put your sign-in in front of the edge (an identity-aware proxy, `forward_auth`).
 ## Gesprächsimporte
 
 Open **Gesprächsimporte** to reconcile a switch export. Match its UUID to the receipt, then expand the batch for the source record numbers and German reasons for held or rejected calls. [Switch import workflow](@/docs/voice-imports.md)
-
-## Reconcile a payment
-
-Open **Zahlungen** to import a bank file and inspect unmatched receipts. On a sealed invoice, **Zahlungsstand** shows the amount paid, any credit notes and the remaining balance. [Reconcile bank payments](@/docs/payments.md)
 
 ## Review an outage claim
 
@@ -122,7 +130,7 @@ Production writes require the sign-in adapter configured with `DESK_OPERATOR_AUT
 
 On a consumer’s **Konto**, select **Terminfall eröffnen** beside the subscription. Record the agreed monthly fee and its tariff reference. Reuse the visit UUID and named field or integration key when an external system will report evidence. For manual entry, the Desk supplies a visit UUID.
 
-Open **Terminfälle** to follow a case. Each report keeps its event ID, source, submitting key, event type and visit ID; a report recorded by hand uses the same `appointment@1` profile as a field system. Record a disputed responsibility under **Verantwortung klären**, and choose between conflicting visit dates under **Belegter Besuchstag**. contractd calculates the proposal; approval submits the credit, and the case shows its journal reference once accounting confirms it. [Appointment evidence and compensation](@/docs/appointments.md)
+Open **Terminfälle** to follow a case. Each report keeps its event ID, source, submitting key, event type and visit ID; a report recorded by hand uses the same `appointment@1` profile as a field system. Record a disputed responsibility under **Verantwortung klären**, and choose between conflicting visit dates under **Belegter Besuchstag**. contractd calculates the proposal; approval submits the credit, and the case shows its reference once the account system has it. [Appointment evidence and compensation](@/docs/appointments.md)
 
 ## Review a migration shadow run
 

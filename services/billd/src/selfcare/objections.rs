@@ -25,14 +25,14 @@ pub(super) struct Message {
 #[serde(deny_unknown_fields)]
 pub(super) struct Answer {
     answer: String,
-    remedy_bill: Option<Uuid>,
+    credit: Option<Uuid>,
 }
 fn prose(s: &str) -> bool {
     !s.trim().is_empty() && s.chars().count() <= 2000
 }
 
 const SELECT: &str="SELECT jsonb_build_object('id',o.id,'bill',o.bill,'line',o.line,'reason',o.reason,'received_on',o.received_on,
-    'status',CASE WHEN a.objection IS NULL THEN 'received' ELSE 'answered' END,'answer',a.answer,'remedy_bill',a.remedy_bill,'answered_on',a.answered_on,'read_on',r.read_on,
+    'status',CASE WHEN a.objection IS NULL THEN 'received' ELSE 'answered' END,'answer',a.answer,'credit',a.credit,'answered_on',a.answered_on,'read_on',r.read_on,
     'amount',b.content->'totals'->'lines'->o.line->>'amount','currency','EUR','prices',b.prices)
     FROM bill_objections o JOIN bills b ON b.id=o.bill LEFT JOIN bill_objection_answers a ON a.objection=o.id
     LEFT JOIN bill_mail_reads r ON r.document=o.id AND r.account=b.billing_account_id AND r.version=CASE WHEN a.objection IS NULL THEN 'received' ELSE 'answered' END";
@@ -58,7 +58,7 @@ pub(super) async fn submit(
         return Err(invalid());
     }
     let owner = account(&c)?;
-    let lines: i32=sqlx::query_scalar("SELECT jsonb_array_length(content->'totals'->'lines') FROM bills WHERE id=$1 AND billing_account_id=$2 AND kind <> 'credit-note'")
+    let lines: i32=sqlx::query_scalar("SELECT jsonb_array_length(content->'totals'->'lines') FROM bills WHERE id=$1 AND billing_account_id=$2")
         .bind(bill).bind(owner).fetch_optional(&s.pool).await?.ok_or_else(missing)?;
     if input.line >= lines {
         return Err(invalid());
@@ -98,21 +98,21 @@ pub(super) async fn answer(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(missing)?;
-    if let Some(remedy) = input.remedy_bill {
-        let linked: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM bills credit JOIN bills original ON original.id=credit.cites WHERE credit.id=$1 AND credit.cites=$2 AND credit.kind='credit-note' AND credit.billing_account_id=original.billing_account_id)")
+    if let Some(remedy) = input.credit {
+        let linked: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM agent_proposals WHERE id=$1 AND status='completed' AND action->>'kind'='credit' AND action->>'bill'=$2::text)")
             .bind(remedy).bind(original).fetch_one(&mut *tx).await?;
         if !linked {
             return Err(invalid());
         }
     }
-    sqlx::query("INSERT INTO bill_objection_answers(objection,answer,answered_on,remedy_bill) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING")
-        .bind(id).bind(input.answer.trim()).bind(s.today()).bind(input.remedy_bill).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO bill_objection_answers(objection,answer,answered_on,credit) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING")
+        .bind(id).bind(input.answer.trim()).bind(s.today()).bind(input.credit).execute(&mut *tx).await?;
     let (answer, remedy): (String, Option<Uuid>) =
-        sqlx::query_as("SELECT answer,remedy_bill FROM bill_objection_answers WHERE objection=$1")
+        sqlx::query_as("SELECT answer,credit FROM bill_objection_answers WHERE objection=$1")
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
-    if answer != input.answer.trim() || remedy != input.remedy_bill {
+    if answer != input.answer.trim() || remedy != input.credit {
         return Err(conflict());
     }
     tx.commit().await?;

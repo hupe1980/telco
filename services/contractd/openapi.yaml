@@ -138,7 +138,7 @@ components:
         assessment_cents: {"anyOf": [{"type": "integer", "format": "int64"}, {"type": "null"}]}
         approved_cents: {"anyOf": [{"type": "integer", "format": "int64"}, {"type": "null"}]}
         booked_cents: {"anyOf": [{"type": "integer", "format": "int64"}, {"type": "null"}]}
-        journal: {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        reference: {"anyOf": [{"type": "string"}, {"type": "null"}]}
         through: {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]}
         rule: {"type": "string"}
         next_step: {"type": "string"}
@@ -146,7 +146,7 @@ components:
         contact: {"type": "string"}
         booking_status: {type: [string, "null"], enum: [pending, unavailable, posted, null]}
         external_settled: {"type": "boolean"}
-      required: ["id", "subscription", "reported_on", "repaired_on", "state", "revision", "claim", "claims", "estimate_cents", "assessment_cents", "approved_cents", "booked_cents", "journal", "through", "rule", "next_step", "decision_reason", "contact", "booking_status", "external_settled"]
+      required: ["id", "subscription", "reported_on", "repaired_on", "state", "revision", "claim", "claims", "estimate_cents", "assessment_cents", "approved_cents", "booked_cents", "reference", "through", "rule", "next_step", "decision_reason", "contact", "booking_status", "external_settled"]
       additionalProperties: false
     OutageCase:
       type: "object"
@@ -163,7 +163,7 @@ components:
         assessment_cents: {"anyOf": [{"type": "integer", "format": "int64"}, {"type": "null"}]}
         approved_cents: {"anyOf": [{"type": "integer", "format": "int64"}, {"type": "null"}]}
         booked_cents: {"anyOf": [{"type": "integer", "format": "int64"}, {"type": "null"}]}
-        journal: {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        reference: {"anyOf": [{"type": "string"}, {"type": "null"}]}
         through: {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]}
         rule: {"type": "string"}
         next_step: {"type": "string"}
@@ -185,7 +185,7 @@ components:
         external_resolution: {type: [object, "null"], properties: {reference: {type: string}, complete: {type: boolean}, cents: {type: integer}, reviewed_by: {type: string}, reviewed_on: {type: string, format: date}}}
         correction_required: {"type": "boolean"}
         observations: {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "observed_at": {"type": "string", "format": "date-time"}, "reported_on": {"type": "string", "format": "date"}}, "required": ["id", "status", "observed_at", "reported_on"], "additionalProperties": false}}
-      required: ["id", "subscription", "reported_on", "repaired_on", "state", "revision", "claim", "claims", "estimate_cents", "assessment_cents", "approved_cents", "booked_cents", "journal", "through", "rule", "next_step", "decision_reason", "contact", "booking_status", "external_settled", "account", "sender", "owner", "reason", "review", "breakdown", "reviewed_by", "reviewed_on", "approved_by", "approved_on", "correction_required", "observations"]
+      required: ["id", "subscription", "reported_on", "repaired_on", "state", "revision", "claim", "claims", "estimate_cents", "assessment_cents", "approved_cents", "booked_cents", "reference", "through", "rule", "next_step", "decision_reason", "contact", "booking_status", "external_settled", "account", "sender", "owner", "reason", "review", "breakdown", "reviewed_by", "reviewed_on", "approved_by", "approved_on", "correction_required", "observations"]
       additionalProperties: false
     OutageClaimLookup:
       type: object
@@ -311,7 +311,7 @@ components:
           format: date
         fact:
           oneOf:
-            - {type: object, properties: {kind: {const: outage, type: string}, incident: {type: string, format: uuid}, status: {type: string, enum: [reported, fixed]}, reported_on: {type: string, format: date}, observed_at: {type: string, format: date-time}, eligible: {anyOf: [{type: boolean}, {type: 'null'}]}, monthly_fee_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, reduction_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, approved_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, booked_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, journal: {anyOf: [{type: string}, {type: 'null'}]}, claimed_cents: {type: [integer, 'null'], minimum: 0}}, required: [kind, incident, status, reported_on], additionalProperties: false}
+            - {type: object, properties: {kind: {const: outage, type: string}, incident: {type: string, format: uuid}, status: {type: string, enum: [reported, fixed]}, reported_on: {type: string, format: date}, observed_at: {type: string, format: date-time}, eligible: {anyOf: [{type: boolean}, {type: 'null'}]}, monthly_fee_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, reduction_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, approved_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, booked_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, reference: {anyOf: [{type: string}, {type: 'null'}]}, claimed_cents: {type: [integer, 'null'], minimum: 0}}, required: [kind, incident, status, reported_on], additionalProperties: false}
             - {type: object, properties: {kind: {const: porting, type: string}, status: {type: string, enum: [requested, scheduled, delayed, completed, cancelled]}}, required: [kind, status], additionalProperties: false}
             - {type: object, properties: {kind: {const: switch, type: string}, status: {type: string, enum: [requested, scheduled, delayed, completed, cancelled]}}, required: [kind, status], additionalProperties: false}
             - {type: object, properties: {kind: {const: arrears, type: string}, status: {type: string, enum: [warned, restricted, lifted]}, amount_cents: {type: integer, format: int64}, disputed_cents: {type: integer, format: int64}, reference: {type: string}}, required: [kind, status, amount_cents, disputed_cents, reference], additionalProperties: false}
@@ -360,7 +360,7 @@ components:
           items: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "reported_on": {"type": "string", "format": "date"}}, "required": ["id", "reported_on"], "additionalProperties": false}
         outage:
           anyOf:
-            - {type: object, properties: {kind: {const: outage, type: string}, incident: {type: string, format: uuid}, status: {type: string, enum: [reported, fixed]}, reported_on: {type: string, format: date}, managed: {type: boolean}, eligible: {anyOf: [{type: boolean}, {type: 'null'}]}, monthly_fee_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, reduction_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, approved_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, booked_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, journal: {anyOf: [{type: string}, {type: 'null'}]}, estimate_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, through: {anyOf: [{type: string, format: date}, {type: 'null'}]}, rule: {type: string}, date: {type: string, format: date}, updated_on: {type: string, format: date}, source: {type: string}, next_step: {type: [string, 'null']}, expected_on: {type: [string, 'null'], format: date}, claimed_cents: {type: [integer, 'null'], minimum: 0}}, required: [kind, incident, status, reported_on, approved_cents, booked_cents, journal, estimate_cents, through, rule, date, updated_on], additionalProperties: false}
+            - {type: object, properties: {kind: {const: outage, type: string}, incident: {type: string, format: uuid}, status: {type: string, enum: [reported, fixed]}, reported_on: {type: string, format: date}, managed: {type: boolean}, eligible: {anyOf: [{type: boolean}, {type: 'null'}]}, monthly_fee_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, reduction_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, approved_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, booked_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, reference: {anyOf: [{type: string}, {type: 'null'}]}, estimate_cents: {anyOf: [{type: integer, format: int64}, {type: 'null'}]}, through: {anyOf: [{type: string, format: date}, {type: 'null'}]}, rule: {type: string}, date: {type: string, format: date}, updated_on: {type: string, format: date}, source: {type: string}, next_step: {type: [string, 'null']}, expected_on: {type: [string, 'null'], format: date}, claimed_cents: {type: [integer, 'null'], minimum: 0}}, required: [kind, incident, status, reported_on, approved_cents, booked_cents, reference, estimate_cents, through, rule, date, updated_on], additionalProperties: false}
             - {type: 'null'}
         switch:
           anyOf:
@@ -648,7 +648,7 @@ components:
         reason: {type: string, minLength: 1, maxLength: 500}
     AppointmentCase:
       type: object
-      required: [id, subscription, account, sender, monthly_fee, tariff_reference, registered_by, registered_on, decision_dates, state, amount, rule, evidence, decision, approved_on, approved_by]
+      required: [id, subscription, account, sender, monthly_fee, tariff_reference, registered_by, registered_on, decision_dates, state, amount, rule, evidence, decision, approved_on, approved_by, booking_status, reference]
       properties:
         id: {type: string, format: uuid}
         subscription: {type: string, format: uuid}
@@ -674,6 +674,8 @@ components:
             incident_on: {type: [string, "null"], format: date}
         approved_on: {type: [string, "null"], format: date}
         approved_by: {type: [string, "null"]}
+        booking_status: {enum: [pending, posted, unavailable, null], description: Whether the account system has accepted an approved credit. Set when one case is read; null in the list.}
+        reference: {type: [string, "null"], description: The name the account system knows the credit by}
     AppointmentAward:
       type: object
       required: [id, subscription, account, amount, approved_on, rule]
@@ -789,24 +791,10 @@ components:
             - identifier.taken
             - account.parent-mismatch
             - account.customer-mismatch
-            - usage.conflict
-            - usage.period-closed
-            - usage.unknown-subscription
-            - bill.unknown-book
-            - bill.mixed-prices
-            - bill.already-credited
-            - bill.not-creditable
-            - bill.no-einvoice
-            - bill.einvoice-invalid
-            - account.invalid-iban
-            - account.mandate-incomplete
-            - account.no-creditor-id
             - letter.not-applicable
-            - document.issuer-invalid
-            - document.payment-invalid
+            - operator.invalid
             - render.busy
             - render.failed
-            - ledger.unavailable
             - inbox.unauthenticated
             - inbox.source-unavailable
             - inbox.conflict
@@ -815,7 +803,7 @@ components:
         detail: { type: string }
         rule: { type: string, description: "Legal rule id, e.g. DE-TKG-56-1-term" }
         fix: { type: string }
-        pointer: { type: string, description: "The part of the request the problem is about, as a JSON pointer (/account/iban)" }
+        pointer: { type: string, description: "The part of the request the problem is about, as a JSON pointer (/account/invoice_email)" }
     CloudEvent:
       type: object
       description: "A CloudEvents 1.0 envelope; the same on the feed and on a webhook. A role contract (de.telco.customer.erased, de.telco.erasure.confirmed, de.telco.order.changed, de.telco.product.changed) carries its open-utility-stack profile as data and the profile's URN as dataschema."
@@ -871,15 +859,10 @@ components:
           additionalProperties: false
           description: As POST /billing-accounts, without customer and parent
           properties:
-            payment_terms_days: { type: integer, minimum: 0, maximum: 90 }
             vat_id: { type: string }
             buyer_reference: { type: string }
             peppol_id: { type: string }
             invoice_email: { type: string, format: email }
-            payment_method: { type: string, enum: [transfer, direct-debit], default: transfer }
-            mandate_reference: { type: string, maxLength: 35 }
-            mandate_signed_on: { $ref: "#/components/schemas/Date" }
-            iban: { type: string }
         contract:
           type: object
           additionalProperties: false
@@ -910,16 +893,11 @@ components:
       required: [customer]
       properties:
         customer: { type: string, format: uuid }
-        payment_terms_days: { type: integer, minimum: 0, maximum: 90 }
         vat_id: { type: string }
         buyer_reference: { type: string }
         peppol_id: { type: string }
         parent: { type: string, format: uuid }
-        invoice_email: { type: string, format: email, description: Where e-invoices go; XRechnung needs it }
-        payment_method: { type: string, enum: [transfer, direct-debit], default: transfer }
-        mandate_reference: { type: string, maxLength: 35, description: Required for direct-debit }
-        mandate_signed_on: { $ref: "#/components/schemas/Date" }
-        iban: { type: string, description: The debtor IBAN; required for direct-debit; answers show it masked }
+        invoice_email: { type: string, format: email, description: Where the account system sends the invoices }
     NewContract:
       type: object
       additionalProperties: false
@@ -1024,7 +1002,7 @@ components:
         text/html:
           schema: { type: string }
     Pdf:
-      description: One PDF that conforms to PDF/UA-1 and PDF/A-3b; a business bill embeds its e-invoice (ZUGFeRD). Stored at the first request; the ETag is its SHA-256.
+      description: One PDF that conforms to PDF/UA-1 and PDF/A-3b. Stored at the first request; the ETag is its SHA-256.
       content:
         application/pdf:
           schema: { type: string, format: binary }
@@ -1260,7 +1238,7 @@ paths:
       responses: {'200': {description: Success, content: {application/json: {schema: {$ref: '#/components/schemas/AppointmentCase'}}}}}
   /appointment-cases/{id}/award:
     get:
-      description: Read the immutable finance handoff after approval.
+      description: Read the approved award; it does not change.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses: {'200': {description: Success, content: {application/json: {schema: {$ref: '#/components/schemas/AppointmentAward'}}}}}
   /carrier-orders:
@@ -1326,7 +1304,7 @@ paths:
         same order_reference with the same request answers the first answer again
         (Idempotent-Replayed: true); with another request it is 409 signup.conflict.
         probe: true answers in full and starts nothing. A refusal names the field by its
-        JSON pointer (`/account/iban`). Every event of the contract carries the
+        JSON pointer (`/account/invoice_email`). Every event of the contract carries the
         order_reference as `orderref`. The hand-over's state follows as order@1
         (de.telco.order.changed, subject and partitionkey the order_reference): acknowledged,
         inProgress, then completed, partial, failed or cancelled.
@@ -1389,7 +1367,7 @@ paths:
       operationId: eraseCustomer
       description: >-
         Erase a customer (Art. 17 GDPR) whose contracts have all ended or were voided: name,
-        address, the accounts' invoice email, IBAN and mandate, the hand-over's request
+        address, the accounts' invoice email, the hand-over's request
         digest, cancellation declarations' contact and free text and appointment evidence's
         performer and reason are cleared in one transaction; the ids, dates and terms stay.
         Emits one de.telco.customer.erased with dataschema urn:open-utility-stack:erasure:1,
@@ -1438,21 +1416,10 @@ paths:
       description: The contracts the account pays, each with initial_term_end, last_day_to_cancel, renewal_notice_due and its subscriptions (id, product and state).
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
-  /billing-accounts/{id}/payment:
-    post:
-      operationId: changePayment
-      description: Transfer or direct debit from `from` (today or earlier), validated as at creation; de.telco.billing-account.changed. Answers show the IBAN masked.
-      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/idempotency" }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, additionalProperties: false, required: [from], properties: { payment_method: { type: string, enum: [transfer, direct-debit] }, mandate_reference: { type: string }, mandate_signed_on: { $ref: "#/components/schemas/Date" }, iban: { type: string }, from: { $ref: "#/components/schemas/Date" } } }
-      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
   /billing-accounts/{id}/invoice-email:
     post:
       operationId: changeInvoiceEmail
-      description: Sets (or with null removes) where the invoices go; a business bill held for a missing one seals on the next pass.
+      description: Sets (or with null removes) where the invoices go; the account system learns it before the next handover.
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/idempotency" }]
       requestBody:
         required: true
@@ -1642,6 +1609,7 @@ paths:
         - { name: after, in: query, schema: { type: integer, minimum: 0 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
         - { name: filter, in: query, description: "A CloudEvents Subscriptions API filter list as URL-encoded JSON, e.g. [{\"prefix\":{\"type\":\"de.telco.bill.\"}}]. A page reads at most 1000 stored events, so it may be empty while next moves on.", schema: { type: string } }
+        - { name: subjects, in: query, description: "1 to 50 comma-separated subjects, e.g. contract/…,bill/…: the history of these objects, selected before filter applies.", schema: { type: string } }
       description: The event feed as CloudEvents 1.0 envelopes (structured JSON), oldest first. `next` is the cursor for the following page. Types are a public contract — never renamed; `data` only gains optional fields.
       responses:
         "200":

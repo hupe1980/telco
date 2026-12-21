@@ -53,8 +53,12 @@ fn every_problem_code_is_described() {
     let mut text = String::new();
     for f in [
         "billing.rs",
+        "chargingd.rs",
+        "handoff.rs",
+        "handoff/alone.rs",
+        "handoff/holder.rs",
+        "api/handoffs.rs",
         "prepaid.rs",
-        "documents.rs",
         "api/mod.rs",
         "api/inbox.rs",
         "api/billing.rs",
@@ -62,7 +66,6 @@ fn every_problem_code_is_described() {
         "selfcare/objections.rs",
         "selfcare/proof.rs",
         "selfcare/preview.rs",
-        "api/tmf.rs",
         "api/product_usage.rs",
         "api/mobile.rs",
         "api/meter.rs",
@@ -99,11 +102,9 @@ fn every_problem_code_is_described() {
         "voice.",
         "mobile.",
         "bill.",
+        "handoff.",
         "prepaid.",
-        "ledger.",
         "inbox.",
-        "render.",
-        "document.",
     ];
     let mut codes: BTreeSet<String> = BTreeSet::new();
     for piece in text.split('"').skip(1).step_by(2) {
@@ -120,6 +121,8 @@ fn every_problem_code_is_described() {
             codes.insert((*c).to_owned());
         }
     }
+    // chargingd's, which billd reads to know a held amount frees up later.
+    codes.remove("prepaid.online-budget");
     for c in &codes {
         assert!(
             OPENAPI.contains(&format!("- {c}\n")),
@@ -149,10 +152,8 @@ async fn every_route_in_the_table_is_routed() {
                 .selfcare_origin(Some("https://kunden.example"))
                 .unwrap(),
         ),
-        ledger: None,
-        issuer: Arc::new(
-            toml::from_str(include_str!("../../../deploy/operator.example.toml")).unwrap(),
-        ),
+        chargingd: None,
+        receiver: None,
         source: Arc::new(billd::source::Source::new("http://127.0.0.1:1", None)),
         inbox_secrets: Arc::new(Vec::new()),
         hub: telco_service::testing::hub(billd::api::SOURCE, Vec::new()),

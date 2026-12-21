@@ -22,7 +22,7 @@ pub async fn explanation(billd: &str, token: &str, id: &str) -> Result<Explanati
     if !status.is_success() {
         let v: serde_json::Value = res.json().await.unwrap_or_default();
         return Err(format!(
-            "Rechnung {id}: {} {}",
+            "Abrechnung {id}: {} {}",
             status.as_u16(),
             v["code"].as_str().unwrap_or_default()
         ));

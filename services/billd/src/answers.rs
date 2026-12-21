@@ -28,8 +28,8 @@ const DISCLOSURE: &str =
 pub(crate) fn unavailable() -> Problem {
     Problem::new(
         StatusCode::SERVICE_UNAVAILABLE,
-        "ledger.unavailable",
-        "Der Kontobeleg ist derzeit nicht verfügbar.",
+        "prepaid.unavailable",
+        "Der Stand des Prepaid-Guthabens ist derzeit nicht verfügbar.",
     )
 }
 
@@ -189,7 +189,7 @@ impl Wallet {
         Ok(Evidence {
             id,
             account: self.account,
-            source: json!({"kind":"wallet","as_of":date,"system":"accountingd"}),
+            source: json!({"kind":"wallet","as_of":date,"system":"chargingd"}),
             facts,
         })
     }
@@ -204,6 +204,11 @@ struct Bill {
     net: Decimal,
     vat: Decimal,
     sha256: String,
+}
+
+async fn wallet(s: &AppState, account: Uuid) -> Result<Wallet, Problem> {
+    let chargingd = s.chargingd.as_deref().ok_or_else(unavailable)?;
+    chargingd.evidence(account).await
 }
 
 async fn capture(
@@ -224,9 +229,7 @@ async fn capture(
             if !exists {
                 return Err(missing());
             }
-            crate::ledger::wallet_evidence(s.ledger.as_deref().ok_or_else(unavailable)?, account)
-                .await?
-                .evidence(id)?
+            wallet(&s, account).await?.evidence(id)?
         }
         Source::Bill { bill } => {
             let b:Bill=sqlx::query_as("SELECT number,period,sealed_on,gross,net,vat,sha256 FROM bills WHERE id=$1 AND billing_account_id=$2")
@@ -412,7 +415,7 @@ async fn view(
 }
 
 /// A retained wallet answer can be displayed as historical evidence. A new dispatch
-/// must still agree with the accounting service at the time of review.
+/// must still agree with chargingd at the time of review.
 pub(crate) async fn reply_evidence_current(
     s: &AppState,
     conn: &mut PgConnection,
@@ -423,14 +426,11 @@ pub(crate) async fn reply_evidence_current(
         "SELECT a.body,e.body FROM agent_answers a JOIN agent_evidence e ON (a.account,a.evidence)=(e.account,e.id)
          WHERE a.id=$1 AND a.account=$2").bind(id).bind(account).fetch_optional(conn).await?.ok_or_else(missing)?;
     if e.source["kind"] == "wallet" {
-        let fresh =
-            crate::ledger::wallet_evidence(s.ledger.as_deref().ok_or_else(unavailable)?, account)
-                .await?
-                .evidence(e.id)?;
+        let fresh = wallet(s, account).await?.evidence(e.id)?;
         if fresh.facts != e.facts || fresh.source != e.source {
             return Err(Problem::conflict(
                 "agent.evidence-stale",
-                "Der Kontobeleg hat sich geändert. Bitte erstellen Sie eine neue Antwort.",
+                "Der Stand des Guthabens hat sich geändert. Bitte erstellen Sie eine neue Antwort.",
             ));
         }
     }

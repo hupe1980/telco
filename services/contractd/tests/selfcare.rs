@@ -665,7 +665,7 @@ async fn outage_claims_replay_across_channels_and_freeze_one_revision() {
     assert_eq!(pending["state"], "pending");
     assert_eq!(pending["approved_cents"], 2000);
     check_queue_state(&c, case, "pending").await;
-    assert!(pending["journal"].is_null());
+    assert!(pending["reference"].is_null());
     assert_eq!(pending["claims"].as_array().unwrap().len(), 2);
     assert!(pending.get("review").is_none());
     assert!(!pending.to_string().contains("Privates Team"));
@@ -771,7 +771,7 @@ async fn outage_external_payments_zero_and_unresolved_evidence_are_distinct() {
         409
     );
     let (_, proof) = customer(&portal_app, "GET", &path, None).await;
-    assert!(proof["journal"].is_null());
+    assert!(proof["reference"].is_null());
     assert!(proof["approved_cents"].is_null());
     assert!(!proof.to_string().contains("Ausgleich-1"));
     c.finish().await;
@@ -784,7 +784,7 @@ async fn historical_assertions_and_overlapping_incidents_block_an_additional_awa
     let (account, sub) = outage_line(&c).await;
     let case = Uuid::now_v7();
     let snapshot = json!({"date":"2026-11-08","fact":{"kind":"outage","incident":case,"status":"fixed",
-        "reported_on":"2026-11-02","approved_cents":2000,"booked_cents":2000,"journal":"Unbestätigter Fremdbeleg"}});
+        "reported_on":"2026-11-02","approved_cents":2000,"booked_cents":2000,"reference":"Unbestätigter Fremdbeleg"}});
     let input = format!("/selfcare/subscriptions/{sub}/facts/{}", Uuid::now_v7());
     assert_eq!(c.call("PUT", &input, Some(snapshot)).await.0, 204);
     let portal_app = portal(&c, &account);

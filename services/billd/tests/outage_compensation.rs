@@ -1,4 +1,4 @@
-//! A subscriber recovers one claim and one posted credit after delivery loses its acknowledgement.
+//! A subscriber recovers one claim and one credit after delivery loses its acknowledgement.
 mod common;
 
 use axum::Router;
@@ -146,30 +146,27 @@ async fn approve_review(c: &Ctx, case: Uuid) {
     );
 }
 
-async fn lost_acknowledgement(c: &Ctx, account: Uuid, before: telco_core::Decimal) {
-    sqlx::query("REVOKE INSERT ON billd.inbox FROM billd_app")
-        .execute(&c.owner)
-        .await
-        .unwrap();
-    assert!(!c.drain().await.behind.is_empty());
-    let expected = before - telco_core::Decimal::new(2000, 2);
+/// The credit waits for the account system; its receipt is there once it is accepted.
+async fn lost_acknowledgement(c: &Ctx, account: Uuid) {
+    for (grant, clean) in [
+        ("REVOKE INSERT ON billd.inbox FROM billd_app", false),
+        ("GRANT INSERT ON billd.inbox TO billd_app", true),
+    ] {
+        sqlx::query(grant).execute(&c.owner).await.unwrap();
+        assert_eq!(c.drain().await.behind.is_empty(), clean);
+        assert_eq!(c.waiting().await.len(), 1);
+    }
+    c.set_today(date!(2026 - 11 - 09)).await;
+    assert!(c.waiting().await.is_empty());
+    let handed = c.accounts.lines(&account.to_string(), "entschaedigung/");
+    assert_eq!(handed.len(), 1, "{handed:#?}");
+    let award = &handed[0];
+    assert_eq!(award["net_amount"]["value"], "-20.00");
     assert_eq!(
-        accountingd::ledger::balance(&c.ledger, account)
-            .await
-            .unwrap(),
-        expected
+        (&award["tax_category"], &award["tax_exemption"]["code"]),
+        (&json!("O"), &json!("VATEX-EU-O"))
     );
-    sqlx::query("GRANT INSERT ON billd.inbox TO billd_app")
-        .execute(&c.owner)
-        .await
-        .unwrap();
-    assert!(c.drain().await.behind.is_empty());
-    assert_eq!(
-        accountingd::ledger::balance(&c.ledger, account)
-            .await
-            .unwrap(),
-        expected
-    );
+    assert!(award["tax_rate"].is_null() && award["corrects"].is_null());
 }
 
 async fn unavailable_booking(c: &Ctx, account: Uuid, sub: Uuid, case: Uuid, receipt: &Value) {
@@ -180,12 +177,12 @@ async fn unavailable_booking(c: &Ctx, account: Uuid, sub: Uuid, case: Uuid, rece
         (StatusCode::OK, foreign),
     ] {
         let fake = Router::new().route(
-            "/outage-credits/{id}",
+            "/compensations/{id}",
             axum::routing::get(move || async move { (status, axum::Json(reply)) }),
         );
         let (origin, peer_server) = listen(fake).await;
         let mut state = c.contractd_state.clone();
-        state.accounting.as_mut().unwrap().url = origin;
+        state.billing.as_mut().unwrap().url = origin;
         let (portal, servers) = portal(&c.billd_url, state, account).await;
         let view = accepted(
             Method::GET,
@@ -196,7 +193,7 @@ async fn unavailable_booking(c: &Ctx, account: Uuid, sub: Uuid, case: Uuid, rece
         .await;
         assert_eq!(view["booking_status"], "unavailable", "{view}");
         assert_eq!(view["approved_cents"], 2000);
-        assert!(view["booked_cents"].is_null() && view["journal"].is_null());
+        assert!(view["booked_cents"].is_null() && view["reference"].is_null());
         peer_server.abort();
         for server in servers {
             server.abort();
@@ -235,17 +232,6 @@ async fn subscriber_recovers_one_booked_outage_credit_after_a_lost_acknowledgeme
     };
     let (account, sub) = fibre(&c).await;
     c.set_today(date!(2026 - 11 - 02)).await;
-    let bill: Uuid = sqlx::query_scalar("SELECT id FROM bills WHERE billing_account_id=$1")
-        .bind(account)
-        .fetch_one(&c.pool)
-        .await
-        .unwrap();
-    let pdf = format!("/bills/{bill}/pdf");
-    let (s, _, _, original) = c.bytes(&pdf).await;
-    assert!(s.is_success() && original.starts_with(b"%PDF"));
-    let before = accountingd::ledger::balance(&c.ledger, account)
-        .await
-        .unwrap();
     let case = Uuid::new_v4();
     observation(
         &c,
@@ -290,8 +276,8 @@ async fn subscriber_recovers_one_booked_outage_credit_after_a_lost_acknowledgeme
     let pending = accepted(Method::GET, &view, SUBSCRIBER, None).await;
     assert_eq!(pending["state"], "pending");
     assert_eq!(pending["approved_cents"], 2000);
-    assert!(pending["journal"].is_null() && pending["booked_cents"].is_null());
-    lost_acknowledgement(&c, account, before).await;
+    assert!(pending["reference"].is_null() && pending["booked_cents"].is_null());
+    lost_acknowledgement(&c, account).await;
     let posted = accepted(Method::GET, &view, SUBSCRIBER, None).await;
     assert_eq!(posted["claim"]["id"], json!(key));
     assert_eq!(
@@ -302,12 +288,12 @@ async fn subscriber_recovers_one_booked_outage_credit_after_a_lost_acknowledgeme
     assert_eq!(posted["booked_cents"], 2000);
     let receipt = accepted(
         Method::GET,
-        &format!("{}/outage-credits/{case}", c.accounting_url),
+        &format!("{}/compensations/{case}", c.billd_url),
         "test-outage-receipt-token",
         None,
     )
     .await;
-    assert_eq!(receipt["reference"], posted["journal"]);
+    assert_eq!(receipt["reference"], posted["reference"]);
     unavailable_booking(&c, account, sub, case, &receipt).await;
     let events: Vec<Value> = sqlx::query_scalar("SELECT data FROM events WHERE type=$1")
         .bind(telco_events::subscription::OUTAGE_CREDIT_APPROVED)
@@ -315,7 +301,6 @@ async fn subscriber_recovers_one_booked_outage_credit_after_a_lost_acknowledgeme
         .await
         .unwrap();
     assert_eq!(events, vec![json!({"id":sub,"case_id":case})]);
-    assert_eq!(c.bytes(&pdf).await.3, original);
     for server in servers {
         server.abort();
     }

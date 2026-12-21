@@ -58,13 +58,15 @@ guards:
     cargo run -q -p xtask -- check-neutral
     cargo test -q -p xtask
     python3 -B scripts/test-recovery.py
+    python3 -B scripts/check-design.py
+    python3 -B scripts/test-design.py
 
 # Verify a signed synthetic evidence pack and its refusal cases with GnuPG.
 assurance-check:
     cargo build --locked -p telco --bin telco
     python3 -B scripts/test-assurance.py "${CARGO_TARGET_DIR:-target}/debug/telco"
 
-# 🧾 The sample bills are byte for byte the published ones
+# 🧾 The sample documents are byte for byte the published ones
 samples-check:
     cargo run -q -p telco-render --example samples -- --check samples
 
@@ -81,11 +83,12 @@ demo:
     #!/usr/bin/env bash
     set -euo pipefail
     dim=$'\e[2m' off=$'\e[0m'
-    echo "${dim}› building and starting Postgres, contractd, billd, usaged, accountingd, chargingd, portald and the Desk (the first build takes a few minutes)${off}"
-    docker compose up --build -d --wait --quiet-pull postgres contractd billd usaged accountingd chargingd portald desk >/dev/null 2>&1 \
+    echo "${dim}› building and starting Postgres, konto, contractd, billd, usaged, chargingd, portald and the Desk (the first build takes a few minutes)${off}"
+    docker compose up --build -d --wait --quiet-pull postgres konto contractd billd usaged chargingd portald desk >/dev/null 2>&1 \
       || { docker compose ps; docker compose logs --tail 30; echo "✗ the estate did not come up"; exit 1; }
     echo "${dim}› playing a year through the APIs${off}"
     docker compose --progress quiet run --rm --no-deps seed
+    python3 -B deploy/konto/invoices.py --edge "http://$(docker compose port desk 9400)"
     desk_address=$(docker compose port desk 9400)
     portal_address=$(docker compose port portald 9406)
     echo "🎬 http://localhost:${desk_address##*:}   Kunden-API http://127.0.0.1:${portal_address##*:}/api/v1/portal/openapi.yaml   ${dim}just listen · telco --edge http://localhost:${desk_address##*:} why <bill> · just demo-down${off}"
@@ -106,6 +109,10 @@ dev:
 seed:
     TELCO_TOKEN=${TELCO_TOKEN:-dev-token-0123456789} cargo run -q -p telco -- demo
 
+# 🧾 Let konto issue the invoices of the played year and print where a customer reads them
+invoices:
+    python3 -B deploy/konto/invoices.py
+
 # 👂 Follow contract, billing and usage events: just listen bill contract.ended
 listen *types:
     #!/usr/bin/env bash
@@ -116,11 +123,11 @@ listen *types:
     [ -n "{{types}}" ] && args=(--types "$(echo {{types}} | tr ' ' ',')")
     TELCO_TOKEN=${TELCO_TOKEN:-dev-token-0123456789} cargo run -q -p telco -- listen ${args[@]+"${args[@]}"}
 
-# 🧾 The sample bills and their SHA-256 (samples/): just samples, or just samples --check
+# 🧾 The sample letter, itemisation and their SHA-256 (samples/): just samples, or just samples --check
 samples *flag:
     cargo run -q -p telco-render --example samples -- {{flag}} samples
 
-# 🔬 The validators over the samples, as CI runs them (needs Java and Docker): veraPDF, KoSIT, Mustang
+# 🔬 The validators over the samples, as CI runs them (needs Docker): veraPDF
 proof:
     ./scripts/proof.sh samples
 
@@ -141,8 +148,16 @@ profiles stack="../open-utility-stack/contracts":
     cp {{stack}}/profiles/appointment@1.schema.json {{stack}}/profiles/appointment@1.example.json {{stack}}/profiles/appointment@1.invalid.json schemas/profiles/
     cp {{stack}}/profiles/erasure@1.schema.json {{stack}}/profiles/erasure@1.example.json {{stack}}/profiles/erasure@1.invalid.json {{stack}}/profiles/erasure@1.confirmation.example.json {{stack}}/profiles/erasure@1.confirmation.invalid.json schemas/profiles/
     cp {{stack}}/profiles/order@1.schema.json {{stack}}/profiles/order@1.example.json {{stack}}/profiles/order@1.invalid.json {{stack}}/profiles/product-lifecycle@1.schema.json {{stack}}/profiles/product-lifecycle@1.example.json {{stack}}/profiles/product-lifecycle@1.invalid.json schemas/profiles/
+    cp {{stack}}/profiles/rated-charge@1.*json {{stack}}/profiles/bill-section@1.*json {{stack}}/profiles/account-holder@1.*json schemas/profiles/
+    cp {{stack}}/common/money.schema.json schemas/profiles/common-money@1.schema.json
     cp {{stack}}/common/time.schema.json schemas/profiles/common-time@1.schema.json
     cp {{stack}}/common/reference.schema.json schemas/profiles/common-reference@1.schema.json
+
+# 🎨 Refresh the shared design files from a sibling open-utility-stack checkout
+design stack="../open-utility-stack/design":
+    cp {{stack}}/stack.css {{stack}}/Icon.tsx web/desk/src/design/
+    cp {{stack}}/stack.css {{stack}}/icons.svg web/selfcare/public/
+    python3 -B scripts/check-design.py --write
 
 # 🐘 Start PostgreSQL for development and the database tests (127.0.0.1:55432)
 db-up:
@@ -152,10 +167,11 @@ db-up:
 db-down:
     docker compose -f deploy/dev/compose.yaml down
 
-# 🧹 Drop and recreate the dev database (there are no migrations: a schema change needs this)
+# 🧹 Drop and recreate the dev databases, telco's and konto's (there are no migrations: a schema change needs this)
 db-reset: db-up
-    docker compose -f deploy/dev/compose.yaml exec -T postgres psql -q -U telco_owner -d postgres -c "DROP DATABASE IF EXISTS telco WITH (FORCE)" -c "CREATE DATABASE telco OWNER telco_owner"
-    docker compose -f deploy/dev/compose.yaml exec -T postgres psql -q -U telco_owner -d telco < deploy/postgres/init.sql 2>&1 | grep -v 'already exists' || true
+    docker compose -f deploy/dev/compose.yaml rm -sf konto
+    docker compose -f deploy/dev/compose.yaml exec -T postgres psql -q -U telco_owner -d postgres -c "DROP DATABASE IF EXISTS telco WITH (FORCE)" -c "DROP DATABASE IF EXISTS konto WITH (FORCE)" -c "CREATE DATABASE telco OWNER telco_owner"
+    cat deploy/postgres/init.sql deploy/konto/init.sql | docker compose -f deploy/dev/compose.yaml exec -T postgres psql -q -U telco_owner -d telco 2>&1 | grep -v 'already exists' || true
 
 # Rehearse a quarantined restore. Arguments are RPO and RTO in seconds.
 [positional-arguments]
@@ -172,7 +188,7 @@ recovery rpo_seconds rto_seconds *options:
 
 # 🧪 Service integration against PostgreSQL: their tests, the walk across them, the conformance kit
 test-db: db-up
-    TELCO_TEST_DATABASE_URL=postgres://telco_owner:telco_owner@127.0.0.1:${TELCO_DEV_PG_PORT:-55432}/telco RUST_TEST_THREADS=4 cargo test -p telco-service -p contractd -p billd -p accountingd -p chargingd -p usaged -p telco-cutover
+    TELCO_TEST_DATABASE_URL=postgres://telco_owner:telco_owner@127.0.0.1:${TELCO_DEV_PG_PORT:-55432}/telco RUST_TEST_THREADS=4 cargo test -p telco-service -p contractd -p billd -p chargingd -p usaged -p telco-cutover
 
 # 🖥️ The Desk alone on http://127.0.0.1:5179, its edge adding the dev token (just dev runs it too)
 desk:
@@ -190,7 +206,7 @@ screenshots:
 conformance service url *args:
     cargo run -q -p telco-conformance -- {{service}} {{url}} --token ${TELCO_TOKEN:-dev-token-0123456789} {{args}}
 
-# 🧾 Sign up a customer on contractd (`just dev`), advance the estate’s test clocks, save the bill from billd
+# 🧾 Sign up a customer on contractd (`just dev`), advance the estate’s test clocks, save October's lines and their explanation from billd
 demo-signup:
     ./deploy/demo-signup.sh
 
@@ -211,20 +227,17 @@ site-assets: wasm
     rsync -c "$assets/assurance/report.html" site/static/examples/assurance/
     rsync -c samples/assurance/review.json samples/assurance/tariffs.json site/static/examples/assurance/
     for name in package register report control; do rsync -c "samples/migration/$name.json" "site/static/examples/migration-$name.json"; done
-    rsync -c deploy/operator.example.toml deploy/datev.example.json site/static/examples/
+    rsync -c deploy/operator.example.toml site/static/examples/
     mkdir -p site/static/examples/complaints
     rsync -c samples/complaints/{registry,crm,portal}.json site/static/examples/complaints/
     mkdir -p site/static/examples/dispatch
     rsync -c samples/dispatch/{snapshot,sender}.json site/static/examples/dispatch/
-    mkdir -p site/static/examples/finance
-    rsync -c samples/finance/register.json samples/finance/receipt.json samples/finance/imported.json samples/finance/EXTF_example.csv site/static/examples/finance/
     rsync -rc --delete schemas/events/ site/static/schemas/events/
     rsync -c schemas/asyncapi.json site/static/schemas/
     mkdir -p site/static/schemas/profiles
     rsync -rc --delete --exclude README.md schemas/profiles/ site/static/schemas/profiles/
     rsync -c services/billd/openapi.yaml site/static/schemas/bill.openapi.yaml
     rsync -c services/agentd/openapi.yaml site/static/schemas/agent.openapi.yaml
-    rsync -c services/accountingd/openapi.yaml site/static/schemas/accounting.openapi.yaml
     rsync -c services/contractd/openapi.yaml site/static/schemas/contract.openapi.yaml
     rsync -c services/usaged/openapi.yaml site/static/schemas/usage.openapi.yaml
     rsync -c services/portald/openapi.yaml site/static/schemas/portal.openapi.yaml
@@ -278,7 +291,7 @@ selfcare-check: selfcare-wasm
     python3 deploy/selfcare/check-edge.py
 
 
-# Build the isolated invoice verifier and check it against native rating evidence.
+# Build the isolated bill verifier and check it against native rating evidence.
 selfcare-wasm:
     cargo build --locked -q -p telco-wasm --features verifier --profile verifier --target wasm32-unknown-unknown
     cp target/wasm32-unknown-unknown/verifier/telco_wasm.wasm deploy/selfcare/telco.wasm

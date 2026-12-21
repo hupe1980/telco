@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { components } from "../api/agentd.gen";
 import { ApiError, agentd, ok } from "../api/client";
-import { Button, Problem } from "../ui/bits";
+import { Button, ModelText, Problem } from "../ui/bits";
 
 type Draft = components["schemas"]["Draft"];
 
@@ -35,7 +35,10 @@ export function ReplyDraft({ bill, line }: { bill: string; line: number }) {
   const draft = query.data;
   if (!draft || draft.status === "unavailable") return null;
   return (
-    <div className="grid gap-2 rounded-xl border border-line bg-raise p-3" aria-live="polite">
+    <div
+      className="grid gap-2 rounded-control border border-separator bg-surface-raised p-3"
+      aria-live="polite"
+    >
       {draft.status === "ready" && (
         <Button isDisabled={action.isPending} onPress={() => action.mutate("PUT")}>
           Antwort entwerfen (KI)
@@ -43,7 +46,7 @@ export function ReplyDraft({ bill, line }: { bill: string; line: number }) {
       )}
       {draft.status === "running" && (
         <>
-          <p>Der Entwurf wird geschrieben. Sie können die Rechnung schließen.</p>
+          <p>Der Entwurf wird geschrieben. Sie können die Abrechnung schließen.</p>
           <Button isDisabled={action.isPending} onPress={() => action.mutate("DELETE")}>
             Entwurf stoppen
           </Button>
@@ -51,10 +54,9 @@ export function ReplyDraft({ bill, line }: { bill: string; line: number }) {
       )}
       {draft.status === "completed" && draft.draft && (
         <>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">
-            KI-Entwurf · jede Zahl stammt aus der Begründung
-          </p>
-          <blockquote className="whitespace-pre-line border-l-2 border-accent pl-3">{draft.draft}</blockquote>
+          <ModelText note="KI-Entwurf, von niemandem geprüft. Jede Zahl steht in der Begründung.">
+            {draft.draft}
+          </ModelText>
           <Button
             variant="quiet"
             onPress={() => {

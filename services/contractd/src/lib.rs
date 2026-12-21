@@ -37,8 +37,8 @@ pub const SCHEMA: telco_service::db::Schema = telco_service::db::Schema {
     history: &[
         "agent_plan_changes",
         "migration_receipts",
-        // migration_mandates and appointment_evidence: append-only by their triggers,
-        // which let an erasure remove the mandate reference and the field's free text.
+        // appointment_evidence: append-only by its trigger, which lets an erasure remove
+        // the field's free text.
         "outage_cases",
         "outage_observations",
         "outage_claims",

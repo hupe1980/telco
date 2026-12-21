@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "./api/client";
 import { router } from "./router";
-import "./styles.css";
+import "./design/tokens.css";
 
 const client = new QueryClient({
   defaultOptions: {

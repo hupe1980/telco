@@ -62,35 +62,6 @@ pub(crate) async fn may_seal(
     .await
 }
 
-async fn check_counters(conn: &mut PgConnection, package: &Value, install: bool) -> Result<()> {
-    for row in records(package, "number_series")? {
-        let series = string(row, "series")?;
-        let next = row["next"]
-            .as_i64()
-            .filter(|v| *v > 0)
-            .ok_or("Ungültige Belegnummer.")?;
-        let existing: Option<i64> =
-            sqlx::query_scalar("SELECT last FROM number_series WHERE series=$1 FOR UPDATE")
-                .bind(series)
-                .fetch_optional(&mut *conn)
-                .await?;
-        if existing.is_some_and(|last| last >= next) {
-            return Err("Belegnummernkreis würde zurückgesetzt.".into());
-        }
-        if install {
-            sqlx::query(
-                "INSERT INTO number_series(series,last) VALUES($1,$2)
-                ON CONFLICT(series) DO UPDATE SET last=EXCLUDED.last",
-            )
-            .bind(series)
-            .bind(next - 1)
-            .execute(&mut *conn)
-            .await?;
-        }
-    }
-    Ok(())
-}
-
 /// Hold sealing before any imported contracts become visible. The same accepted
 /// snapshot can be resumed after a process failure.
 pub async fn begin(
@@ -136,7 +107,6 @@ pub async fn begin(
     if used {
         return Err("Die Erstübernahme benötigt einen leeren Abrechnungsbestand.".into());
     }
-    check_counters(&mut tx, package, false).await?;
     sqlx::query(
         "INSERT INTO migration_cutover(singleton,digest,approval,first_live,package_hash) VALUES(true,$1,$2,$3,$4)",
     )
@@ -229,7 +199,7 @@ async fn check_projection(
 }
 
 /// Install the last legacy cycle's actual advances and as-yet unbilled usage. A
-/// matching contract projection and all number controls are required to open sealing.
+/// matching contract projection is required to open sealing.
 pub async fn finish(
     pool: &PgPool,
     package: &Value,
@@ -302,7 +272,6 @@ pub async fn finish(
         .await
         .map_err(|_| "Nutzungsnachweis kollidiert mit dem Zielbestand.")?;
     }
-    check_counters(&mut tx, package, true).await?;
     sqlx::query("UPDATE migration_cutover SET ready=true, finished_by=session_user, finished_at=clock_timestamp() WHERE singleton")
         .execute(&mut *tx).await?;
     tx.commit().await?;

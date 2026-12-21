@@ -1,6 +1,6 @@
 [package]
 name         = "telco-events"
-description  = "The CloudEvents contract of telco: the catalogue of de.telco.* types (no_std, no dependencies), their typed payloads, and envelopes built and opened through cloudevents-kit. No I/O."
+description  = "The CloudEvents contract of telco: the de.telco.* type catalogue (no_std), typed payloads and envelopes built and opened with cloudevents-kit."
 readme       = "README.md"
 include      = ["/src", "/README.md", "/LICENSE-*"]
 keywords     = ["cloudevents", "telecom", "billing", "events", "webhooks"]

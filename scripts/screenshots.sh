@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Screenshots for the README and the docs: the bill (light, dark, phone, PDF) and the
-# Desk's views, each as a full image and a 640 px thumbnail in site/static/screenshots/.
+# Screenshots for the README and the docs: the Desk's views, each as a full image and a
+# 640 px thumbnail in site/static/screenshots/.
 #
 # Needs the estate with a played year and the Desk's dev edge:
 #   just db-reset && just dev        # the services and the Desk on a test clock
-#   just seed                        # a year of bills
+#   just seed                        # a year of closed months, handed to the account system
 #   just screenshots
 set -euo pipefail
 DESK=${TELCO_DESK:-http://127.0.0.1:5179}
 OUT=${TELCO_SCREENSHOTS:-site/static/screenshots}
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
+# Published for good, so only from the demo: a real estate has no test clock.
+curl -fsS -o /dev/null "$DESK/api/billd/clock" || { echo "no Desk edge at $DESK (just dev), or no test clock" >&2; exit 1; }
 CHROME=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
 command -v jq >/dev/null || { echo "screenshots need jq" >&2; exit 1; }
-command -v sips >/dev/null || { echo "screenshots need sips (macOS)" >&2; exit 1; }
 [ -x "$CHROME" ] || command -v "$CHROME" >/dev/null || { echo "set CHROME to a Chrome or Chromium binary" >&2; exit 1; }
-curl -fsS -o /dev/null "$DESK/api/billd/clock" || { echo "no Desk edge at $DESK (just dev), or no test clock" >&2; exit 1; }
 mkdir -p "$OUT"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 api() { curl -fsS "$DESK/api/$1"; }
@@ -31,14 +31,11 @@ shot() {
   # Chrome's exit code is unreliable in headless mode; the file is the proof.
   "$CHROME" "${flags[@]}" "$2" >/dev/null 2>&1 || true
   [ -s "$OUT/$1.png" ] || { echo "no screenshot of $2" >&2; exit 1; }
-  thumb "$1" "${6:-}"
+  thumb "$1"
 }
-# The thumbnail: the top of the image at 16:10, 640 px wide (Chrome crops it; sips
-# would crop from the centre).
+# The thumbnail: the top of the image at 16:10, 640 px wide (Chrome crops it).
 thumb() {
   local img="display:block;width:640px;height:400px;object-fit:cover;object-position:top"
-  # A phone stays a phone: narrow, on a quiet ground.
-  [ "${2:-}" = phone ] && img="display:block;width:330px;margin:0 auto"
   printf '<body style="margin:0;width:640px;height:400px;overflow:hidden;background:#d9dee3"><img src="%s" style="%s"></body>' \
     "file://$OUT/$1.png" "$img" > "$work/thumb.html"
   "$CHROME" --headless=new --hide-scrollbars --force-device-scale-factor=1 --user-data-dir="$work/chrome" \
@@ -46,7 +43,7 @@ thumb() {
   [ -s "$OUT/$1.thumb.png" ] || { echo "no thumbnail of $1" >&2; exit 1; }
 }
 
-# The account and bill to show: the first demo customer and their first bill.
+# The account and bill to show: the first demo customer and their first month.
 account=$(api "contractd/customers?q=Anna" | jq -r '.items[0].accounts[0].id')
 [ "$account" != null ] || { echo "no demo customer: run just seed first" >&2; exit 1; }
 bill=$(api "billd/billing-accounts/$account/bills" | jq -r '[.[] | select(.kind=="invoice")][0].id')
@@ -54,21 +51,15 @@ held=$(api "billd/holds" | jq -r '.items[0].billing_account // empty')
 book=$(api "billd/price-books" | jq -r '[.[] | select(.id=="example-fibre")] | sort_by(.version) | last.reference')
 older=$(api "billd/price-books" | jq -r '[.[] | select(.id=="example-fibre")] | sort_by(.version) | if length > 1 then .[-2].reference else empty end')
 
-echo "the bill …"
-shot bill-light "$DESK/api/billd/bills/$bill/html" 1280 2600
-shot bill-dark "$DESK/api/billd/bills/$bill/html" 1280 2600 dark
-# Headless Chrome will not go below 500 px: the phone is a 375 px frame inside the page.
-printf '<body style="margin:0;background:#d9dee3"><iframe src="%s" style="width:375px;height:2400px;border:0;display:block;margin:0 auto;background:#fff"></iframe></body>' \
-  "$DESK/api/billd/bills/$bill/html" > "$work/phone.html"
-shot bill-phone "file://$work/phone.html" 520 2400 light phone
-api "billd/bills/$bill/pdf" > "$work/bill.pdf"
-sips -s format png -Z 1800 "$work/bill.pdf" --out "$OUT/bill-pdf.png" >/dev/null
-thumb bill-pdf
-
 echo "the Desk …"
 shot desk-eingang "$DESK/" 1280 800
 shot desk-konto "$DESK/konten/$account" 1280 1500
-shot desk-rechnung "$DESK/rechnungen/$bill" 1280 1100
+shot desk-rechnung "$DESK/abrechnungen/$bill" 1280 1100
+# The explanation view: the first line that carries a contract date, opened, by the page's
+# own address, so the image needs no click.
+line=$(api "billd/bills/$bill/explanation" | jq -r '[.lines[] | select(any(.claims[]?; .kind=="proration"))][0].line // 1')
+shot desk-warum-light "$DESK/abrechnungen/$bill?warum=$line" 1440 900
+shot desk-warum-dark "$DESK/abrechnungen/$bill?warum=$line" 1440 900 dark
 shot desk-zeitreise "$DESK/zeitreise" 1280 640
 shot desk-webhooks "$DESK/webhooks" 1280 900
 shot desk-neukunde "$DESK/neukunde" 1280 1000

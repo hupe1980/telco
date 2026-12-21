@@ -9,7 +9,7 @@ topic = "Operate the services"
 
 Erase a former customer on request (Art. 17 GDPR): in the Desk, open the account, choose
 **Kunde löschen**, enter the request's reference and confirm. telco removes the name,
-address and contact, keeps bills and ledger as long as the law requires, and tells every
+address and contact, keeps the closed months as long as the law requires, and tells every
 system that received the data to erase its copies (Art. 19 GDPR).
 
 ## Erase a customer
@@ -38,8 +38,7 @@ In one transaction, contractd clears:
 | Where | What |
 |---|---|
 | The customer | name, street, postcode and city (`erased_on` records the day) |
-| Its billing accounts | invoice email, IBAN, mandate reference and signature date (the account pays by transfer from then on) |
-| A migrated mandate | its reference |
+| Its billing accounts | invoice email |
 | The signup hand-over | the digest of the seller's request |
 | Cancellation declarations | name, email, contract description and reason, in the declaration and in its receipt |
 | Appointment evidence | the field system's `performer` and `reason` |
@@ -48,22 +47,22 @@ In one transaction, contractd clears:
 What stays: the customer's id, country and form of address, and the ids, dates and terms
 of its accounts and contracts.
 
-billd follows the event and empties its copy of the name, address, invoice email and
-masked IBAN; sealed bills, their files and the ledger are unchanged. accountingd (bank
-references and amounts only) and portald (stateless) hold nothing to erase.
+billd follows the event and empties its copy of the name, address and invoice email;
+closed months are unchanged. chargingd (balances by account id) and portald (stateless)
+hold nothing to erase. [The account system](@/docs/account-system.md) has its own copy and
+its own invoices: deliver it the event.
 
-**Erase after the final bill.** A bill sealed after the erasure has no name or address to
-print. Wait until the last bill for the ended contracts is sealed.
+**Erase after the final invoice.** An invoice issued after the erasure has no name or
+address to print. Wait until the account system has issued the last one.
 
 ### What stays, and until when
 
-Bills and journal entries must be kept (Art. 17(3)(b) GDPR). The periods run from the end
+Closed months must be kept (Art. 17(3)(b) GDPR). The period runs from the end
 of the calendar year a record was made; telco counts from the erasure's year:
 
 | Category | Norm | Kept until |
 |---|---|---|
-| `invoices` | § 14b UStG, § 147 AO | 31 December of the erasure's year + 8 |
-| `ledger` | § 147 AO, § 257 HGB | 31 December of the erasure's year + 10 |
+| `billing records` | § 147 AO, § 257 HGB | 31 December of the erasure's year + 8 |
 
 A customer that never had a contract in effect was never billed: nothing is retained.
 
@@ -87,8 +86,7 @@ Each erasure emits one `de.telco.customer.erased`: `subject` the request's
   "basis": "request",
   "erased_at": "2028-12-01T09:30:00Z",
   "retained": [
-    { "category": "invoices", "basis": "Art. 17(3)(b) GDPR with § 14b UStG, § 147 AO", "until": "2036-12-31" },
-    { "category": "ledger", "basis": "Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB", "until": "2038-12-31" }
+    { "category": "billing records", "basis": "Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB", "until": "2036-12-31" }
   ]
 }
 ```
@@ -122,7 +120,7 @@ event it answers, no `partitionkey`; its data names the sender's subject and eve
 | `outcome` | When |
 |---|---|
 | `none-held` | No signup of that sender carries the references |
-| `retained` | Erased; the bills and the ledger stay (`retained` says until when) |
+| `retained` | Erased; the closed months stay (`retained` says until when) |
 | `erased` | Erased; the customer was never billed |
 | `pending` | A contract still runs; `expected_by` is the day after it ends |
 

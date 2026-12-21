@@ -8,12 +8,10 @@ import { Button, Field, Problem, Sheet } from "./bits";
 export function EmailDialog({
   account,
   current,
-  label,
   onDone,
 }: {
   account: string;
   current: string | null;
-  label?: string;
   onDone: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -34,12 +32,10 @@ export function EmailDialog({
   });
   return (
     <>
-      <Button variant={label ? "primary" : undefined} onPress={() => setOpen(true)}>
-        {label ?? "Rechnungs-E-Mail"}
-      </Button>
+      <Button onPress={() => setOpen(true)}>Rechnungs-E-Mail</Button>
       <Sheet isOpen={open} onOpenChange={setOpen} title="Rechnungs-E-Mail">
-        <p className="text-sm text-muted">
-          Wohin E-Rechnungen gehen. Eine Rechnung, die darauf wartet, wird beim nächsten Lauf erstellt.
+        <p className="text-text-2">
+          Dorthin schickt das Kontosystem die Rechnungen. Ohne Adresse gehen sie mit der Post.
         </p>
         <Field label="E-Mail" type="email" value={email} onChange={setEmail} autoFocus />
         {save.isError && <Problem error={save.error} />}
@@ -88,21 +84,21 @@ export function EraseDialog({ customer, onDone }: { customer: string; onDone: ()
         Kunde löschen
       </Button>
       <Sheet isOpen={open} onOpenChange={setOpen} title="Kunde löschen">
-        <p className="text-sm">
-          Name, Anschrift, Rechnungs-E-Mail, IBAN und Mandat, die Angaben aus Kündigungen und die Freitexte
-          von Terminnachweisen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.
+        <p>
+          Name, Anschrift und Rechnungs-E-Mail, die Angaben aus Kündigungen und die Freitexte von
+          Terminnachweisen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.
         </p>
-        <p className="text-sm text-muted">
-          Rechnungen und Buchungen bleiben, solange das Gesetz es verlangt. Nur möglich, wenn alle Verträge
-          beendet sind.
+        <p className="text-text-2">
+          Abrechnungen bleiben, solange das Gesetz es verlangt; Rechnungen und Mandate löscht das Kontosystem.
+          Nur möglich, wenn alle Verträge beendet sind.
         </p>
         <Field label="Referenz der Löschanfrage" value={reference} onChange={setReference} autoFocus />
-        <label className="grid gap-1 text-sm">
-          <span className="text-muted">Grundlage</span>
+        <label className="grid gap-1">
+          <span className="text-text-2">Grundlage</span>
           <select
             value={basis}
             onChange={(e) => setBasis(e.target.value as ErasureBasis)}
-            className="w-full min-w-0 rounded-lg border border-line bg-raise px-3 py-2 outline-none focus:border-accent"
+            className="w-full min-w-0 rounded-control border border-control-edge bg-surface-raised px-3 py-2"
           >
             {BASES.map(([value, label]) => (
               <option key={value} value={value}>

@@ -3,48 +3,14 @@
 version = 4
 
 [[package]]
-name = "accountingd"
-version = "0.4.0"
-dependencies = [
- "axum",
- "doubleentry",
- "maud",
- "reqwest",
- "roxmltree 0.21.2",
- "rust_decimal",
- "sepa",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx",
- "telco-core",
- "telco-service",
- "time",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "aes"
-version = "0.9.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
-dependencies = [
- "cipher",
- "cpubits",
- "cpufeatures 0.3.1",
-]
-
-[[package]]
 name = "agentd"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "agentplane",
  "async-trait",
@@ -61,9 +27,9 @@ dependencies = [
 
 [[package]]
 name = "agentplane"
-version = "0.63.0"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b42cc8d1a5b5f7d0006a1fabbe465c081b1d098c6a4a69ef3cc1a4b6b56662f"
+checksum = "1717882d4cc6f4c224870f38b75a687cbdbf2b8b1b0ac24f9d1f0121d2e1dcb1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -343,15 +309,15 @@ dependencies = [
 
 [[package]]
 name = "billd"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
- "accountingd",
  "axum",
  "chargingd",
+ "cloudevents-kit",
  "contractd",
- "en16931-formats",
  "http-body-util",
  "jiff",
+ "jsonschema",
  "maud",
  "mediation",
  "portald",
@@ -383,9 +349,9 @@ dependencies = [
 
 [[package]]
 name = "billing"
-version = "0.20.0"
+version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ee24668a6649ab245539cd7be78fea191bd5ca42a2279cdf9845c344eaf7796"
+checksum = "fe8b89d6b3393b2b4b9bc804fa51c17c8746cd343c37e18a5bf5cf6400c9ab1f"
 dependencies = [
  "rust_decimal",
 ]
@@ -456,15 +422,6 @@ name = "block-buffer"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
-dependencies = [
- "hybrid-array",
-]
-
-[[package]]
-name = "block-padding"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b"
 dependencies = [
  "hybrid-array",
 ]
@@ -590,15 +547,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cbc"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
-dependencies = [
- "cipher",
-]
-
-[[package]]
 name = "cc"
 version = "1.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -635,12 +583,14 @@ dependencies = [
 
 [[package]]
 name = "chargingd"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "http-body-util",
  "jiff",
+ "maud",
  "reqwest",
+ "sepa",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -712,16 +662,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cipher"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
-dependencies = [
- "crypto-common 0.2.2",
- "inout",
-]
-
-[[package]]
 name = "citationberg"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -774,9 +714,9 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cloudevents-kit"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a693ac4efe97156f1cc1e62897cb5e729d6bcfb24bd79f722749d9001e6ad045"
+checksum = "1f12eb879a19417679579ffb97e46f2042c155236d950123f60025e7f047cea0"
 dependencies = [
  "http",
  "serde",
@@ -880,11 +820,10 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "contractd"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "en16931-formats",
  "http-body-util",
  "reqwest",
  "rmcp",
@@ -939,12 +878,6 @@ checksum = "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
 dependencies = [
  "libm",
 ]
-
-[[package]]
-name = "cpubits"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
 
 [[package]]
 name = "cpufeatures"
@@ -1193,34 +1126,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "document-features"
-version = "0.2.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
-dependencies = [
- "litrs",
-]
-
-[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
-
-[[package]]
-name = "doubleentry"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3933c51b64c158ce0968257964d70c2e9b4c51639562e369217537430369e837"
-dependencies = [
- "document-features",
- "getrandom 0.4.3",
- "sha2 0.11.1",
- "sqlx",
- "thiserror",
- "time",
- "unicode-normalization",
-]
 
 [[package]]
 name = "dunce"
@@ -1233,15 +1142,6 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
-
-[[package]]
-name = "ecb"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26f2a8b3e564eba0877223dc343703ad0385794e882e6d13f3a4dd5c6b1f41ac"
-dependencies = [
- "cipher",
-]
 
 [[package]]
 name = "ecow"
@@ -1290,30 +1190,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "en16931"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb57df8949be9615b85eff730c77fb33711efdecec80ef412fdc5b0bad6f5022"
-dependencies = [
- "rust_decimal",
- "thiserror",
-]
-
-[[package]]
-name = "en16931-formats"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95bc426ece631361a8cc7ba56b2cf0529fc4029dc31a05bfddca9c4279052e21"
-dependencies = [
- "en16931",
- "flate2",
- "lopdf",
- "roxmltree 0.21.2",
- "rust_decimal",
- "thiserror",
 ]
 
 [[package]]
@@ -1724,7 +1600,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
 dependencies = [
  "color_quant",
- "weezl 0.1.12",
+ "weezl",
 ]
 
 [[package]]
@@ -2422,16 +2298,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a588916bfdfd92e71cacef98a63d9b1f0d74d6599980d11894290e7ddefffcf7"
 
 [[package]]
-name = "inout"
-version = "0.2.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
-dependencies = [
- "block-padding",
- "hybrid-array",
-]
-
-[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2750,12 +2616,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "litrs"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4744e383959f0db86ede514b809b1c53251889093803c05267acc7d4e7030d70"
-
-[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2769,32 +2629,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "lopdf"
-version = "0.44.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e2ec995d822e05cabc3f06d196ee43650af3fe4fe38012cacb35e0c3d113b68"
-dependencies = [
- "aes",
- "bitflags",
- "cbc",
- "ecb",
- "encoding_rs",
- "flate2",
- "getrandom 0.4.3",
- "indexmap",
- "itoa",
- "log",
- "md-5",
- "nom",
- "rand 0.10.4",
- "rangemap",
- "sha2 0.11.1",
- "stringprep",
- "thiserror",
- "weezl 0.2.1",
-]
 
 [[package]]
 name = "lru-slab"
@@ -2938,15 +2772,6 @@ name = "mutate_once"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
-
-[[package]]
-name = "nom"
-version = "8.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
-dependencies = [
- "memchr",
-]
 
 [[package]]
 name = "nu-ansi-term"
@@ -3302,12 +3127,13 @@ dependencies = [
 
 [[package]]
 name = "portald"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "reqwest",
  "serde",
  "serde_json",
+ "telco-core",
  "telco-service",
  "tokio",
  "tower",
@@ -3649,12 +3475,6 @@ checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core 0.10.1",
 ]
-
-[[package]]
-name = "rangemap"
-version = "1.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a611d15b50743feb4c76b7d03edcb0e64f399c26961e4efe6975bc398be6aa3d"
 
 [[package]]
 name = "rayon"
@@ -4190,9 +4010,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "sepa"
-version = "0.10.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab945438b490db91e96430ca26c3ab5957ba8008d339d27f3bcc2c5f870832bf"
+checksum = "6b2a9141fdfbdbe8334e4b05b77439759fa7e07aa2abaf03b9d4a48267c7173d"
 dependencies = [
  "quick-xml 0.41.0",
  "thiserror",
@@ -4873,7 +4693,7 @@ dependencies = [
 
 [[package]]
 name = "telco"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "clap",
@@ -4899,7 +4719,7 @@ dependencies = [
 
 [[package]]
 name = "telco-conformance"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "reqwest",
@@ -4912,13 +4732,12 @@ dependencies = [
 
 [[package]]
 name = "telco-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "billing",
  "proptest",
  "rust_decimal",
  "schemars",
- "sepa",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4928,14 +4747,15 @@ dependencies = [
 
 [[package]]
 name = "telco-cutover"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
- "accountingd",
  "axum",
  "billd",
+ "chargingd",
  "clap",
  "contractd",
  "http-body-util",
+ "jsonschema",
  "reqwest",
  "serde",
  "serde_json",
@@ -4953,7 +4773,7 @@ dependencies = [
 
 [[package]]
 name = "telco-events"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cloudevents-kit",
  "schemars",
@@ -4965,14 +4785,10 @@ dependencies = [
 
 [[package]]
 name = "telco-render"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
- "en16931",
- "en16931-formats",
  "maud",
  "qrcodegen",
- "rust_decimal",
- "sepa",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4986,7 +4802,7 @@ dependencies = [
 
 [[package]]
 name = "telco-service"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5018,7 +4834,7 @@ dependencies = [
 
 [[package]]
 name = "telco-wasm"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5920,7 +5736,7 @@ dependencies = [
 
 [[package]]
 name = "usaged"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "csv",
@@ -6286,12 +6102,6 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
-
-[[package]]
-name = "weezl"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
 
 [[package]]
 name = "whoami"

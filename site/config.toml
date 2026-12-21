@@ -1,6 +1,6 @@
 base_url = "https://hupe1980.github.io/telco"
 title = "telco"
-description = "Telecom billing for German operators. Manage contracts, rate calls, and issue traceable invoices with open-source Rust services and an operator Desk."
+description = "Open-source telecom billing for German operators: contracts, rating and prepaid in Rust, every bill line explained, invoices issued by your account system."
 
 default_language = "en"
 compile_sass = true
@@ -22,11 +22,11 @@ nav_issues = "Issues"
 switch_label = "Deutsch"
 foot = "open-source billing for German telecom operators."
 og_locale = "en_GB"
-og_alt = "A sealed invoice in the telco operator Desk"
+og_alt = "A closed month in the telco operator Desk"
 
 [languages.de]
 title = "telco"
-description = "Open-Source-Abrechnung für Telekommunikationsanbieter in Deutschland: Verträge, Tarifierung und nachvollziehbare Rechnungen mit XRechnung und ZUGFeRD, als Rust-Dienste mit Betreiber-Desk."
+description = "Open-Source-Abrechnung für Telekommunikationsanbieter in Deutschland: Verträge, Tarifierung und Prepaid in Rust, jede Rechnungsposition erklärt, die Rechnung stellt Ihr Kontosystem."
 build_search_index = false
 generate_feeds = false
 
@@ -43,7 +43,7 @@ nav_issues = "Fehler melden"
 switch_label = "English"
 foot = "Open-Source-Abrechnung für Telekommunikationsanbieter in Deutschland."
 og_locale = "de_DE"
-og_alt = "Eine versiegelte Rechnung im Betreiber-Desk von telco"
+og_alt = "Ein abgeschlossener Monat im Betreiber-Desk von telco"
 
 [markdown]
 smart_punctuation = false

@@ -1,17 +1,17 @@
 +++
 title = "Explain bill changes and review proposals"
-description = "Explain a bill change by rules, draft a checked reply, explain a charge from retained evidence, approve a credit or tariff change in the Desk, and follow the execution or delivery receipt."
+description = "Explain bill changes by rule, check an AI assistant's answers against retained evidence, and review the credits, plan switches and replies it proposes."
 weight = 97
 
 [extra]
 topic = "Operate the services"
 +++
 
-A customer asks where their €20 top-up went. A support assistant cites the €5 spent and €15 still available; if the customer disputes the charge, it prepares a credit, a named reviewer decides it and finance records the adjustment. Connect your own assistant over MCP or REST: billd checks its claims against retained evidence and records each proposal, whatever the model provider.
+billd explains each bill change by rule, checks every figure an assistant states against retained evidence, and lets a named reviewer decide each remedy it proposes. Connect any assistant over MCP or REST. Example: a customer asks where a €20 top-up went; the assistant cites €5 spent and €15 available, proposes a credit when the customer disputes a charge, and the approved credit goes to the account system.
 
 ## Explain a bill change
 
-On an invoice, **Änderung zum Vormonat** shows how the previous gross total becomes the current one. For net tariffs, the calculation adds the change in VAT. Equal and opposite position changes stay visible even when the total is unchanged.
+On **Abrechnung**, **Änderung zum Vormonat** shows how the previous gross total becomes the current one. For net tariffs, the calculation adds the change in VAT. Equal and opposite position changes stay visible even when the total is unchanged.
 
 Each changed position carries a cause decided by rules, such as „Der Rabatt ist nach seinem letzten Monat ausgelaufen.“, or **Ursache offen** when the evidence does not settle it. No model is involved. [How causes are decided](@/docs/explanations.md#compare-with-the-previous-month)
 
@@ -27,12 +27,12 @@ To answer the customer, expand the line under **Positionen** and choose **Antwor
 ## Decide and verify a remedy
 
 1. Open **Vorschläge → Offen** and select a proposal. Its URL takes another authorized reviewer to the same record.
-2. Check the requested effect against its source. For a dispute reply, **Quellen und geprüfte Angaben** shows the field, value and unit behind each sentence. Follow the invoice link or check the date of the wallet snapshot.
+2. Check the requested effect against its source. For a dispute reply, **Quellen und geprüfte Angaben** shows the field, value and unit behind each sentence. Follow the link to the month or check the date of the wallet snapshot.
 3. Enter a decision reason. A tariff-switch approval also needs the reference to the customer’s consent.
 
 | Remedy | Review before approval | Evidence of completion |
 |---|---|---|
-| Credit | Invoice, cited line, requested EUR amount and remaining eligible receivable | accountingd journal reference |
+| Credit | Month, cited line, requested EUR amount and what is left of the line | `gutschrift/<proposal>`, accepted by [the account system](@/docs/account-system.md) |
 | Plan switch | Current tariff, target quote, subscription, effective date and reference to the customer’s consent | contractd change receipt |
 | Dispute reply | Exact disclosed text, contact, cited observations and recipient | Delivery adapter’s acknowledgement and reference |
 

@@ -1,11 +1,13 @@
 +++
 title = "Design principles"
-description = "The rating core is pure, exact and deterministic; the services own state, time and I/O."
+description = "Why telco's rating core is pure, exact and deterministic, and which service owns contracts, usage, closed months and prepaid balances."
 weight = 90
 
 [extra]
 topic = "Understand the billing core"
 +++
+
+telco-core rates without side effects; the services around it own state, time and I/O.
 
 - **Pure.** No clock, file, environment, network or randomness in the library; the
   CLI reads files and hands bytes in. Enforced by `just purity` and clippy's
@@ -21,4 +23,4 @@ topic = "Understand the billing core"
 
 ## Service boundaries
 
-The core models German tariffs in EUR and calendar months. contractd owns contract state. usaged classifies switch calls and serves itemised statements. billd persists classified usage and sealed invoices, sends booking commands to accountingd and serves documents produced by telco-render. [Service architecture](@/docs/services.md)
+The core models German tariffs in EUR and calendar months. contractd owns contract state. usaged classifies switch calls and serves itemised statements. billd persists classified usage and closed months and hands them to [the account system](@/docs/account-system.md), which issues the invoices. chargingd reserves network quota and keeps prepaid balances. [Service architecture](@/docs/services.md)

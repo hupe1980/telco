@@ -1,7 +1,8 @@
-//! Reference session-based charging service for prepaid data and metered API calls.
+//! The prepaid balance, and the grants sessions take from it while they run.
 mod engine;
 mod rating;
 mod views;
+mod wallet;
 mod wire;
 use axum::{
     Extension, Json, Router,
@@ -29,7 +30,7 @@ use uuid::Uuid;
 pub const SCHEMA: Schema = Schema {
     name: "chargingd",
     sql: &[include_str!("../migrations/schema.sql")],
-    history: &["invocations"],
+    history: &["invocations", "prepaid_movements", "prepaid_disputes"],
 };
 pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/openapi.yaml"),
@@ -48,6 +49,21 @@ pub const ROUTES: &[(&str, &str)] = &[
         "POST",
         "/nchf-convergedcharging/v3/chargingdata/{id}/release",
     ),
+    ("POST", "/prepaid/wallets"),
+    ("GET", "/prepaid/wallets/{id}"),
+    ("GET", "/prepaid/wallets/{id}/html"),
+    ("GET", "/prepaid/wallets/{id}/agent-evidence"),
+    ("PUT", "/prepaid/wallets/{id}/disputes/{case_id}"),
+    ("POST", "/prepaid/top-ups"),
+    ("POST", "/prepaid/reversals"),
+    ("POST", "/prepaid/shortfall-resolutions"),
+    ("POST", "/prepaid/charges"),
+    ("POST", "/prepaid/caps"),
+    ("GET", "/prepaid/settlements"),
+    ("PUT", "/prepaid/settlements/{id}"),
+    ("GET", "/prepaid/proposals"),
+    ("PUT", "/prepaid/proposals/{id}/ack"),
+    ("GET", "/prepaid/metrics"),
 ];
 pub const OPENAPI: &str = include_str!("../openapi.yaml");
 pub const BASE: &str = "/nchf-convergedcharging/v3/chargingdata";
@@ -58,13 +74,25 @@ pub struct App {
     pub clock: Arc<dyn Clock>,
     pub books: Arc<BTreeMap<String, telco_core::PriceBook>>,
     pub client: reqwest::Client,
-    pub accounting_url: String,
     pub billd_url: String,
     pub token: String,
     /// Transport time, injectable independently of the commercial date.
     pub instant: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 impl App {
+    /// A service on its own, without peers.
+    #[cfg(test)]
+    pub(crate) fn for_test(pool: PgPool, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            pool,
+            clock,
+            books: Arc::default(),
+            client: reqwest::Client::new(),
+            billd_url: String::new(),
+            token: String::new(),
+            instant: Arc::new(|| 0),
+        }
+    }
     pub fn today(&self) -> Date {
         self.clock.today()
     }
@@ -88,13 +116,6 @@ impl App {
         let r = req.send().await.map_err(|_| unavailable())?;
         let status = r.status();
         if !status.is_success() {
-            let err: Value = r.json().await.unwrap_or_default();
-            if err["code"] == "prepaid.online-budget" {
-                return Err(Problem::conflict(
-                    "charging.budget",
-                    "Das verfügbare Guthaben hat sich geändert.",
-                ));
-            }
             if status == StatusCode::NOT_FOUND
                 || status == StatusCode::CONFLICT
                 || status == StatusCode::UNPROCESSABLE_ENTITY
@@ -250,11 +271,16 @@ async fn clock(State(s): State<App>) -> Json<Value> {
 }
 async fn set_clock(State(s): State<App>, Body(b): Body<ClockCmd>) -> Result<Json<Value>, Problem> {
     s.clock.set(b.today);
+    wallet::rollover(&s).await?;
     sweep(&s).await?;
     Ok(clock(State(s)).await)
 }
 pub async fn sweep(s: &App) -> Result<(), Problem> {
     engine::sweep(s).await
+}
+/// Limits begin anew with each month, even without new use.
+pub async fn rollover(s: &App) -> Result<(), Problem> {
+    wallet::rollover(s).await
 }
 pub fn router(s: App, keys: Keys) -> Router {
     let mut r = Router::new()
@@ -270,7 +296,8 @@ pub fn router(s: App, keys: Keys) -> Router {
         .route("/charging-bindings/{id}", put(bind))
         .route("/charging-sessions", get(views::list))
         .route("/charging-sessions/{id}", get(views::detail))
-        .route("/charging-metrics", get(views::metrics));
+        .route("/charging-metrics", get(views::metrics))
+        .merge(wallet::router());
     if s.clock.is_test() {
         r = r.route("/clock", get(clock).put(set_clock));
     }

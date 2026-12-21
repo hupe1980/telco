@@ -35,8 +35,6 @@ enum Command {
         register: PathBuf,
         #[arg(long)]
         target_database: String,
-        #[arg(long)]
-        ledger_id: String,
         /// Authenticated PostgreSQL login for the billing import.
         #[arg(long)]
         approved_by: String,
@@ -53,9 +51,6 @@ enum Command {
         /// Exact register used to prepare the approval.
         #[arg(long)]
         register: PathBuf,
-        /// Issuer configuration used by contractd.
-        #[arg(long)]
-        operator: PathBuf,
         /// Tariff directory used by the running billd instance.
         #[arg(long)]
         books: PathBuf,
@@ -96,7 +91,7 @@ async fn connect(schema: &str, variable: &str, target: &str) -> Result<(PgPool, 
 }
 
 /// Identically named databases on different clusters have independent lock spaces.
-async fn same_destination(billing: &PgPool, others: [&PgPool; 2]) -> Result<(), Failure> {
+async fn same_destination(billing: &PgPool, contracts: &PgPool) -> Result<(), Failure> {
     let mut tx = billing.begin().await?;
     let key = sqlx::query_scalar::<_, i32>("SELECT pg_backend_pid()")
         .fetch_one(&mut *tx)
@@ -105,14 +100,12 @@ async fn same_destination(billing: &PgPool, others: [&PgPool; 2]) -> Result<(), 
         .bind(key)
         .execute(&mut *tx)
         .await?;
-    for pool in others {
-        let available: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(8236741,$1)")
-            .bind(key)
-            .fetch_one(pool)
-            .await?;
-        if available {
-            return Err("Dienstzugänge gehören zu verschiedenen Zieldatenbanken.".into());
-        }
+    let available: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(8236741,$1)")
+        .bind(key)
+        .fetch_one(contracts)
+        .await?;
+    if available {
+        return Err("Dienstzugänge gehören zu verschiedenen Zieldatenbanken.".into());
     }
     tx.rollback().await?;
     Ok(())
@@ -122,7 +115,6 @@ async fn apply(
     run: &Prepared,
     register_digest: &str,
     review: &Approval,
-    operator: &Path,
     books: &Path,
 ) -> Result<(), Failure> {
     review.validate(run, register_digest)?;
@@ -140,11 +132,6 @@ async fn apply(
     if today < run.cutover_on() {
         return Err("Der Stichtag ist noch nicht erreicht.".into());
     }
-    let issuer: telco_core::document::Issuer = toml::from_str(&std::fs::read_to_string(operator)?)
-        .map_err(|_| "Betreiberkonfiguration ungültig.")?;
-    issuer
-        .validate()
-        .map_err(|_| "Betreiberkonfiguration ungültig.")?;
     let registry = billd::books::Registry::load(books).map_err(|_| "Preisbücher ungültig.")?;
     let db = &review.target_database;
     let (billing, reviewer) = connect("billd", "TELCO_CUTOVER_BILLD_URL", db).await?;
@@ -155,27 +142,11 @@ async fn apply(
         return Err("Freigebender und angemeldete Datenbankrolle stimmen nicht überein.".into());
     }
     let (contracts, _) = connect("contractd", "TELCO_CUTOVER_CONTRACTD_URL", db).await?;
-    let (finance, _) = connect("accountingd", "TELCO_CUTOVER_ACCOUNTINGD_URL", db).await?;
-    same_destination(&billing, [&contracts, &finance]).await?;
-    let finance_url = std::env::var("TELCO_CUTOVER_ACCOUNTINGD_URL")?;
-    let journal = accountingd::ledger::open(&finance_url, &review.ledger_id)
-        .await
-        .map_err(|_| "Buchhaltung nicht erreichbar.")?;
-    contractd::migration::preflight(&contracts, &issuer, today, run.package(), run.digest())
-        .await?;
-    accountingd::migration::preflight(&finance, &journal, run.digest()).await?;
+    same_destination(&billing, &contracts).await?;
+    contractd::migration::preflight(&contracts, today, run.package(), run.digest()).await?;
     let approval = serde_json::to_value(review)?;
     billd::migration::begin(&billing, &registry, run.package(), run.digest(), &approval).await?;
-    let map = contractd::migration::apply(&contracts, &issuer, today, run.package(), run.digest())
-        .await?;
-    accountingd::migration::apply(
-        &finance,
-        &journal,
-        run.package(),
-        &map.accounts,
-        run.digest(),
-    )
-    .await?;
+    let map = contractd::migration::apply(&contracts, today, run.package(), run.digest()).await?;
     let started = Instant::now();
     loop {
         if billd::migration::finish(
@@ -204,7 +175,7 @@ async fn main() -> std::process::ExitCode {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {
             if let Some(db) = err.downcast_ref::<sqlx::Error>() {
-                // Database errors may contain the rejected customer or payment value.
+                // Database errors may contain the rejected customer value.
                 let code = db
                     .as_database_error()
                     .and_then(sqlx::error::DatabaseError::code);
@@ -226,7 +197,6 @@ async fn command(command: Command) -> Result<(), Failure> {
             package,
             register,
             target_database,
-            ledger_id,
             approved_by,
         } => {
             let (run, register_digest) = prepared(&package, &register)?;
@@ -237,7 +207,6 @@ async fn command(command: Command) -> Result<(), Failure> {
                 &register_digest,
                 target_database,
                 destination,
-                ledger_id,
                 approved_by,
             )?;
             println!("{}", serde_json::to_string_pretty(&draft)?);
@@ -251,12 +220,11 @@ async fn command(command: Command) -> Result<(), Failure> {
             package,
             approval: path,
             register,
-            operator,
             books,
         } => {
             let (run, register_digest) = prepared(&package, &register)?;
             let review = approval(&path)?;
-            apply(&run, &register_digest, &review, &operator, &books).await?;
+            apply(&run, &register_digest, &review, &books).await?;
             println!("Echtstart abgeschlossen: {}", run.digest());
         }
     }

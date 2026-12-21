@@ -1,4 +1,4 @@
-//! The sample bills, with their SHA-256: what the proof lanes validate and what every
+//! The sample letter and call list, with their SHA-256: what veraPDF validates and what every
 //! machine must render byte for byte.
 //!
 //! ```text
@@ -17,28 +17,43 @@ use std::process::ExitCode;
 use common::sample;
 use sha2::{Digest, Sha256};
 use telco_core::contract::Salutation;
-use telco_core::document::PaymentMethod;
-use telco_render::{einvoice, html};
+use telco_core::document::renewal_notice;
+use telco_render::html;
+use telco_render::pdf::{self, ItemisedCall};
+use time::macros::date;
 
 /// Every sample: its file name and its bytes. Fixed inputs only — no clock, no
 /// environment — so the same build renders the same bytes anywhere.
 fn samples() -> Result<Vec<(&'static str, Vec<u8>)>, String> {
     let e = |e: telco_render::RenderError| e.to_string();
-    let consumer = sample::october(Salutation::Sie, PaymentMethod::Transfer);
-    let zugferd = sample::business_bill(None);
-    let xrechnung = sample::business_bill(Some("991-01234-56"));
+    let letter = renewal_notice(
+        &sample::operator(),
+        &sample::consumer(Salutation::Sie),
+        &sample::terms(),
+        false,
+        date!(2028 - 07 - 15),
+    )
+    .map_err(|e| e.message)?;
+    let call =
+        |answered_at: &str, destination: &str, seconds, billed_units, amount: &str| ItemisedCall {
+            answered_at: answered_at.to_owned(),
+            destination: destination.to_owned(),
+            seconds,
+            billed_units,
+            amount: amount.to_owned(),
+            lines: vec![0],
+        };
+    let calls = [
+        call("05.10.2026 14:03", "0171 23456xx", 61, 120, "0.38"),
+        call("12.10.2026 18:40", "0160 98765xx", 754, 780, "2.47"),
+    ];
     Ok(vec![
-        ("consumer.html", html::bill(&consumer).into_bytes()),
-        ("consumer.pdf", einvoice::pdf(&consumer).map_err(e)?),
-        ("zugferd.pdf", einvoice::pdf(&zugferd).map_err(e)?),
+        ("letter.html", html::letter(&letter).into_bytes()),
+        ("letter.pdf", pdf::letter(&letter).map_err(e)?),
         (
-            "zugferd.cii.xml",
-            einvoice::xml(&zugferd).map_err(e)?.into_bytes(),
-        ),
-        ("xrechnung.pdf", einvoice::pdf(&xrechnung).map_err(e)?),
-        (
-            "xrechnung.ubl.xml",
-            einvoice::xml(&xrechnung).map_err(e)?.into_bytes(),
+            "itemisation.pdf",
+            pdf::itemisation("UE-2026-000001", date!(2026 - 11 - 01), "gross", &calls)
+                .map_err(e)?,
         ),
     ])
 }
@@ -77,11 +92,11 @@ fn main() -> ExitCode {
     if check {
         let committed = std::fs::read_to_string(dir.join("SHA256SUMS")).unwrap_or_default();
         if committed == now {
-            println!("✓ {} sample bills, byte for byte as published", files.len());
+            println!("✓ {} samples, byte for byte as published", files.len());
             return ExitCode::SUCCESS;
         }
         eprintln!(
-            "✗ the sample bills differ from {}:",
+            "✗ the samples differ from {}:",
             dir.join("SHA256SUMS").display()
         );
         for (want, got) in committed.lines().zip(now.lines()) {
@@ -107,6 +122,6 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     print!("{now}");
-    println!("✓ {} sample bills in {}", files.len(), dir.display());
+    println!("✓ {} samples in {}", files.len(), dir.display());
     ExitCode::SUCCESS
 }

@@ -2,12 +2,12 @@
 //! adds up.
 //!
 //! Three customers sign up on contractd; one changes plan, one has usage, one ends its
-//! contract, one bill is cancelled with a Stornorechnung. Each month contractd's clock
-//! moves first (it delivers that day's facts to billd before it answers), then billd's.
-//! Afterwards every bill and account is checked: lines sum to the bill, numbers are
-//! unique and rise per account, a Stornorechnung negates exactly its bill, the ledger's
-//! receivable equals the sum of the bills, no month is billed twice. It refuses to run
-//! against a service that is not on a test clock — before its first write.
+//! contract, and a public authority joins late. Each month contractd's clock moves first
+//! (it delivers that day's facts to billd before it answers), then billd's. Afterwards
+//! every closed month is checked: its lines sum to its total, no month is closed twice,
+//! numbers rise, and what was handed to the account system is that total to within a cent
+//! of rounding. It refuses to run against a service that is not on a test clock — before
+//! its first write.
 
 use std::collections::BTreeSet;
 
@@ -22,8 +22,6 @@ pub struct Target {
     pub contractd: String,
     /// billd's base URL.
     pub billd: String,
-    /// accountingd's base URL.
-    pub accountingd: String,
     /// chargingd’s base URL.
     pub chargingd: String,
     /// The reference usage service, when the estate runs it.
@@ -37,12 +35,10 @@ pub struct Target {
 pub struct Outcome {
     /// Months played.
     pub months: u32,
-    /// Bills sealed (invoices and final bills).
+    /// Months closed.
     pub bills: usize,
-    /// Stornorechnungen.
-    pub credit_notes: usize,
-    /// Months that wait for a person (the public authority without an invoice e-mail).
-    pub held: usize,
+    /// Closed months the account system has not accepted yet.
+    pub waiting: usize,
     /// The sum of every difference found, in euros (0 when it adds up).
     pub difference: Decimal,
     /// Broken invariants, one sentence each.
@@ -52,16 +48,15 @@ pub struct Outcome {
 impl Outcome {
     /// The closing sentence.
     pub fn sentence(&self) -> String {
-        let waiting = match self.held {
+        let waiting = match self.waiting {
             0 => String::new(),
-            1 => " 1 Rechnung wartet auf eine E-Mail-Adresse — im Desk unter Eingang.".to_owned(),
-            n => format!(" {n} Rechnungen warten — im Desk unter Eingang."),
+            1 => " 1 Übergabe wartet auf das Kontosystem.".to_owned(),
+            n => format!(" {n} Übergaben warten auf das Kontosystem."),
         };
         format!(
-            "{} Monate, {} Rechnungen, {} Storno, {} Differenz.{waiting}",
+            "{} Monate, {} Abrechnungen, {} Differenz.{waiting}",
             self.months,
             self.bills,
-            self.credit_notes,
             if self.difference.is_zero() {
                 "0 Cent".to_owned()
             } else {
@@ -171,48 +166,49 @@ fn dec(v: &Value) -> Decimal {
         .unwrap_or(Decimal::ZERO)
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "one argument per fact of a signup, read at the call"
-)]
-/// Signs a customer up with an approved contract starting `start` and an active
-/// subscription from `active`. Returns (account, contract, subscription).
-async fn signup(
-    api: &Api,
-    name: &str,
-    salutation: &str,
-    plan: &str,
-    book: &str,
+/// Who signs up, for what, and from when.
+struct Signup<'a> {
+    customer: Value,
+    account: Value,
+    product: &'a str,
+    plan: &'a str,
+    book: &'a str,
     start: Date,
     active: Date,
-    debit: bool,
-) -> Result<(String, String, String), String> {
-    use reqwest::Method as M;
-    let customer = id(&api
-        .c(
-            M::POST,
-            "/customers",
-            Some(json!({
+}
+
+impl<'a> Signup<'a> {
+    /// A consumer's fibre line.
+    fn fibre(name: &str, salutation: &str, plan: &'a str, book: &'a str, start: Date) -> Self {
+        Self {
+            customer: json!({
                 "name": name, "street": "Demoweg 1", "postcode": "12345", "city": "Musterstadt",
                 "consumer": true, "salutation": salutation
-            })),
-        )
-        .await?)?;
-    let mut account = json!({ "customer": customer });
-    if debit {
-        account = json!({
-            "customer": customer, "payment_method": "direct-debit",
-            "mandate_reference": format!("DEMO-{}", &customer[..8]),
-            "mandate_signed_on": iso(start), "iban": "DE89370400440532013000"
-        });
+            }),
+            account: json!({}),
+            product: "Glasfaser",
+            plan,
+            book,
+            start,
+            active: start,
+        }
     }
+}
+
+/// Signs a customer up with an approved contract and an active subscription. Returns
+/// (account, contract, subscription).
+async fn signup(api: &Api, s: Signup<'_>) -> Result<(String, String, String), String> {
+    use reqwest::Method as M;
+    let customer = id(&api.c(M::POST, "/customers", Some(s.customer)).await?)?;
+    let mut account = s.account;
+    account["customer"] = json!(customer);
     let account = id(&api.c(M::POST, "/billing-accounts", Some(account)).await?)?;
     let contract = id(&api
         .c(
             M::POST,
             "/contracts",
             Some(json!({
-                "customer": customer, "billing_account": account, "start": iso(start),
+                "customer": customer, "billing_account": account, "start": iso(s.start),
                 "initial_months": 24, "notice_months": 1, "renews": true,
                 "summary_before_conclusion": false
             })),
@@ -221,25 +217,33 @@ async fn signup(
     api.c(
         M::POST,
         &format!("/contracts/{contract}/approval"),
-        Some(json!({ "approved_on": iso(start) })),
+        Some(json!({ "approved_on": iso(s.start) })),
     )
     .await?;
     let sub = id(&api
         .c(
             M::POST,
             &format!("/contracts/{contract}/subscriptions"),
-            Some(json!({
-                "product": "Glasfaser", "plan": plan, "book_version": book
-            })),
+            Some(json!({ "product": s.product, "plan": s.plan, "book_version": s.book })),
         )
         .await?)?;
     api.c(
         M::POST,
         &format!("/subscriptions/{sub}/activation"),
-        Some(json!({ "on": iso(active) })),
+        Some(json!({ "on": iso(s.active) })),
     )
     .await?;
     Ok((account, contract, sub))
+}
+
+/// The newest loaded version of price book `id`.
+async fn book(api: &Api, id: &str) -> Result<String, String> {
+    let books = api.b(reqwest::Method::GET, "/price-books", None).await?;
+    books
+        .as_array()
+        .and_then(|b| b.iter().find(|x| x["id"] == id))
+        .and_then(|b| b["version"].as_str().map(|v| format!("{id}@{v}")))
+        .ok_or_else(|| format!("billd hat das Preisbuch {id} nicht geladen"))
 }
 
 async fn set_clocks(api: &Api, d: Date) -> Result<(), String> {
@@ -250,14 +254,12 @@ async fn set_clocks(api: &Api, d: Date) -> Result<(), String> {
     if c["behind"].as_array().is_some_and(|b| !b.is_empty()) {
         return Err(format!("contractd konnte nicht an {} liefern", c["behind"]));
     }
-    for url in [&api.t.accountingd, &api.t.chargingd] {
-        api.call(
-            reqwest::Method::PUT,
-            format!("{}/clock", url.trim_end_matches('/')),
-            Some(&body),
-        )
-        .await?;
-    }
+    api.call(
+        reqwest::Method::PUT,
+        format!("{}/clock", api.t.chargingd.trim_end_matches('/')),
+        Some(&body),
+    )
+    .await?;
     api.b(reqwest::Method::PUT, "/clock", Some(body.clone()))
         .await?;
     if let Some(url) = &api.t.usaged {
@@ -286,7 +288,6 @@ pub async fn run(target: Target) -> Result<Outcome, String> {
     for (name, url) in [
         ("contractd", &api.t.contractd),
         ("billd", &api.t.billd),
-        ("accountingd", &api.t.accountingd),
         ("chargingd", &api.t.chargingd),
     ]
     .into_iter()
@@ -307,51 +308,30 @@ pub async fn run(target: Target) -> Result<Outcome, String> {
     let today = api.c(M::GET, "/clock", None).await?;
     let today = telco_core::period::parse_date(today["today"].as_str().unwrap_or_default())
         .map_err(|_| "contractd nennt kein Datum".to_owned())?;
-    let books = api.b(M::GET, "/price-books", None).await?;
-    let book = books
-        .as_array()
-        .and_then(|b| b.iter().find(|x| x["id"] == "example-fibre"))
-        .and_then(|b| b["version"].as_str().map(|v| format!("example-fibre@{v}")))
-        .ok_or("billd hat das Preisbuch example-fibre nicht geladen")?;
+    let fibre = book(&api, "example-fibre").await?;
     let start = first_of(today);
-    let anna = signup(
-        &api,
-        "Anna Demo",
-        "sie",
-        "glasfaser-1000",
-        &book,
-        start,
-        start.saturating_add(time::Duration::days(4)),
-        false,
-    )
-    .await?;
-    let ben = signup(
-        &api,
-        "Ben Demo",
-        "du",
-        "glasfaser-1000",
-        &book,
-        start,
-        start,
-        true,
-    )
-    .await?;
+    let mut anna = Signup::fibre("Anna Demo", "sie", "glasfaser-1000", &fibre, start);
+    anna.active = start.saturating_add(time::Duration::days(4));
+    let anna = signup(&api, anna).await?;
+    let ben = Signup::fibre("Ben Demo", "du", "glasfaser-1000", &fibre, start);
+    let ben = signup(&api, ben).await?;
     // Clara's minimum term ends in the second month: she terminates and gets a final bill.
-    let clara_start = add_months(start, -22);
-    let clara = signup(
-        &api,
+    let clara = Signup::fibre(
         "Clara Demo",
         "sie",
         "glasfaser-2000",
-        &book,
-        clara_start,
-        start,
-        false,
+        &fibre,
+        add_months(start, -22),
+    );
+    let clara = signup(
+        &api,
+        Signup {
+            active: start,
+            ..clara
+        },
     )
     .await?;
-    let accounts = [&anna.0, &ben.0, &clara.0];
-    let mut credited = 0;
-    let mut authority = None;
+    let mut accounts = vec![anna.0, ben.0, clara.0];
     for m in 0..12 {
         let first = add_months(start, m);
         match m {
@@ -365,7 +345,7 @@ pub async fn run(target: Target) -> Result<Outcome, String> {
             }
             1 => {
                 api.c(M::POST, &format!("/subscriptions/{}/plan-change", ben.2), Some(json!({
-                    "plan": "glasfaser-2000", "book_version": book, "from": iso(first.saturating_add(time::Duration::days(14)))
+                    "plan": "glasfaser-2000", "book_version": fibre, "from": iso(first.saturating_add(time::Duration::days(14)))
                 })))
                 .await?;
             }
@@ -382,99 +362,40 @@ pub async fn run(target: Target) -> Result<Outcome, String> {
             _ => {}
         }
         if m == 10 {
-            authority = Some(public_authority(&api, first).await?);
+            accounts.push(public_authority(&api, first).await?);
         }
         set_clocks(&api, first.saturating_add(time::Duration::days(1))).await?;
-        if m == 3 {
-            let bills = api
-                .b(M::GET, &format!("/billing-accounts/{}/bills", anna.0), None)
-                .await?;
-            if let Some(b) = bills.as_array().and_then(|b| b.first()) {
-                api.b(
-                    M::POST,
-                    &format!("/bills/{}/credit-note", id(b)?),
-                    Some(json!({ "reason": "Demo: Kulanz" })),
-                )
-                .await?;
-                credited += 1;
-            }
-        }
     }
     let mut out = Outcome {
         months: 12,
-        credit_notes: credited,
         ..Outcome::default()
     };
-    for account in accounts {
+    for account in &accounts {
         check_account(&api, account, &mut out).await?;
-    }
-    if let Some(account) = authority {
-        let holds = api
-            .b(M::GET, &format!("/billing-accounts/{account}/holds"), None)
-            .await?;
-        out.held = holds.as_array().map_or(0, Vec::len);
     }
     Ok(out)
 }
 
-/// A public authority buying business fibre: an XRechnung buyer (Leitweg-ID) without an
-/// invoice e-mail, so its first bill waits — and the Desk's Eingang shows it with its fix.
+/// A public authority buying business fibre: net prices and a Leitweg-ID.
 async fn public_authority(api: &Api, start: Date) -> Result<String, String> {
-    use reqwest::Method as M;
-    let books = api.b(M::GET, "/price-books", None).await?;
-    let book = books
-        .as_array()
-        .and_then(|b| b.iter().find(|x| x["id"] == "example-business"))
-        .and_then(|b| {
-            b["version"]
-                .as_str()
-                .map(|v| format!("example-business@{v}"))
-        })
-        .ok_or("billd hat das Preisbuch example-business nicht geladen")?;
-    let customer = id(&api
-        .c(
-            M::POST,
-            "/customers",
-            Some(json!({
-                "name": "Stadtverwaltung Musterstadt", "street": "Rathausplatz 1", "postcode": "12345",
-                "city": "Musterstadt", "consumer": false, "salutation": "sie"
-            })),
-        )
-        .await?)?;
-    let account = id(&api
-        .c(
-            M::POST,
-            "/billing-accounts",
-            Some(json!({ "customer": customer, "vat_id": "DE987654321", "buyer_reference": "991-01234-56" })),
-        )
-        .await?)?;
-    let contract = id(&api
-        .c(
-            M::POST,
-            "/contracts",
-            Some(json!({
-                "customer": customer, "billing_account": account, "start": iso(start),
-                "initial_months": 24, "notice_months": 3, "renews": true, "summary_before_conclusion": false
-            })),
-        )
-        .await?)?;
-    api.c(
-        M::POST,
-        &format!("/contracts/{contract}/approval"),
-        Some(json!({ "approved_on": iso(start) })),
-    )
-    .await?;
-    let sub = id(&api
-        .c(
-            M::POST,
-            &format!("/contracts/{contract}/subscriptions"),
-            Some(json!({ "product": "Business Glasfaser", "plan": "business-fibre", "book_version": book })),
-        )
-        .await?)?;
-    api.c(
-        M::POST,
-        &format!("/subscriptions/{sub}/activation"),
-        Some(json!({ "on": iso(start) })),
+    let business = book(api, "example-business").await?;
+    let (account, _, _) = signup(
+        api,
+        Signup {
+            customer: json!({
+                "name": "Stadtverwaltung Musterstadt", "street": "Rathausplatz 1",
+                "postcode": "12345", "city": "Musterstadt", "consumer": false, "salutation": "sie"
+            }),
+            account: json!({
+                "vat_id": "DE987654321", "buyer_reference": "991-01234-56",
+                "invoice_email": "rechnung@stadt.example"
+            }),
+            product: "Business Glasfaser",
+            plan: "business-fibre",
+            book: &business,
+            start,
+            active: start,
+        },
     )
     .await?;
     Ok(account)
@@ -485,55 +406,44 @@ async fn check_account(api: &Api, account: &str, out: &mut Outcome) -> Result<()
     let bills = api
         .b(M::GET, &format!("/billing-accounts/{account}/bills"), None)
         .await?;
-    let balance = api
-        .b(
-            M::GET,
-            &format!("/billing-accounts/{account}/balance"),
-            None,
-        )
+    let bills = bills.as_array().cloned().unwrap_or_default();
+    let mut handed = Vec::new();
+    for b in &bills {
+        let path = format!("/bills/{}/handoff", id(b)?);
+        handed.push(api.b(M::GET, &path, None).await?);
+    }
+    check(&bills, &handed, out);
+    let holds = api
+        .b(M::GET, &format!("/billing-accounts/{account}/holds"), None)
         .await?;
-    check(
-        account,
-        &bills.as_array().cloned().unwrap_or_default(),
-        dec(&balance["receivable"]),
-        out,
-    );
+    for h in holds.as_array().into_iter().flatten() {
+        out.findings.push(format!(
+            "Der Monat {} wartet: {}",
+            h["period"].as_str().unwrap_or_default(),
+            h["code"].as_str().unwrap_or_default()
+        ));
+    }
     Ok(())
 }
 
-/// The invariants of one account's bills and its ledger receivable.
-pub fn check(account: &str, bills: &[Value], receivable: Decimal, out: &mut Outcome) {
-    let mut sum = Decimal::ZERO;
+/// The invariants of one account's closed months and their handovers, in the same order.
+pub fn check(bills: &[Value], handed: &[Value], out: &mut Outcome) {
     let mut months = BTreeSet::new();
-    let mut last_number: Option<String> = None;
-    for b in bills {
+    let mut last_number = String::new();
+    for (b, h) in bills.iter().zip(handed) {
         let number = b["number"].as_str().unwrap_or_default().to_owned();
         let gross = dec(&b["gross"]);
-        sum += gross;
-        let kind = b["kind"].as_str().unwrap_or_default();
-        if kind == "credit-note" {
-            let cited = bills.iter().find(|x| x["id"] == b["cites"]);
-            match cited {
-                Some(c) if dec(&c["gross"]) == -gross => {}
-                _ => out
-                    .findings
-                    .push(format!("{number}: storniert nicht genau eine Rechnung")),
-            }
-        } else {
-            out.bills += 1;
-            if !months.insert(b["period"].as_str().unwrap_or_default().to_owned()) {
-                out.findings.push(format!(
-                    "{number}: der Monat {} ist zweimal berechnet",
-                    b["period"]
-                ));
-            }
+        out.bills += 1;
+        if !months.insert(b["period"].as_str().unwrap_or_default().to_owned()) {
+            out.findings.push(format!(
+                "{number}: der Monat {} ist zweimal abgerechnet",
+                b["period"]
+            ));
         }
-        let doc = &b["content"]["document"];
-        let lines: Decimal = doc["groups"]
+        let lines: Decimal = b["content"]["totals"]["lines"]
             .as_array()
             .into_iter()
             .flatten()
-            .flat_map(|g| g["lines"].as_array().cloned().unwrap_or_default())
             .map(|l| dec(&l["amount"]))
             .sum();
         let basis = if b["prices"] == "net" {
@@ -544,24 +454,25 @@ pub fn check(account: &str, bills: &[Value], receivable: Decimal, out: &mut Outc
         if lines != basis {
             out.difference += (lines - basis).abs();
             out.findings.push(format!(
-                "{number}: die Positionen ergeben {lines}, die Rechnung {basis}"
+                "{number}: die Positionen ergeben {lines}, die Abrechnung {basis}"
             ));
         }
-        if let Some(prev) = &last_number
-            && prev.split('-').next() == number.split('-').next()
-            && *prev >= number
-        {
+        if last_number >= number {
             out.findings
-                .push(format!("{number}: Nummer nicht nach {prev}"));
+                .push(format!("{number}: Nummer nicht nach {last_number}"));
         }
-        last_number = Some(number);
-    }
-    if receivable != sum {
-        out.difference += (receivable - sum).abs();
-        out.findings.push(format!(
-            "Konto {}: das Hauptbuch sagt {receivable}, die Rechnungen ergeben {sum}",
-            &account[..8.min(account.len())]
-        ));
+        last_number.clone_from(&number);
+        let off = (dec(&h["gross"]) - gross).abs();
+        if !off.is_zero() {
+            out.difference += off;
+            out.findings.push(format!(
+                "{number}: übergeben sind {}, abgerechnet {gross}",
+                dec(&h["gross"])
+            ));
+        }
+        if h["state"] != "accepted" {
+            out.waiting += 1;
+        }
     }
 }
 
@@ -569,37 +480,45 @@ pub fn check(account: &str, bills: &[Value], receivable: Decimal, out: &mut Outc
 mod tests {
     use super::*;
 
-    fn bill(id: &str, number: &str, period: &str, gross: &str, lines: &[&str]) -> Value {
+    fn bill(number: &str, period: &str, gross: &str, lines: &[&str]) -> Value {
+        let lines: Vec<_> = lines.iter().map(|a| json!({ "amount": a })).collect();
         json!({
-            "id": id, "number": number, "kind": "invoice", "period": period, "prices": "gross",
-            "gross": gross, "net": "0",
-            "content": { "document": { "groups": [{ "lines": lines.iter().map(|a| json!({ "amount": a })).collect::<Vec<_>>() }] } }
+            "number": number, "period": period, "prices": "gross", "gross": gross, "net": "0",
+            "content": { "totals": { "lines": lines } }
         })
+    }
+
+    fn handed(gross: &str, state: &str) -> Value {
+        json!({ "gross": gross, "state": state })
     }
 
     #[test]
     fn a_planted_break_is_named_and_counted() {
-        let good = [bill(
-            "a",
-            "RE-2026-000001",
-            "2026-10",
-            "10.00",
-            &["6.00", "4.00"],
-        )];
-        let mut out = Outcome::default();
-        check("acct-0001", &good, "10.00".parse().unwrap(), &mut out);
-        assert!(out.findings.is_empty() && out.difference.is_zero());
-        let bad = [
-            bill("a", "RE-2026-000003", "2026-10", "10.00", &["6.00", "4.01"]),
-            bill("b", "RE-2026-000002", "2026-10", "5.00", &["5.00"]),
+        let good = [
+            bill("UE-2026-000001", "2026-10", "10.00", &["6.00", "4.00"]),
+            bill("UE-2026-000002", "2026-11", "23.89", &["23.89"]),
         ];
+        let sent = [handed("10.00", "accepted"), handed("23.89", "waiting")];
         let mut out = Outcome::default();
-        check("acct-0001", &bad, "14.00".parse().unwrap(), &mut out);
+        check(&good, &sent, &mut out);
+        assert!(out.findings.is_empty() && out.difference.is_zero());
+        assert_eq!((out.bills, out.waiting), (2, 1));
+        let bad = [
+            bill("UE-2026-000003", "2026-10", "10.00", &["6.00", "4.01"]),
+            bill("UE-2026-000002", "2026-10", "5.00", &["5.00"]),
+        ];
+        let sent = [handed("10.00", "accepted"), handed("5.02", "accepted")];
+        let mut out = Outcome::default();
+        check(&bad, &sent, &mut out);
         let text = out.findings.join("\n");
         assert!(text.contains("die Positionen ergeben 10.01"), "{text}");
-        assert!(text.contains("zweimal berechnet"), "{text}");
+        assert!(text.contains("zweimal abgerechnet"), "{text}");
         assert!(text.contains("Nummer nicht nach"), "{text}");
-        assert!(text.contains("das Hauptbuch sagt 14.00"), "{text}");
-        assert!(!out.sentence().ends_with("0 Cent Differenz."));
+        assert!(
+            text.contains("übergeben sind 5.02, abgerechnet 5.00"),
+            "{text}"
+        );
+        assert_eq!(out.difference, Decimal::new(3, 2));
+        assert!(!out.sentence().contains("0 Cent Differenz"));
     }
 }

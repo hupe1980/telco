@@ -1,5 +1,5 @@
 {
-  "format": "telco.migration.v1",
+  "format": "telco.migration.v2",
   "source": "regional-demo",
   "snapshot": "pilot-01",
   "cutover_on": "2027-01-01",
@@ -26,10 +26,7 @@
       "id": "K-017",
       "customer": "P-017",
       "live": {
-        "payment_terms_days": 14,
-        "payment_method": "direct-debit",
-        "mandate": "M-017",
-        "iban": "DE89370400440532013000"
+        "invoice_email": "pilot@example.org"
       }
     }
   ],
@@ -293,36 +290,6 @@
           "gross": "-30.00"
         }
       ]
-    }
-  ],
-  "open_items": [
-    {
-      "id": "OP-017",
-      "account": "K-017",
-      "amount": "30.35",
-      "dunning_level": 1
-    }
-  ],
-  "mandates": [
-    {
-      "id": "M-017",
-      "account": "K-017",
-      "reference": "DEMO-MANDATE-017",
-      "signed_on": "2026-09-23",
-      "sequence": "RCUR"
-    }
-  ],
-  "opening_balances": [
-    {
-      "account": "K-017",
-      "amount": "30.35",
-      "residual": "0.00"
-    }
-  ],
-  "number_series": [
-    {
-      "series": "RE-2027",
-      "next": 280
     }
   ],
   "cutover_history": {

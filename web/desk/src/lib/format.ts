@@ -63,7 +63,7 @@ export function nextMonth(iso: string): string {
 }
 
 /** Event type → a short German label for the timeline. */
-const EVENTS: Record<string, string> = {
+export const EVENTS: Record<string, string> = {
   "de.telco.customer.created": "Kunde angelegt",
   "de.telco.customer.moved": "Umgezogen",
   "de.telco.customer.erased": "Kunde gelöscht",
@@ -91,11 +91,12 @@ const EVENTS: Record<string, string> = {
   "de.telco.subscription.termination-scheduled": "Ende geplant",
   "de.telco.subscription.ended": "Anschluss beendet",
   "de.telco.subscription.voided": "Anschluss hinfällig",
-  "de.telco.bill.sealed": "Rechnung erstellt",
-  "de.telco.bill.held": "Rechnung wartet",
-  "de.telco.bill.credited": "Storniert",
+  "de.telco.bill.sealed": "Monat abgerechnet",
+  "de.telco.bill.held": "Monat wartet",
+  "de.telco.usage.batch-reconciled": "Nutzungsdatei abgeglichen",
 };
 
+/** A word for every event of the catalogue; a test compares the two. */
 export function eventLabel(type: string): string {
   return EVENTS[type] ?? type;
 }

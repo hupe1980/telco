@@ -488,10 +488,925 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/prepaid/wallets/{id}/agent-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Booking credential only. Return the wallet figures billd can attest. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One committed snapshot of available credit, current month spending and last booked top-up */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            account: string;
+                            /** Format: date */
+                            as_of: string;
+                            available_cents: number;
+                            spent_cents: number;
+                            last_topup_cents: number | null;
+                            /** Format: date */
+                            last_topup_date: string | null;
+                        };
+                    };
+                };
+                /** @description Booking credential required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Wallet absent */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/wallets/{id}/html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description German wallet statement for the authenticated account or authorized support. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Private customer page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+                /** @description Wallet unavailable to caller */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Poll the latest pending or failed command per account. Apply increasing revisions per account, only to the prepaid gate on enrolled chargeable services in scope, leaving all independent bars in force and always preserving emergency access. Retry with the same id. Restart polling from the beginning after the last page. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Last account UUID returned */
+                    after?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Up to 100 commands ordered by account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PrepaidProposal"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/proposals/{id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Requires the dedicated prepaid-oss credential. A repeated confirmation returns the original acknowledgement time. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        outcome: "confirmed" | "failed";
+                    };
+                };
+            };
+            responses: {
+                /** @description Current acknowledgement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PrepaidProposal"];
+                    };
+                };
+                /** @description Superseded proposal or attempt to retract a confirmation */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Current delivery backlog and monthly dispute, exposure and network confirmation measures. Dispute denominator counts accounts enrolled by month end. An empty cohort yields a null rate. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description First day of a Berlin business month; defaults to current month */
+                    month?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Monthly measures and current backlog */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PrepaidMetrics"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/wallets/{id}/disputes/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Register a unique bill-shock dispute on its first reporting date. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    case_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Registered or already attributed to this account */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Case already attributed to another account */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enroll a verified set of subscriptions through billd */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        account: string;
+                        subscriptions: string[];
+                        /** Format: date */
+                        date: string;
+                        /** Format: int64 */
+                        cap_cents: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The balance, new or known, and the reference it is topped up under */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            account: string;
+                            /** @description RF creditor reference (ISO 11649) */
+                            rf: string;
+                        };
+                    };
+                };
+                /** @description Conflicting reference or revision */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/top-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add one payment the account system received; the same payment counts once */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        account: string;
+                        /** @description The payment as the account system names it */
+                        payment: string;
+                        /** Format: int64 */
+                        amount_cents: number;
+                        /**
+                         * Format: date
+                         * @description Day the money arrived
+                         */
+                        date: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted command or matching replay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflicting reference or revision */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a returned payment; what is already spent waits for review */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        account: string;
+                        /** @description The payment of the top-up */
+                        payment: string;
+                        /**
+                         * Format: date
+                         * @description Day the payment was taken back: not after today, and booked no earlier than its top-up
+                         */
+                        date: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted command or matching replay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflicting reference or revision */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the next cumulative rating revision for the subscription and service month */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        account: string;
+                        /** Format: uuid */
+                        subscription: string;
+                        /** Format: int64 */
+                        revision: number;
+                        /**
+                         * Format: int64
+                         * @description Cumulative gross EUR cents
+                         */
+                        rated_cents: number;
+                        /**
+                         * Format: uuid
+                         * @description Immutable billd rating evidence
+                         */
+                        evidence: string;
+                        /**
+                         * Format: date
+                         * @description First day of the service month
+                         */
+                        month: string;
+                        /** Format: date */
+                        date: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted command or matching replay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflicting reference or revision */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the current and future gross monthly cap, retaining the reason */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        account: string;
+                        /** Format: int64 */
+                        cap_cents: number;
+                        /** Format: date */
+                        date: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted command or matching replay */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflicting reference or revision */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/wallets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Read the account balance, funding reference, last 100 movements and network status */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current EUR wallet statement in integer cents */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PrepaidWallet"];
+                    };
+                };
+                /** @description Wallet unavailable to this caller */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/shortfall-resolutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Conclude the review of a shortfall */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Current shortfall_review from the operator wallet
+                         */
+                        id: string;
+                        /** Format: uuid */
+                        account: string;
+                        /** Format: date */
+                        date: string;
+                        /** Format: int64 */
+                        shortfall_cents: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Review recorded or replayed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Stale review or conflicting approval */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid reason or business date */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finished months whose paid use billd has not yet handed to the account system */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Up to 500 months, oldest first; a month returns when a late rating changes it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            account: string;
+                            /** Format: date */
+                            month: string;
+                            /**
+                             * Format: int64
+                             * @description All the balance paid for the month including VAT
+                             */
+                            cents: number;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prepaid/settlements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Record what billd has taken over for the account in this month */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        month: string;
+                        /** Format: int64 */
+                        cents: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Recorded */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No use in this month */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PrepaidWallet: {
+            /** Format: uuid */
+            account: string;
+            /** Format: date */
+            business_date: string;
+            /** Format: date */
+            enrolled_on: string;
+            /** @description Spendable balance after outstanding online reservations */
+            available_cents: number;
+            /** @description Active monetary holds across all months */
+            reserved_cents: number;
+            /** @description Money on the balance before holds */
+            balance_cents: number;
+            /**
+             * Format: uuid
+             * @description The open review of a shortfall
+             */
+            shortfall_review?: string | null;
+            shortfall_cents: number;
+            spent_cents: number;
+            cap_cents: number;
+            /** @description Structured creditor reference for funding */
+            rf: string;
+            subscriptions: string[];
+            restriction: components["schemas"]["PrepaidProposal"] | null;
+            /** Format: date-time */
+            last_processed_at: string | null;
+            /** Format: date-time */
+            last_rated_at: string | null;
+            movements: {
+                /** @description Rating revision visible to support and finance */
+                rating_evidence?: string | null;
+                /** @description Visible to finance */
+                actor?: string;
+                /** Format: date */
+                service_month?: string | null;
+                /** @description Signed change in operator coverage */
+                exposure_cents?: number;
+                input?: {
+                    payment?: string;
+                    evidence?: string;
+                    /** Format: date */
+                    month?: string;
+                };
+                /** @enum {unknown} */
+                kind: "fund" | "reversal" | "charge" | "cap" | "resolution" | "online";
+                /** Format: date */
+                date: string;
+                /** Format: date-time */
+                recorded_at: string;
+                /** @description Signed change in available credit */
+                delta_cents: number;
+            }[];
+        };
+        PrepaidProposal: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account: string;
+            revision: number;
+            /** @enum {unknown} */
+            action: "restrict" | "release";
+            /** @enum {unknown} */
+            reason: "empty" | "cap" | "shortfall" | "cleared";
+            scope: string[];
+            /** @enum {unknown} */
+            status: "pending" | "failed" | "confirmed";
+            /** @constant */
+            emergency_exempt: true;
+            /** Format: date-time */
+            last_confirmed_at: string | null;
+            /** @enum {unknown} */
+            last_confirmed_action: "restrict" | "release" | null;
+            /** Format: date-time */
+            ready_at: string;
+            /** Format: date-time */
+            acknowledged_at: string | null;
+        };
+        PrepaidMetrics: {
+            /** Format: date */
+            month: string;
+            pending: number;
+            failed: number;
+            oldest_unconfirmed_seconds: number | null;
+            rated_updates: number;
+            p95_decision_seconds: number | null;
+            p95_ack_seconds: number | null;
+            disputes: number;
+            active_wallets: number;
+            disputes_per_1000: number | null;
+            exposure_cents: number;
+        };
         ChargingBinding: {
             /** Format: uuid */
             account: string;
@@ -616,7 +1531,6 @@ export interface components {
             funded_cents: number;
             /** Format: int64 */
             excess_cents: number;
-            journal: string | null;
             report_id: string | null;
             /** Format: int64 */
             duration_ms: number;
@@ -698,7 +1612,9 @@ export interface components {
         };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        id: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;

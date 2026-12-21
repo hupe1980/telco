@@ -18,7 +18,7 @@ const redocly = await createConfig(
   { extends: ["minimal"] },
 );
 let stale = false;
-for (const service of ["contractd", "billd", "accountingd", "chargingd", "usaged", "agentd"]) {
+for (const service of ["contractd", "billd", "chargingd", "usaged", "agentd"]) {
   const spec = new URL(`file://${resolve(here, `../../../services/${service}/openapi.yaml`)}`);
   const out = resolve(here, `../src/api/${service}.gen.ts`);
   const text =

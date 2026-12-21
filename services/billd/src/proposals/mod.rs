@@ -133,9 +133,6 @@ fn scope(c: &Caller) -> Result<Option<Uuid>, Problem> {
         _ => Err(forbidden()),
     }
 }
-fn payment(s: &AppState) -> Result<&crate::ledger::Handle, Problem> {
-    s.ledger.as_deref().ok_or_else(unavailable)
-}
 
 async fn create(
     State(s): State<AppState>,

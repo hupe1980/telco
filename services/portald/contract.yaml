@@ -188,43 +188,6 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Failure'
-  /api/v1/portal/bills/{id}/original:
-    get:
-      operationId: selfcareOriginal
-      summary: Accessible original invoice. The private verification QR opens the account when an origin is configured.
-      parameters:
-      - $ref: '#/components/parameters/id'
-      - name: format
-        in: query
-        schema:
-          type: string
-          enum:
-          - html
-          - pdf
-          default: html
-        description: Accessible HTML reading or the exact first-rendered PDF from the document archive.
-      responses:
-        '200':
-          description: Accessible original invoice. The private verification QR opens the account when an origin is configured.
-          content:
-            application/pdf:
-              schema:
-                type: string
-                format: binary
-            text/html:
-              schema:
-                type: string
-          headers:
-            ETag:
-              description: SHA-256 of the archived PDF for a PDF response.
-              schema:
-                type: string
-            Content-Disposition:
-              description: Filename supplied for the PDF.
-              schema:
-                type: string
-        default:
-          $ref: '#/components/responses/Failure'
   /api/v1/portal/bills/{id}/objections/{case_id}:
     put:
       operationId: selfcareObject

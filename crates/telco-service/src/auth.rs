@@ -17,8 +17,6 @@ use crate::problem::Problem;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
-    /// Named finance preparer or billing-close reader.
-    Finance,
     /// Classified usage handoff and invoice evidence reader.
     Mediation,
     /// Online charging service calling the entitlement and wallet owners.
@@ -42,11 +40,12 @@ pub enum Role {
     FaultDesk,
     /// Reads only bill explanations, for agentd's reply drafts.
     Drafter,
-    /// Reads the contract facts and approved awards consumed by billd.
+    /// billd at contractd: reads contract facts and approved awards, enters reviewed
+    /// plan changes.
     BillingSource,
-    /// Reads posted outage receipts for contractd.
+    /// Reads for contractd which outage credits the account system has accepted.
     OutageReceipt,
-    /// Invoice posting client.
+    /// billd at chargingd: enrols balances, charges rated use, hands paid use on.
     Booking,
     /// Reads and the business operations an integration performs; not money, not time.
     Integration,
@@ -60,8 +59,6 @@ pub enum Role {
     Carrier,
     /// Consumer portal for one billing account.
     Customer(uuid::Uuid),
-    /// Reads the TMF bills of one billing account.
-    BillReader(uuid::Uuid),
     /// Reads accepted TMF635 traffic records for one account.
     UsageReader(uuid::Uuid),
 }
@@ -70,7 +67,6 @@ impl Role {
     /// Parses a configured role name.
     pub fn parse(s: &str) -> Option<Self> {
         match s {
-            "finance" => Some(Self::Finance),
             "mediation" => Some(Self::Mediation),
             "charging" => Some(Self::Charging),
             "charging-client" => Some(Self::ChargingClient),
@@ -94,7 +90,6 @@ impl Role {
                 match role {
                     "proposer" => Some(Self::Proposer(account)),
                     "customer" => Some(Self::Customer(account)),
-                    "bill-reader" => Some(Self::BillReader(account)),
                     "usage-reader" => Some(Self::UsageReader(account)),
                     _ => None,
                 }
@@ -106,7 +101,6 @@ impl Role {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Proposer(_) => "proposer",
-            Self::Finance => "finance",
             Self::Mediation => "mediation",
             Self::Charging => "charging",
             Self::ChargingClient => "charging-client",
@@ -126,7 +120,6 @@ impl Role {
             Self::Carrier => "carrier",
             Self::UsageReader(_) => "usage-reader",
             Self::Customer(_) => "customer",
-            Self::BillReader(_) => "bill-reader",
         }
     }
 }
@@ -239,10 +232,10 @@ impl Keys {
 /// The routes only an operator may call, as (method, route).
 pub const OPERATOR_ONLY: &[(&str, &str)] = &[
     ("PUT", "/clock"),
-    ("POST", "/bills/{id}/credit-note"),
     ("POST", "/carrier-orders"),
     ("PUT", "/mobile-mappings/{id}"),
     ("POST", "/mobile-holds/{id}/retry"),
+    ("POST", "/handoffs/{id}/retry"),
     ("PUT", "/mobile-holds/{id}/disposition"),
     ("PUT", "/subscriptions/{id}/mobile-meter/coverage"),
     ("POST", "/mobile/roaming-controls"),
@@ -259,19 +252,17 @@ fn allows_prepaid(role: Role, method: &Method, route: &str) -> bool {
             matches!(role, Role::Customer(_) | Role::Read | Role::Operator)
         }
         ("GET" | "HEAD", "/prepaid/ratings/{id}") => matches!(role, Role::Read | Role::Operator),
-        ("POST", "/prepaid/wallets" | "/prepaid/charges") => role == Role::Booking,
+        ("POST", "/prepaid/wallets" | "/prepaid/charges")
+        | ("GET" | "HEAD", "/prepaid/settlements")
+        | ("PUT", "/prepaid/settlements/{id}") => role == Role::Booking,
+        ("POST", "/prepaid/top-ups" | "/prepaid/reversals") => {
+            matches!(role, Role::Operator | Role::Booking)
+        }
         ("PUT", "/prepaid/proposals/{id}/ack") => role == Role::PrepaidOss,
         ("GET" | "HEAD", "/prepaid/proposals") => {
             matches!(role, Role::Operator | Role::PrepaidOss)
         }
-        (
-            "POST",
-            "/prepaid/top-ups"
-            | "/prepaid/shortfall-resolutions"
-            | "/prepaid/reversals"
-            | "/prepaid/caps"
-            | "/prepaid/enrollments",
-        )
+        ("POST", "/prepaid/shortfall-resolutions" | "/prepaid/caps" | "/prepaid/enrollments")
         | ("GET" | "HEAD", "/prepaid/metrics" | "/prepaid/rating-metrics")
         | ("PUT", "/prepaid/wallets/{id}/disputes/{case_id}") => role == Role::Operator,
         _ => false,
@@ -291,10 +282,7 @@ fn agent_allowed(role: Role, method: &Method, route: &str) -> bool {
         ("GET" | "HEAD", "/agent/dispatches") | ("PUT", "/agent/dispatches/{id}/ack") => {
             role == Role::ReplyDelivery
         }
-        ("POST", "/agent-credits" | "/agent-plan-changes")
-        | ("GET" | "HEAD", "/agent-credit-basis/{id}" | "/prepaid/wallets/{id}/agent-evidence") => {
-            role == Role::Booking
-        }
+        ("GET" | "HEAD", "/prepaid/wallets/{id}/agent-evidence") => role == Role::Booking,
         (
             "POST",
             "/billing-accounts/{id}/agent-evidence" | "/billing-accounts/{id}/agent-answers",
@@ -319,11 +307,9 @@ fn charging_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
             | "/nchf-convergedcharging/v3/chargingdata/{id}/update"
             | "/nchf-convergedcharging/v3/chargingdata/{id}/release",
         ) => role != Role::ChargingClient,
-        (
-            "POST",
-            "/prepaid/online-budget" | "/prepaid/online-postings" | "/online-charging/entitlements",
-        )
-        | ("PUT", "/online-charging/reports/{id}") => role != Role::Charging,
+        ("POST", "/online-charging/entitlements") | ("PUT", "/online-charging/reports/{id}") => {
+            role != Role::Charging
+        }
         ("GET" | "HEAD", "/online-charging/reconciliation") => {
             !matches!(role, Role::Charging | Role::Operator)
         }
@@ -370,7 +356,6 @@ fn selfcare_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
             | "/selfcare/subscriptions/{id}/outages/{case}/claims/{request}"
             | "/selfcare/billing"
             | "/selfcare/bills/{id}"
-            | "/selfcare/bills/{id}/original"
             | "/selfcare/preview",
         )
         | (
@@ -433,61 +418,35 @@ fn outage_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
         );
     }
     if role == Role::BillingSource {
+        let facts = matches!(
+            route,
+            "/customers/{id}"
+                | "/billing-accounts/{id}"
+                | "/contracts/{id}"
+                | "/subscriptions/{id}"
+                | "/appointment-cases/{id}/award"
+                | "/outage-cases/{case}/award"
+        );
         return Some(
-            !reading
-                || !matches!(
-                    route,
-                    "/customers/{id}"
-                        | "/billing-accounts/{id}"
-                        | "/contracts/{id}"
-                        | "/subscriptions/{id}"
-                        | "/appointment-cases/{id}/award"
-                        | "/outage-cases/{case}/award"
-                ),
+            !(reading && facts || method == Method::POST && route == "/agent-plan-changes"),
         );
     }
-    if role == Role::OutageReceipt || route == "/outage-credits/{id}" {
-        return Some(!(role == Role::OutageReceipt && reading && route == "/outage-credits/{id}"));
+    if role == Role::OutageReceipt || route == "/compensations/{id}" {
+        return Some(!(role == Role::OutageReceipt && reading && route == "/compensations/{id}"));
     }
     let allowed = match (method.as_str(), route) {
-        ("POST", "/outage-credits") => role == Role::Booking,
         ("GET" | "HEAD", "/outage-cases" | "/outage-cases/{case}" | "/outage-claims/{request}")
         | (
             "PUT",
             "/outage-cases/{case}/claims/{request}" | "/outage-cases/{case}/reviews/{revision}",
         )
         | ("POST", "/outage-cases/{case}/approval") => role == Role::Operator,
-        (_, path)
-            if path.starts_with("/outage-cases")
-                || path.starts_with("/outage-credits")
-                || path.starts_with("/outage-claims") =>
-        {
+        (_, path) if path.starts_with("/outage-cases") || path.starts_with("/outage-claims") => {
             false
         }
         _ => return None,
     };
     Some(!allowed)
-}
-
-fn finance_policy(role: Role, method: &Method, route: &str) -> Option<bool> {
-    if role == Role::Finance
-        || route.starts_with("/finance/")
-        || route.starts_with("/finance-close/")
-    {
-        let allowed = matches!(
-            (method.as_str(), route),
-            (
-                "GET" | "HEAD",
-                "/finance-close/{period}"
-                    | "/finance/exports"
-                    | "/finance/exports/preview"
-                    | "/finance/exports/{id}"
-                    | "/finance/exports/{id}/files/{part}"
-            ) | ("PUT", "/finance/exports/{id}")
-        );
-        return Some(role != Role::Finance || !allowed);
-    }
-    None
 }
 
 /// Whether `role` is refused `method` on `route` (the route template, `/bills/{id}/…`).
@@ -502,7 +461,6 @@ pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
         return !(reading && route == "/bills/{id}/comparison" && role == Role::Operator);
     }
     if let Some(denied) = outage_policy(role, method, route)
-        .or_else(|| finance_policy(role, method, route))
         .or_else(|| voice_policy(role, method, route))
         .or_else(|| selfcare_policy(role, method, route))
         .or_else(|| charging_policy(role, method, route))
@@ -530,20 +488,8 @@ pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
     if matches!(route, "/appointment-cases" | "/appointment-cases/{id}") && reading {
         return role != Role::Operator;
     }
-    if matches!(
-        route,
-        "/appointment-credits/{id}" | "/appointment-cases/{id}/award"
-    ) {
+    if route == "/appointment-cases/{id}/award" {
         return !reading || !matches!(role, Role::Operator | Role::Read);
-    }
-    if matches!(route, "/bookings" | "/appointment-credits") {
-        return role != Role::Booking || method != Method::POST;
-    }
-    if role == Role::Booking {
-        return !(reading && route == "/receivables/{id}");
-    }
-    if matches!(route, "/bank-imports" | "/payment-review") {
-        return role != Role::Operator;
     }
     if route == "/bill-replays/{reference}" {
         return role != Role::Operator || !reading;
@@ -555,14 +501,6 @@ pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
         return !(role == Role::Operator || (role == Role::Carrier && reading));
     }
     match role {
-        Role::BillReader(_) => {
-            !(reading
-                && matches!(
-                    route,
-                    "/tmf-api/customerBillManagement/v5/customerBill"
-                        | "/tmf-api/customerBillManagement/v5/customerBill/{id}"
-                ))
-        }
         Role::UsageReader(_) => {
             !(reading
                 && matches!(
@@ -573,7 +511,6 @@ pub fn forbidden(role: Role, method: &Method, route: &str) -> bool {
         }
         Role::Field => !(method == Method::POST && route == "/appointment-cases/{id}/evidence"),
         Role::Carrier
-        | Role::Finance
         | Role::BillingSource
         | Role::Drafter
         | Role::OutageReceipt
@@ -693,11 +630,14 @@ mod tests {
         assert!(forbidden(Role::Read, &Method::POST, "/customers"));
         assert!(!forbidden(Role::Read, &Method::POST, "/mcp"));
         assert!(forbidden(Role::Integration, &Method::PUT, "/clock"));
-        assert!(forbidden(
-            Role::Integration,
-            &Method::POST,
-            "/bills/{id}/credit-note"
-        ));
+        for (method, route) in [
+            (&Method::GET, "/billing-accounts/{id}"),
+            (&Method::POST, "/agent-plan-changes"),
+        ] {
+            assert!(!forbidden(Role::BillingSource, method, route));
+            assert!(forbidden(Role::Booking, method, route));
+        }
+        assert!(forbidden(Role::BillingSource, &Method::POST, "/customers"));
         assert!(!forbidden(Role::Integration, &Method::POST, "/customers"));
         assert!(!forbidden(Role::Operator, &Method::PUT, "/clock"));
         assert!(forbidden(

@@ -13,7 +13,7 @@ pub async fn renewal_notice_html(
     State(s): State<AppState>,
     Id(id): Id,
 ) -> Result<Response, Problem> {
-    let letter = letters::renewal_notice(&s.pool, &s.issuer, id, s.today()).await?;
+    let letter = letters::renewal_notice(&s.pool, &s.operator, id, s.today()).await?;
     Ok((
         [
             (CONTENT_TYPE, "text/html; charset=utf-8"),
@@ -29,7 +29,7 @@ pub async fn renewal_notice_pdf(
     State(s): State<AppState>,
     Id(id): Id,
 ) -> Result<Response, Problem> {
-    let letter = letters::renewal_notice(&s.pool, &s.issuer, id, s.today()).await?;
+    let letter = letters::renewal_notice(&s.pool, &s.operator, id, s.today()).await?;
     let name = format!("Verlaengerungshinweis-{}.pdf", letter.date);
     let bytes = letters::pdf(letter).await?;
     Ok((

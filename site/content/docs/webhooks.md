@@ -1,6 +1,6 @@
 +++
-title = "Webhook delivery"
-description = "Register an endpoint, verify signatures, inspect delivery attempts and replay missed events."
+title = "Receive events by webhook"
+description = "Register a webhook on contractd or billd, verify Standard Webhooks signatures, inspect delivery attempts and replay the events you missed."
 weight = 97
 
 [extra]

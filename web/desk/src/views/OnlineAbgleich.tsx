@@ -3,6 +3,7 @@ import type { components } from "../api/billd.gen";
 import { billd, ok } from "../api/client";
 import { date } from "../lib/format";
 import { Button, Loading, Problem } from "../ui/bits";
+import { names } from "../ui/names";
 
 const status = {
   matched: "Abgeglichen",
@@ -25,13 +26,13 @@ export function OnlineAbgleich({ month }: { month: string }) {
   if (q.error) return <Problem error={q.error} />;
   if (!totals) return <Loading what="Der Abgleich" />;
   return (
-    <section className="mt-3 grid gap-3 text-sm" aria-label="Abgleich mit Vermittlungsdaten">
+    <section className="mt-3 grid gap-3 text-body" aria-label={names.reconciliation}>
       <p>
         {totals.matched} abgeglichen · {totals.conflicting} widersprüchlich · {totals.unmatched} ohne Referenz
         · {totals.pending_reports} warten auf die Online-Meldung · {totals.missing_copies} ohne
         Vermittlungskopie
       </p>
-      <ol className="divide-y divide-line">
+      <ol className="divide-y divide-separator">
         {q.data?.pages.flatMap((p) =>
           p.entries.map((e) => (
             <li key={e.id} className="grid gap-1 break-words py-2">

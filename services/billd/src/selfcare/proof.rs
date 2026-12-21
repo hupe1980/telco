@@ -188,34 +188,37 @@ fn amount(v: &Value) -> String {
     v.as_str()
         .map_or_else(|| "—".into(), |n| format!("{} €", n.replace('.', ",")))
 }
-fn document(status: StatusCode, content: &maud::Markup) -> Response {
-    let page = html! {
+fn markup(content: &maud::Markup) -> String {
+    html! {
         (DOCTYPE)
         html lang="de" {
             head {
                 meta charset="utf-8"; meta name="viewport" content="width=device-width, initial-scale=1";
-                meta name="robots" content="noindex,nofollow"; meta name="referrer" content="no-referrer"; title { "Rechnung nachrechnen" }
+                meta name="robots" content="noindex,nofollow"; meta name="referrer" content="no-referrer"; title { "Abrechnung nachrechnen" }
                 link rel="stylesheet" href="/selfcare.css";
             }
             body class="sc-page" {
-                main class="sc-wrap" { h1 { "Rechnung nachrechnen" } section class="sc-card" { (content) } }
+                main class="sc-wrap" { h1 { "Abrechnung nachrechnen" } section class="sc-card" { (content) } }
             }
         }
-    };
-    (status,[(header::CONTENT_SECURITY_POLICY,"default-src 'none'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"),(header::X_CONTENT_TYPE_OPTIONS,"nosniff")],Html(page.into_string())).into_response()
+    }
+    .into_string()
+}
+fn document(status: StatusCode, content: &maud::Markup) -> Response {
+    (status,[(header::CONTENT_SECURITY_POLICY,"default-src 'none'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"),(header::X_CONTENT_TYPE_OPTIONS,"nosniff")],Html(markup(content))).into_response()
+}
+fn gone() -> maud::Markup {
+    html! {
+        h2 { "Dieser Prüflink ist nicht mehr verfügbar." }
+        p { "Bitten Sie die Person, die die Abrechnung geteilt hat, um einen neuen Link." }
+    }
 }
 async fn page(State(s): State<AppState>, Path(token): Path<String>) -> Result<Response, Problem> {
     let _permit = slots()?;
     let id = match consume(&s, &token).await {
         Ok(id) => id,
         Err(e) if e.status() == StatusCode::NOT_FOUND => {
-            return Ok(document(
-                e.status(),
-                &html! {
-                    h2 { "Dieser Prüflink ist nicht mehr verfügbar." }
-                    p { "Bitten Sie die Person, die die Rechnung geteilt hat, um einen neuen Link." }
-                },
-            ));
+            return Ok(document(e.status(), &gone()));
         }
         Err(e) => return Err(e),
     };
@@ -237,10 +240,10 @@ async fn page(State(s): State<AppState>, Path(token): Path<String>) -> Result<Re
     let report = replay.check(&|key| s.books.get(key));
     let title = match report["status"].as_str() {
         Some("match") => "Alle Positionen stimmen überein.",
-        Some("mismatch") => "Die Rechnung weicht von der Berechnung ab.",
+        Some("mismatch") => "Die Abrechnung weicht von der Berechnung ab.",
         Some("missing-book") => "Das ursprüngliche Preisbuch fehlt.",
         Some("changed-book") => "Der Preisbuch-Hash weicht ab.",
-        _ => "Die Rechnung kann derzeit nicht geprüft werden.",
+        _ => "Die Abrechnung kann derzeit nicht geprüft werden.",
     };
     let content = html! {
         h2 { (title) }
@@ -262,7 +265,7 @@ async fn page(State(s): State<AppState>, Path(token): Path<String>) -> Result<Re
                         } @else {
                             @for (key, label) in [("amount","Betrag"),("from","Von"),("to","Bis"),("rate","Steuersatz"),("item","Tarifposition"),("kind","Art")] {
                                 @if actual[key] != expected[key] {
-                                    p { (label) " laut Rechnung: " (expected[key].as_str().unwrap_or("—")) ". Nachgerechnet: " (actual[key].as_str().unwrap_or("—")) "." }
+                                    p { (label) " laut Abrechnung: " (expected[key].as_str().unwrap_or("—")) ". Nachgerechnet: " (actual[key].as_str().unwrap_or("—")) "." }
                                 }
                             }
                         }
@@ -279,4 +282,27 @@ async fn page(State(s): State<AppState>, Path(token): Path<String>) -> Result<Re
         }
     };
     Ok(document(StatusCode::OK, &content))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The browser suite of the self-care kit checks this page in light, dark and at 320 px.
+    #[test]
+    fn the_page_the_browser_checks_is_the_page_we_serve() {
+        let page = markup(&gone());
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../web/selfcare/tests/pages/proof.html"
+        );
+        if std::env::var_os("UPDATE_PAGES").is_some() {
+            std::fs::write(path, &page).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(path).unwrap(),
+            page,
+            "UPDATE_PAGES=1 rewrites it"
+        );
+    }
 }

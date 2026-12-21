@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { billd, contractd, ok } from "../api/client";
 import type { Attempt, Filter, Ping, Webhook } from "../api/types";
-import { Badge, Button, Card, Empty, Field, Loading, Page, Problem, Sheet } from "../ui/bits";
+import { Badge, Button, Card, Empty, Field, Loading, Page, Problem, Sheet, Status } from "../ui/bits";
 
 type Service = "contractd" | "billd";
 const SERVICES: { service: Service; what: string }[] = [
   { service: "contractd", what: "Kunden, Verträge, Anschlüsse" },
-  { service: "billd", what: "Rechnungen" },
+  { service: "billd", what: "Abrechnung" },
 ];
 
 // The webhook routes are the same on both services (telco-service serves them), so one
@@ -57,10 +57,10 @@ const time = (iso: string) =>
 
 /** One word for a webhook's state, the way an operator asks: does it arrive? */
 function State({ w }: { w: Webhook }) {
-  if (w.paused) return <Badge tone="warn">pausiert</Badge>;
-  if (w.last_error || w.attempts > 0) return <Badge tone="warn">Fehler · {w.pending} offen</Badge>;
-  if (w.pending > 0) return <Badge tone="accent">{w.pending} unterwegs</Badge>;
-  return <Badge tone="ok">nichts offen</Badge>;
+  if (w.paused) return <Badge tone="critical">pausiert</Badge>;
+  if (w.last_error || w.attempts > 0) return <Badge tone="critical">Fehler · {w.pending} offen</Badge>;
+  if (w.pending > 0) return <Badge tone="info">{w.pending} unterwegs</Badge>;
+  return <Badge tone="done">nichts offen</Badge>;
 }
 
 function Deliveries({ service, name }: { service: Service; name: string }) {
@@ -74,12 +74,12 @@ function Deliveries({ service, name }: { service: Service; name: string }) {
   });
   if (log.isError) return <Problem error={log.error} />;
   if (!log.data) return <Loading what="Das Protokoll" />;
-  if (log.data.length === 0) return <p className="text-sm text-muted">Noch keine Zustellung.</p>;
+  if (log.data.length === 0) return <p className="text-body text-text-2">Noch keine Zustellung.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full text-body">
         <caption className="sr-only">Die letzten Zustellversuche an {name}</caption>
-        <thead className="text-left text-xs text-muted">
+        <thead className="text-left text-callout text-text-2">
           <tr>
             <th scope="col" className="py-1 font-normal">
               Zeit (UTC)
@@ -99,16 +99,16 @@ function Deliveries({ service, name }: { service: Service; name: string }) {
           {log.data.map((a) => {
             const good = a.status !== null && a.status >= 200 && a.status < 300;
             return (
-              <tr key={`${a.at}-${a.seq}`} className="border-t border-line">
+              <tr key={`${a.at}-${a.seq}`} className="border-t border-separator">
                 <td className="py-1.5 tabular-nums">{time(a.at)}</td>
-                <td className="py-1.5 font-mono text-xs">
+                <td className="py-1.5 num text-callout">
                   {a.type.replace(/^de\.telco\./, "")}
-                  {a.seq > 0 && <span className="text-muted"> #{a.seq}</span>}
+                  {a.seq > 0 && <span className="text-text-2"> #{a.seq}</span>}
                 </td>
-                <td className={`py-1.5 text-right tabular-nums ${good ? "text-ok" : "text-warn"}`}>
-                  {a.status ?? a.error ?? "—"}
+                <td className="py-1.5 text-right">
+                  <Badge tone={good ? "done" : "critical"}>{a.status ?? a.error ?? "—"}</Badge>
                 </td>
-                <td className="py-1.5 text-right tabular-nums text-muted">{a.ms} ms</td>
+                <td className="py-1.5 text-right tabular-nums text-text-2">{a.ms} ms</td>
               </tr>
             );
           })}
@@ -143,7 +143,7 @@ function Row({ service, w }: { service: Service; w: Webhook }) {
   });
   const error = ping.error ?? replay.error ?? remove.error;
   return (
-    <li className="grid gap-2 border-t border-line py-3 first:border-t-0 first:pt-0">
+    <li className="grid gap-2 border-t border-separator py-3 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="font-semibold">
@@ -151,15 +151,15 @@ function Row({ service, w }: { service: Service; w: Webhook }) {
             {w.configured ? (
               <Badge>konfiguriert</Badge>
             ) : (
-              <span className="text-sm font-normal text-muted">von {w.owner}</span>
+              <span className="text-body font-normal text-text-2">von {w.owner}</span>
             )}
           </p>
-          <p className="truncate font-mono text-xs text-muted">{w.url}</p>
-          <p className="text-xs text-muted">{summary(w.filters)}</p>
+          <p className="truncate num text-callout text-text-2">{w.url}</p>
+          <p className="text-callout text-text-2">{summary(w.filters)}</p>
         </div>
         <State w={w} />
       </div>
-      {w.last_error && <p className="text-sm text-warn">Zuletzt: {w.last_error}</p>}
+      {w.last_error && <Status tone="critical">Zuletzt: {w.last_error}</Status>}
       {!w.configured && (
         <div className="flex flex-wrap gap-2">
           <Button isDisabled={ping.isPending} onPress={() => ping.mutate()}>
@@ -177,7 +177,7 @@ function Row({ service, w }: { service: Service; w: Webhook }) {
               } else setArmed("replay");
             }}
           >
-            {armed === "replay" ? "Wirklich alles erneut?" : "Alles erneut zustellen"}
+            {armed === "replay" ? "Alles jetzt erneut senden" : "Alles erneut zustellen"}
           </Button>
           <Button
             variant="danger"
@@ -189,19 +189,19 @@ function Row({ service, w }: { service: Service; w: Webhook }) {
               } else setArmed("remove");
             }}
           >
-            {armed === "remove" ? "Wirklich löschen?" : "Löschen"}
+            {armed === "remove" ? "Endgültig löschen" : "Löschen"}
           </Button>
         </div>
       )}
       {ping.data && (
-        <p role="status" className={`text-sm ${ping.data.delivered ? "text-ok" : "text-warn"}`}>
+        <Status role="status" tone={ping.data.delivered ? "done" : "critical"}>
           {ping.data.delivered
             ? `Test zugestellt: ${ping.data.status} in ${ping.data.ms} ms.`
             : `Test nicht zugestellt: ${ping.data.status ?? ping.data.error ?? "keine Antwort"}.`}
-        </p>
+        </Status>
       )}
       {replay.isSuccess && (
-        <p role="status" className="text-sm text-muted">
+        <p role="status" className="text-body text-text-2">
           Alles wird noch einmal zugestellt, in Reihenfolge.
         </p>
       )}
@@ -251,11 +251,11 @@ function Create({ service }: { service: Service }) {
       <Sheet isOpen={open} onOpenChange={close} title={`Webhook bei ${service}`}>
         {create.data ? (
           <>
-            <p className="text-sm">
+            <p className="text-body">
               Das Signaturgeheimnis wird <strong>nur jetzt</strong> angezeigt. Der Empfänger prüft damit jede
               Zustellung.
             </p>
-            <code className="block break-all rounded-lg bg-soft p-3 font-mono text-xs">
+            <code className="block break-all rounded-control bg-fill p-3 text-callout">
               {create.data.secret}
             </code>
             <div className="flex justify-end gap-2">

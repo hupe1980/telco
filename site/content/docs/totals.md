@@ -1,13 +1,13 @@
 +++
 title = "Lines, totals and VAT"
-description = "How charges become bill lines rounded once, and how VAT is extracted from gross totals or added to net totals."
+description = "How telco turns charges into bill lines rounded once per line, extracts VAT from gross totals or adds it to net totals, exact to the cent."
 weight = 40
 
 [extra]
 topic = "Understand the billing core"
 +++
 
-`totals` turns charges into bill lines and a VAT breakdown.
+`telco_core::totals` turns rated charges into bill lines and a VAT breakdown in which net plus VAT equals gross to the cent.
 
 - **One rounding per line**, to the cent, half away from zero (kaufmännisch). Charges
   stay unrounded until then: 1 000 one-second calls at 0,19 € per minute in the 1/1

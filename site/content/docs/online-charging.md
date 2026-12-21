@@ -1,19 +1,19 @@
 +++
 title = "Reserve and settle online quota"
-description = "Connect a network client to chargingd, reserve prepaid bytes or API calls, settle usage and reconcile mediation copies in the Desk."
+description = "Connect a 5G network function to chargingd over Nchf, reserve prepaid data or API calls, settle reported usage and reconcile it in the Desk."
 weight = 97
 [extra]
 topic = "Operate the services"
 +++
 
-A network function asks chargingd how many bytes or API calls it may deliver. Sessions on the same prepaid subscription share the tariff allowance. Accounting reserves the money needed for paid units against both the wallet and its monthly limit. When the network reports usage, the same rating function used for offline billing values it and accounting releases unused cover.
+chargingd grants a network function quota in real time: it answers how many bytes or API calls a prepaid subscription may use, reserves the money for the paid units against the balance and its monthly limit, and settles what the network reports with the same rating function as offline billing. Sessions on one subscription share the tariff allowance; unused cover is released.
 
 The example API tariff includes 100 calls and charges €0.10 for each additional call. With €3 of monthly headroom, a first session can reserve 120 calls and a second can reserve ten. If they report 112 and ten calls, the wallet pays €2.20 in total, in either reporting order.
 
 ## Connect a network client
 
-1. Start the services with `just dev` against a database initialized with the five service roles (`deploy/postgres/init.sql`). `just db-reset` recreates the development database and erases its data. Set the example subscription's effective price book to `example-api@2026-11` and plan to `prepaid-api` for API calls. For mobile data, use a plan with a byte-based data tariff. Enroll and fund the account before its first usage in the service month. [Fund a prepaid wallet](@/docs/prepaid.md)
-2. Configure a named `charging-client` credential for each network gateway in chargingd. Set `TELCO_CHARGING_TOKEN` to a separate service credential accepted by both billd and accountingd with role `charging`. Supply the same pinned price books to billd and chargingd. In production, terminate HTTP/2 TLS and authenticate the network function at the operator gateway. Keep service and operator credentials private.
+1. Start the services with `just dev` against a database initialized with the service roles (`deploy/postgres/init.sql`). `just db-reset` recreates the development database and erases its data. Set the example subscription's effective price book to `example-api@2026-11` and plan to `prepaid-api` for API calls. For mobile data, use a plan with a byte-based data tariff. Enroll and fund the account before its first usage in the service month. [Fund a prepaid wallet](@/docs/prepaid.md)
+2. Configure a named `charging-client` credential for each network gateway in chargingd. Set `TELCO_CHARGING_TOKEN` to a separate service credential accepted by billd with role `charging`. Supply the same pinned price books to billd and chargingd. In production, terminate HTTP/2 TLS and authenticate the network function at the operator gateway. Keep service and operator credentials private.
 3. For the local example, `OPERATOR_TOKEN=dev-token-0123456789` and `NETWORK_TOKEN=dev-network-token-0123456789` match the development launcher. On the operator connection, bind the gateway name and rating group to the subscription. The commands below use the local development service. Set `ACCOUNT` and `SUBSCRIPTION` to the enrolled UUIDs.
 
 ```sh
@@ -61,7 +61,7 @@ A grant lasts at most five minutes and ends by the next Berlin midnight. The net
 
 ## Reconcile a service month
 
-Open **Online-Abrechnung** in the Desk. Select a month for separate data and API totals. Inspect a session's validity, reserved amount and invocation history. A paid report links to its journal receipt. Use its report UUID as the `online_report` reference on the corresponding mediation copy. billd retains copies that arrive first and exposes differences for review without charging the wallet twice. [Reconcile online usage](@/docs/mobile-usage.md#reconcile-online-charging)
+Open **Online-Abrechnung** in the Desk. Select a month for separate data and API totals. Inspect a session's validity, reserved amount and invocation history. A paid report links to its movement in the wallet. Use its report UUID as the `online_report` reference on the corresponding mediation copy. billd retains copies that arrive first and exposes differences for review without charging the wallet twice. [Reconcile online usage](@/docs/mobile-usage.md#reconcile-online-charging)
 
 Treat open sessions, discrepancies and pending reports as provisional; missing secondary copies are counted separately. Decision latency and refusal counts per channel are at `GET /charging-metrics?month=YYYY-MM`. The Desk only reads; provision bindings and submit network traffic through the private service.
 
@@ -70,5 +70,5 @@ Treat open sessions, discrepancies and pending reports as provisional; missing s
 The latency test opens 32 sessions on one wallet from four concurrent clients against the real services over loopback and reports p50, p95 and p99 for Create and Update. Set the production timeout and throughput target with the intended gateway and database. Set `TELCO_TEST_DATABASE_URL` to a PostgreSQL connection with database-creation privileges and run:
 
 ```sh
-cargo test --workspace --release --test online_estate four_service_quota_latency -- --ignored --nocapture
+cargo test --release -p billd --test online_estate quota_latency -- --ignored --nocapture
 ```

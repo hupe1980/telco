@@ -1,6 +1,6 @@
 {
   "format": "telco.shadow-report.v1",
-  "snapshot_digest": "sha256:035d2e3bdfbc3ed62686037a5108c2b249ff78b29ccf7873022ff4c63db0e959",
+  "snapshot_digest": "sha256:e5b49c879857b7d007824a3a9a39c9baa53ed254dd5311471882dee4c3468c47",
   "tariffs": {
     "example-fibre@2026-11": "sha256:f2624d6b45e74aa6e03757930772bb129170a1dafeee687305c1ceb1974b1c8f"
   },

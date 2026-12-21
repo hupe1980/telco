@@ -1,4 +1,4 @@
-//! The `billd` binary: configuration, schema and ledger, router, passes, shutdown.
+//! The `billd` binary: configuration, schema, router, passes, shutdown.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use billd::books::Registry;
 use billd::source::Source;
-use billd::{AppState, SCHEMA, config, ledger, passes, router};
+use billd::{AppState, SCHEMA, config, passes, router};
 use sqlx::postgres::PgConnectOptions;
 use telco_service::auth::Keys;
 use telco_service::clock::{Clock, SystemClock, TestClock};
@@ -58,8 +58,7 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         let owner = db::connect_plain(PgConnectOptions::from_str(url)?).await?;
         db::migrate(&owner, &SCHEMA, &c.runtime_role).await?;
         owner.close().await;
-
-        tracing::info!("schema and ledger applied");
+        tracing::info!("schema applied");
     }
     let pool = db::connect(PgConnectOptions::from_str(&c.database_url)?, SCHEMA.name).await?;
     let clock: Arc<dyn Clock> = match c.clock {
@@ -73,7 +72,17 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
     .selfcare_origin(cfg.selfcare_origin.as_deref())?
     .publish(&cfg.public_plans)?;
     tracing::info!(books = books.list().len(), "price books loaded");
-    let journal = ledger::Handle::new(&cfg.accounting_url, cfg.booking_token.clone());
+    let receiver = cfg.handoff.clone().map(|h| {
+        let receiver = billd::handoff::Receiver::new(&h.url, h.secret, h.token);
+        Arc::new(receiver)
+    });
+    if receiver.is_none() {
+        tracing::warn!("no system to issue the invoices is connected: handovers wait");
+    }
+    let chargingd = cfg
+        .charging
+        .as_ref()
+        .map(|(url, token)| Arc::new(billd::chargingd::Handle::new(url, token.clone())));
     let keys = Keys(Arc::new(c.keys.clone()));
     let hub = Arc::new(
         telco_service::webhooks::Hub::new(
@@ -94,8 +103,8 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         pool: pool.clone(),
         clock: clock.clone(),
         books: Arc::new(books),
-        ledger: Some(Arc::new(journal)),
-        issuer: Arc::new(c.operator.clone()),
+        chargingd,
+        receiver,
         source: Arc::new(Source::new(&cfg.source_url, cfg.source_token.clone())),
         inbox_secrets: Arc::new(cfg.inbox_secrets.clone()),
         hub,
@@ -111,22 +120,8 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
     let app = router(state.clone(), keys, mcp);
 
     tokio::spawn(retention_worker(state.clone()));
-    let prepaid_state = state.clone();
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            tick.tick().await;
-            if let Err(error) = billd::proposals::deliver(&prepaid_state).await {
-                tracing::error!(code = error.code(), "proposal delivery failed");
-            }
-            if let Some(ledger) = &prepaid_state.ledger
-                && let Err(error) = billd::prepaid::deliver(&prepaid_state.pool, ledger).await
-            {
-                tracing::error!(code = error.code(), "prepaid delivery failed");
-            }
-        }
-    });
+    tokio::spawn(proposal_worker(state.clone()));
+    tokio::spawn(top_up_worker(state.clone()));
     let interval = c.pass_interval;
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(interval);
@@ -158,6 +153,38 @@ async fn retention_worker(state: AppState) {
         tick.tick().await;
         if let Err(error) = billd::purge_voice_evidence(&state).await {
             tracing::error!(code = error.code(), "voice retention sweep failed");
+        }
+    }
+}
+
+/// A customer who has paid wants to use the balance: ask for new payments every ten seconds.
+async fn top_up_worker(state: AppState) {
+    let (Some(receiver), Some(_)) = (&state.receiver, &state.chargingd) else {
+        return;
+    };
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(10));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tick.tick().await;
+        let read = billd::handoff::payments::receive(&state.pool, receiver, state.today()).await;
+        if let Err(error) = read {
+            tracing::error!(code = error.code(), "reading top-ups failed");
+        }
+    }
+}
+
+async fn proposal_worker(state: AppState) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tick.tick().await;
+        if let Err(error) = billd::proposals::deliver(&state).await {
+            tracing::error!(code = error.code(), "proposal delivery failed");
+        }
+        if let Some(chargingd) = &state.chargingd
+            && let Err(error) = billd::prepaid::deliver(&state.pool, chargingd).await
+        {
+            tracing::error!(code = error.code(), "prepaid delivery failed");
         }
     }
 }

@@ -65,7 +65,6 @@ async fn reviewed_remedies_reach_their_owners_once() {
 
 async fn credit(c: &Ctx, account: &str, contact: Uuid, bill: &str) {
     let action = json!({"kind":"credit","bill":bill,"line":0,"amount_cents":100});
-    let before = c.settlement(bill).await;
     let rejected = draft(c, account, contact, &action).await;
     assert_eq!(decision(c, &rejected, "reject").await["status"], "rejected");
     let a = draft(c, account, contact, &action).await;
@@ -111,7 +110,8 @@ async fn credit(c: &Ctx, account: &str, contact: Uuid, bill: &str) {
             .iter()
             .any(|p| p["id"] == expired["id"] && p["status"] == "expired")
     );
-    assert_eq!(before, c.settlement(bill).await);
+    let handed = || c.accounts.lines(account, "gutschrift/");
+    assert!(handed().is_empty());
     let (first, concurrent) = tokio::join!(decision(c, &a, "approve"), decision(c, &a, "approve"));
     assert!(matches!(
         first["status"].as_str(),
@@ -125,21 +125,25 @@ async fn credit(c: &Ctx, account: &str, contact: Uuid, bill: &str) {
     assert_eq!(completed["status"], "completed", "{completed}");
     assert_eq!(
         completed["receipt"]["reference"],
-        format!("KD-{}", a["id"].as_str().unwrap())
+        format!("gutschrift/{}", a["id"].as_str().unwrap())
     );
     assert_eq!(decision(c, &another, "approve").await["status"], "stale");
-    let after = c.settlement(bill).await;
-    assert_ne!(after, before);
-    // Simulate loss of the first response after the journal committed.
+    c.set_today(c.today()).await;
+    let after = handed();
+    assert_eq!(after.len(), 1, "{after:?}");
+    let month = call(c, TOKEN, "GET", &format!("/bills/{bill}"), None).await;
+    let line = format!("{}/01", month["number"].as_str().unwrap());
+    assert_eq!(after[0]["corrects"], json!(line));
+    assert_eq!(after[0]["gross_amount"]["value"], "-1.00", "with VAT");
+    // Simulate a crash after the credit was queued: it is the same credit.
     sqlx::query("UPDATE agent_proposals SET status='approved',receipt=NULL WHERE id=$1")
         .bind(a["id"].as_str().unwrap().parse::<Uuid>().unwrap())
         .execute(&c.owner)
         .await
         .unwrap();
-    c.assert_pending_finance("2026-11", 1).await;
     billd::proposals::deliver(&c.billd_state).await.unwrap();
-    c.assert_pending_finance("2026-11", 0).await;
-    assert_eq!(after, c.settlement(bill).await);
+    c.set_today(c.today()).await;
+    assert_eq!(after, handed());
 }
 
 async fn plan_switch(c: &Ctx, account: &str, contact: Uuid, sub: &str) {

@@ -43,8 +43,8 @@ function MapGroup({ hold }: { hold: Queue["holds"][number] }) {
       ),
   });
   return (
-    <details className="w-full text-sm">
-      <summary className="cursor-pointer font-medium">Tarifzuordnung anlegen</summary>
+    <details className="w-full text-body">
+      <summary className="cursor-pointer font-semibold">Tarifzuordnung anlegen</summary>
       {save.isSuccess ? (
         <p role="status">Zuordnung gespeichert. Der Datensatz kann erneut geprüft werden.</p>
       ) : (
@@ -66,7 +66,7 @@ function MapGroup({ hold }: { hold: Queue["holds"][number] }) {
               maxLength={64}
               value={kind}
               onChange={(e) => setKind(e.target.value)}
-              className="rounded-lg border border-line bg-paper px-3 py-2"
+              className="rounded-control border border-control-edge bg-surface px-3 py-2"
             />
           </label>
           <label className="grid gap-1">
@@ -77,7 +77,7 @@ function MapGroup({ hold }: { hold: Queue["holds"][number] }) {
               max={hold.used_on}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="rounded-lg border border-line bg-paper px-3 py-2"
+              className="rounded-control border border-control-edge bg-surface px-3 py-2"
             />
           </label>
           <Button type="submit" isDisabled={!kind.trim() || save.isPending}>
@@ -109,8 +109,8 @@ function ExcludeHold({ id, reason, finished }: { id: string; reason: string; fin
     onSuccess: finished,
   });
   return (
-    <details className="w-full text-sm">
-      <summary className="cursor-pointer font-medium">Beleggestützt ausschließen</summary>
+    <details className="w-full text-body">
+      <summary className="cursor-pointer font-semibold">Beleggestützt ausschließen</summary>
       <form
         className="mt-2 grid max-w-lg gap-2"
         onSubmit={(e) => {
@@ -127,7 +127,7 @@ function ExcludeHold({ id, reason, finished }: { id: string; reason: string; fin
           <select
             value={outcome}
             onChange={(e) => setOutcome(e.target.value as Outcome)}
-            className="rounded-lg border border-line bg-paper px-3 py-2"
+            className="rounded-control border border-control-edge bg-surface px-3 py-2"
           >
             <option value="invalid-source">Von der Quelle als ungültig bestätigt</option>
             <option value="confirmed-duplicate">Als Duplikat belegt</option>
@@ -141,7 +141,7 @@ function ExcludeHold({ id, reason, finished }: { id: string; reason: string; fin
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             pattern="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
-            className="rounded-lg border border-line bg-paper px-3 py-2"
+            className="rounded-control border border-control-edge bg-surface px-3 py-2"
           />
         </label>
         <Button type="submit" isDisabled={exclude.isPending || !reference.trim()}>
@@ -200,16 +200,20 @@ export function Mobilfunk() {
           });
         }}
       >
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-1 text-body">
           Eingangstag
-          <input type="date" name="cohort" className="rounded-lg border border-line bg-paper px-3 py-2" />
+          <input
+            type="date"
+            name="cohort"
+            className="rounded-control border border-control-edge bg-surface px-3 py-2"
+          />
         </label>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-1 text-body">
           Quelle
           <input
             name="source"
             placeholder="Alle Quellen"
-            className="rounded-lg border border-line bg-paper px-3 py-2"
+            className="rounded-control border border-control-edge bg-surface px-3 py-2"
           />
         </label>
         <Button type="submit">Anzeigen</Button>
@@ -226,13 +230,13 @@ export function Mobilfunk() {
               Datensätzen offen
             </p>
             {page.oldest_held_on && (
-              <p className="text-sm text-muted">Ältester offener Eingang: {date(page.oldest_held_on)}</p>
+              <p className="text-body text-text-2">Ältester offener Eingang: {date(page.oldest_held_on)}</p>
             )}
             <dl className="mt-3 flex flex-wrap gap-5">
               {Object.entries(units).map(([key, label]) => (
                 <div key={key}>
-                  <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="font-mono">{numbers.format(BigInt(page.held_quantities[key as Unit]))}</dd>
+                  <dt className="text-body text-text-2">{label}</dt>
+                  <dd className="num">{numbers.format(BigInt(page.held_quantities[key as Unit]))}</dd>
                 </div>
               ))}
             </dl>
@@ -248,7 +252,7 @@ export function Mobilfunk() {
               </p>
             )}
             {page.holds.length ? (
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-separator">
                 {list.data?.pages
                   .flatMap((p) => p.holds)
                   .map((h) => (
@@ -258,10 +262,10 @@ export function Mobilfunk() {
                           {h.source} · Gruppe {h.rating_group}
                         </strong>
                         <p>{reasons[h.reason] ?? h.reason}</p>
-                        <p className="text-sm text-muted">
+                        <p className="text-body text-text-2">
                           {date(h.used_on)} · {numbers.format(BigInt(h.quantity))} {units[h.unit]}
                         </p>
-                        <code className="break-all text-xs">{h.id}</code>
+                        <code className="break-all text-callout">{h.id}</code>
                       </div>
                       <Button
                         isDisabled={retry.isPending}

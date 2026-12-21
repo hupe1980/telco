@@ -243,7 +243,7 @@ fn invoice_fixture_runs_offline_and_reports_drift() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stdout).contains("RE-2026-000002"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("UE-2026-000002"));
     let missing = telco()
         .args(["price", "test"])
         .arg(&fixture)
@@ -291,7 +291,7 @@ fn export_commands_return_the_original_fixture_through_the_edge() {
             let mut lines = BufReader::new(&stream).lines().map(Result::unwrap);
             assert_eq!(
                 lines.next().unwrap(),
-                "GET /api/billd/bill-replays/RE-2026-000002 HTTP/1.1"
+                "GET /api/billd/bill-replays/UE-2026-000002 HTTP/1.1"
             );
             for header in lines.take_while(|v| !v.is_empty()) {
                 assert!(!header.to_lowercase().starts_with("authorization:"));
@@ -307,7 +307,7 @@ fn export_commands_return_the_original_fixture_through_the_edge() {
         let out = telco()
             .args(["--edge", &base])
             .args(args)
-            .arg("RE-2026-000002")
+            .arg("UE-2026-000002")
             .env("TELCO_TOKEN", "local-test-token")
             .output()
             .unwrap();

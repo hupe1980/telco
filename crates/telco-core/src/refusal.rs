@@ -133,10 +133,8 @@ pub mod codes {
     pub const BILL_UNKNOWN_BOOK: &str = "bill.unknown-book";
     /// One bill would mix gross and net price books.
     pub const BILL_MIXED_PRICES: &str = "bill.mixed-prices";
-    /// The operator's data lacks a field a bill must carry, or a field is invalid.
-    pub const DOCUMENT_ISSUER: &str = "document.issuer-invalid";
-    /// A payment method is incomplete or carries an invalid IBAN.
-    pub const DOCUMENT_PAYMENT: &str = "document.payment-invalid";
+    /// The operator's data lacks a field a customer must be able to read, or it is invalid.
+    pub const OPERATOR: &str = "operator.invalid";
     /// The letter does not apply to this contract.
     pub const LETTER_NOT_APPLICABLE: &str = "letter.not-applicable";
     /// A subscription lifecycle transition that is not allowed.
@@ -173,8 +171,7 @@ pub mod codes {
         SUBSCRIPTION_TRANSITION,
         BILL_UNKNOWN_BOOK,
         BILL_MIXED_PRICES,
-        DOCUMENT_ISSUER,
-        DOCUMENT_PAYMENT,
+        OPERATOR,
         LETTER_NOT_APPLICABLE,
     ];
 }

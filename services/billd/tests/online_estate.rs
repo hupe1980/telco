@@ -1,11 +1,8 @@
-//! An actual network client, four service owners, a booked top-up and a mediation copy.
-#[path = "common/charging.rs"]
-mod charging;
+//! An actual network client, three services, a top-up and a mediation copy.
 mod common;
-use charging::start;
 use common::{
     Ctx, TOKEN,
-    wallet::{fund, wallet},
+    wallet::{deliver, fund, wallet},
 };
 use reqwest::{Client, Response};
 use serde_json::{Value, json};
@@ -26,9 +23,7 @@ async fn ready(c: &Ctx, api: bool) -> (String, String) {
         )
         .await;
     assert!(code.is_success(), "{reply}");
-    billd::prepaid::deliver(&c.pool, c.billd_state.ledger.as_ref().unwrap())
-        .await
-        .unwrap();
+    deliver(c).await;
     fund(c, &account).await;
     (account, sub)
 }
@@ -86,7 +81,7 @@ async fn network_api_usage_reconciles_with_one_funded_journal_effect() {
         return;
     };
     let (account, sub) = ready(&c, true).await;
-    let (url, state, server) = start(&c).await;
+    let url = c.charging_url.clone();
     let http = Client::new();
     http.put(format!("{url}/charging-bindings/{sub}")).bearer_auth(TOKEN).json(&json!({"account":account,"consumer":"network","subscriber":SUPI,"rating_group":7,"kind":"api-call","unit":"count"})).send().await.unwrap().error_for_status().unwrap();
     let base = format!("{url}{}", chargingd::BASE);
@@ -96,7 +91,7 @@ async fn network_api_usage_reconciles_with_one_funded_journal_effect() {
     release(&http, &format!("{url}{second}"), 12, 10).await;
     assert_eq!(wallet(&c, &account).await["reserved_cents"], 300);
     release(&http, &format!("{url}{first}"), 11, 112).await;
-    chargingd::sweep(&state).await.unwrap();
+    chargingd::sweep(&c.charging).await.unwrap();
     let settled = wallet(&c, &account).await;
     assert_eq!(settled["reserved_cents"], 0);
     assert_eq!(settled["available_cents"], 1780);
@@ -128,8 +123,6 @@ async fn network_api_usage_reconciles_with_one_funded_journal_effect() {
         .await;
     assert_eq!(matched["matched"], 2, "{matched}");
     assert_eq!(wallet(&c, &account).await["spent_cents"], 220);
-    server.abort();
-    drop(state);
     c.finish().await;
 }
 
@@ -139,7 +132,7 @@ async fn data_grant_replays_the_offline_tariff_across_its_included_volume() {
         return;
     };
     let (account, sub) = ready(&c, false).await;
-    let (url, state, server) = start(&c).await;
+    let url = c.charging_url.clone();
     let http = Client::new();
     http.put(format!("{url}/charging-bindings/{sub}")).bearer_auth(TOKEN)
         .json(&json!({"account":account,"consumer":"network","subscriber":SUPI,"rating_group":1,"kind":"data","unit":"bytes"}))
@@ -181,20 +174,18 @@ async fn data_grant_replays_the_offline_tariff_across_its_included_volume() {
     assert_eq!(w["reserved_cents"], 0);
     assert_eq!(w["available_cents"], 1700);
     assert_eq!(w["spent_cents"], 300); // Same EUR 3.00 usage line as the offline overage golden case.
-    server.abort();
-    drop(state);
     c.finish().await;
 }
 
-/// Measures a closed-loop client against four service HTTP routers and PostgreSQL.
+/// Measures a closed-loop client against the services over HTTP and PostgreSQL.
 #[tokio::test]
 #[ignore = "run explicitly against PostgreSQL for a local end-to-end latency sample"]
-async fn four_service_quota_latency() {
+async fn quota_latency() {
     let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
         return;
     };
     let (account, sub) = ready(&c, true).await;
-    let (url, state, server) = start(&c).await;
+    let url = c.charging_url.clone();
     let http = Client::new();
     http.put(format!("{url}/charging-bindings/{sub}"))
         .bearer_auth(TOKEN)
@@ -262,7 +253,5 @@ async fn four_service_quota_latency() {
         );
     }
     assert_eq!(wallet(&c, &account).await["reserved_cents"], 0);
-    server.abort();
-    drop(state);
     c.finish().await;
 }

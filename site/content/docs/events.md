@@ -1,13 +1,13 @@
 +++
 title = "Billing, contract and usage events"
-description = "Subscribe to signed CloudEvents and decode each payload with the event schemas or Rust types."
+description = "Every CloudEvent contractd, billd and usaged emit, with its data, envelope and provenance; pull the feed or receive signed webhooks and decode in Rust."
 weight = 96
 
 [extra]
 topic = "Connect systems"
 +++
 
-Use contract events to update a CRM, bill events to start reconciliation, and usage events to retrieve completed switch receipts.
+telco emits a CloudEvent for every contract, billing and usage fact: use contract events to update a CRM, bill events to follow closed months, and usage events to fetch completed switch receipts. Pull them from a feed or receive them as signed webhooks.
 
 ## What an event looks like
 
@@ -33,7 +33,7 @@ feed and on a contractd or billd webhook:
   "causationid": "01a1e9c2-2e00-7f02-9c55-0d8e2b7a1c3f",
   "authtype": "api_key",
   "authid": "desk",
-  "data": { "id": "…", "number": "RE-2026-000001", "kind": "invoice", "billing_account": "…" }
+  "data": { "id": "…", "number": "UE-2026-000001", "kind": "invoice", "billing_account": "…" }
 }
 ```
 
@@ -60,7 +60,7 @@ A feed page's `next` is the cursor for the following page.
 Send the same `Correlation-Id` on each command of one business process (a signup and its
 activations) and their events share the chain; every response echoes it. An invalid
 header starts a new chain. Events of a scheduled pass (endings, renewal notices,
-dunning) carry none of the four. Correlate business objects on `orderref` or
+closing months) carry none of the four. Correlate business objects on `orderref` or
 `client_reference`, not on `correlationid`.
 
 ## Every type's data has a schema
@@ -144,7 +144,7 @@ check a document with the stack's `uv run contracts/check.py order@1 doc.json` (
 | `de.telco.customer.created` | contractd | `id` |
 | `de.telco.customer.moved` | contractd | `id`, `from` — read the new address from contractd |
 | `de.telco.billing-account.created` | contractd | `id`, `customer` |
-| `de.telco.billing-account.changed` | contractd | `id`, `field` (`payment_method`, `invoice_email`), `from` |
+| `de.telco.billing-account.changed` | contractd | `id`, `field` (`invoice_email`), `from` |
 | `de.telco.contract.created` | contractd | `id`, `state` |
 | `de.telco.contract.approved` | contractd | `id`, `state` — § 54 Abs. 3 TKG |
 | `de.telco.contract.voided` | contractd | `id`, `state` |
@@ -164,9 +164,8 @@ check a document with the stack's `uv run contracts/check.py order@1 doc.json` (
 | `de.telco.subscription.termination-scheduled` | contractd | `id`, `state` |
 | `de.telco.subscription.ended` | contractd | `id`, `state` |
 | `de.telco.subscription.voided` | contractd | `id`, `state` |
-| `de.telco.bill.sealed` | billd | `id`, `number`, `kind`, `billing_account` |
-| `de.telco.bill.held` | billd | `billing_account`, `period`, `code`, `rules`, `fix` (`field`, `operation`) |
-| `de.telco.bill.credited` | billd | `id`, `number`, `cites` |
+| `de.telco.bill.sealed` | billd | `id`, `number` (`UE-…`, not an invoice number), `kind` (`invoice` or `final`), `billing_account` — the month is handed to the account system |
+| `de.telco.bill.held` | billd | `billing_account`, `period`, `code`, `fix` (`field`, `operation`) |
 | `de.telco.test.ping` | either | `webhook` — sent only by `POST /webhooks/{name}/test`, never on the feed |
 
 ## In Rust
@@ -205,7 +204,7 @@ The envelope is [`cloudevents-kit`](https://docs.rs/cloudevents-kit)'s `Event`. 
 
 ## Receiving them
 
-**Pull.** Read `GET /events` on contractd and billd or `GET /usage/events` on usaged. Store the returned `next` cursor per service and send it as `after` on the next request. To filter, add `filter=` with a URL-encoded [Subscriptions API filter](@/docs/webhooks.md#1-register) list, e.g. `[{"prefix":{"type":"de.telco.bill."}}]`. A page reads at most 1 000 stored events, so a filtered page may be empty while `next` moves on: keep asking until `next` stays.
+**Pull.** Read `GET /events` on contractd and billd or `GET /usage/events` on usaged. Store the returned `next` cursor per service and send it as `after` on the next request. To filter, add `filter=` with a URL-encoded [Subscriptions API filter](@/docs/webhooks.md#1-register) list, e.g. `[{"prefix":{"type":"de.telco.bill."}}]`. A page reads at most 1 000 stored events, so a filtered page may be empty while `next` moves on: keep asking until `next` stays. For the history of a few objects add `subjects=contract/…,bill/…` (1 to 50, separated by commas): the database selects them, however long the feed is.
 
 **Push.** Register a webhook on contractd or billd ([Webhooks](@/docs/webhooks.md)), or
 configure subscribers on the emitting service
@@ -221,8 +220,8 @@ subscriber and retried with back-off; `410 Gone` pauses the subscriber
 $ just listen bill contract
 ● following contractd, billd and usaged ([{"any":[{"prefix":{"type":"de.telco.bill."}},{"prefix":{"type":"de.telco.contract."}}]}]) — Ctrl-C ends it
 17:04:10 02.11.2027  contract.renewed                   contract/…3fe46a0c            renewed_on=2027-11-01 rule=DE-TKG-56-3-renewed
-17:04:10 02.11.2027  bill.sealed                        bill/…e5fefc50                billing_account=…1bb2981b kind=invoice number=RE-2027-000021
-17:04:10 02.11.2027  bill.held                          billing-account/…4670fc2a     code=bill.einvoice-invalid fix=invoice_email period=2027-11 rules=PEPPOL-EN16931-R010
+17:04:10 02.11.2027  bill.sealed                        bill/…e5fefc50                billing_account=…1bb2981b kind=invoice number=UE-2027-000021
+17:04:10 02.11.2027  bill.held                          billing-account/…4670fc2a     code=bill.unknown-book fix=book_version period=2027-11
 ```
 
 - `--type bill,contract.ended` filters (a bare aggregate means all its types),

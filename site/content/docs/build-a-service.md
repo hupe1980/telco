@@ -1,6 +1,6 @@
 +++
 title = "Build a service"
-description = "Write your own service on telco-service: a table, its CloudEvents in one transaction, a filtered feed, signed Standard Webhooks delivery, API keys, probes and metrics."
+description = "Build your own service on telco-service: facts and CloudEvents in one transaction, a filtered feed, signed Standard Webhooks delivery, API keys and probes."
 weight = 98
 
 [extra]

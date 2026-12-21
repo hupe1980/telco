@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { month } from "../../lib/format";
-import { Badge, Button, Card } from "../../ui/bits";
+import { Badge, Button, Card, Status } from "../../ui/bits";
 import { JsonFilePicker } from "./JsonFilePicker";
 import { findings, type RegisterPeriod, type RegisterSummary, readRegisterControl } from "./register";
 import { euros, type OpenedReport } from "./report";
@@ -11,15 +11,15 @@ const keys = <T extends object>(value: T) => Object.keys(value) as (keyof T)[];
 function Period({ row }: { row: RegisterPeriod }) {
   const issues = keys(findings).filter((key) => row[key] > 0);
   return (
-    <section className="min-w-0 rounded-xl border border-line p-3">
+    <section className="min-w-0 rounded-control border border-separator p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{month(row.period)}</h3>
-        <Badge tone={issues.length > 0 ? "warn" : "ok"}>
+        <Badge tone={issues.length > 0 ? "critical" : "done"}>
           {issues.length > 0 ? "Klärung erforderlich" : "Übereinstimmung"}
         </Badge>
       </div>
       {issues.length > 0 && (
-        <dl className="mt-3 grid gap-1 text-sm">
+        <dl className="mt-3 grid gap-1 text-body">
           {issues.map((key) => (
             <div key={key} className="flex justify-between gap-2">
               <dt>{findings[key]}</dt>
@@ -28,7 +28,7 @@ function Period({ row }: { row: RegisterPeriod }) {
           ))}
         </dl>
       )}
-      <table className="mt-3 w-full table-fixed text-right text-sm tabular-nums">
+      <table className="mt-3 w-full table-fixed text-right text-body tabular-nums">
         <caption className="sr-only">Kontrollsummen {month(row.period)}</caption>
         <thead>
           <tr>
@@ -107,26 +107,26 @@ export function RegisterControl({ report }: { report: OpenedReport }) {
             onFile={load}
           />
           {!control && (
-            <p className="mt-2 text-sm text-muted">
+            <p className="mt-2 text-body text-text-2">
               Wählen Sie die Ausgabe von <code>telco migration reconcile</code> für diesen Schattenlauf.
             </p>
           )}
         </>
       ) : (
-        <p className="text-sm">
+        <p className="text-body">
           Öffnen Sie den Desk über HTTPS oder auf localhost, um die Prüfsumme des Schattenlaufs zu
           vergleichen.
         </p>
       )}
       {loading && <p role="status">Registerabgleich wird gelesen …</p>}
       {error && (
-        <p role="alert" className="mt-2 text-sm font-semibold text-warn">
+        <Status tone="critical" role="alert">
           {error}
-        </p>
+        </Status>
       )}
       {control && (
         <>
-          <p role="status" className="my-3 text-sm">
+          <p role="status" className="my-3 text-body">
             {control.complete ? (
               "Laut Abgleich stimmen alle Altrechnungen mit dem Register überein."
             ) : (
@@ -144,9 +144,9 @@ export function RegisterControl({ report }: { report: OpenedReport }) {
               <Period key={row.period} row={row} />
             ))}
           </div>
-          <details className="mt-3 text-sm">
+          <details className="mt-3 text-body">
             <summary className="cursor-pointer text-accent">Prüfsumme des Registers</summary>
-            <p className="mt-1 break-all font-mono text-xs">{control.register_digest}</p>
+            <p className="mt-1 break-all num text-callout">{control.register_digest}</p>
           </details>
         </>
       )}

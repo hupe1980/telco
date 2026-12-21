@@ -2,11 +2,11 @@
   "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.billing-account.changed.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "de.telco.billing-account.changed",
-  "description": "How the account pays or where its invoices go changed: id, the field, from when.",
+  "description": "Where the account's invoices go changed: id, the field, from when.",
   "type": "object",
   "properties": {
     "field": {
-      "description": "`payment_method` or `invoice_email`.",
+      "description": "`invoice_email`.",
       "type": "string"
     },
     "from": {

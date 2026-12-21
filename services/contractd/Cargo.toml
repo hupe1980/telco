@@ -43,7 +43,6 @@ spri = "0.1.3"
 [dev-dependencies]
 telco          = { path = "../../crates/telco" }
 telco-service  = { workspace = true, features = ["testing"] }
-en16931-formats = { workspace = true }
 tower          = { workspace = true }
 http-body-util = { workspace = true }
 sha2           = { workspace = true }

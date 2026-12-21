@@ -118,58 +118,6 @@ async fn outage_approvals_require_the_source_bound_subscription_and_an_id_only_p
     c.finish().await;
 }
 
-#[tokio::test]
-async fn a_queued_award_is_retried_until_the_accounting_peer_confirms_posting() {
-    let c = ctx!(date!(2026 - 11 - 08));
-    let case = uuid::Uuid::new_v4();
-    let award = json!({"id":case,"subscription":SUBSCRIPTION,"account":ACCOUNT,"approved_on":"2026-11-08",
-        "amount":"20.00","rule":telco_core::rules::TKG_58_3_OUTAGE.id});
-    let attempts = Arc::new(AtomicUsize::new(0));
-    let counter = attempts.clone();
-    let peers = Router::new()
-        .route(
-            &format!("/outage-cases/{case}/award"),
-            get(move || async move { Json(award) }),
-        )
-        .route(
-            "/outage-credits",
-            axum::routing::post(move || async move {
-                if counter.fetch_add(1, Ordering::SeqCst) == 0 {
-                    StatusCode::ACCEPTED
-                } else {
-                    StatusCode::NO_CONTENT
-                }
-            }),
-        );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let server = tokio::spawn(async move { axum::serve(listener, peers).await.unwrap() });
-    let mut state = c.billd_state.clone();
-    state.source = Arc::new(billd::source::Source::new(&url, None));
-    state.ledger = Some(Arc::new(billd::ledger::Handle::new(
-        &url,
-        "test-only".into(),
-    )));
-    let billing = billd::router(state, Keys::operator(common::TOKEN), None);
-    let mut event = envelope(
-        uuid::Uuid::new_v4(),
-        telco_events::subscription::OUTAGE_CREDIT_APPROVED,
-        &format!("subscription/{SUBSCRIPTION}"),
-    );
-    event["source"] = telco_events::sources::CONTRACTD.into();
-    event["data"] = json!({"id":SUBSCRIPTION,"case_id":case});
-    let retry = || delivery(&event, common::SECRET, webhook::now_unix());
-    let (status, problem) = send(&billing, retry()).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(problem["code"], "ledger.unavailable");
-    assert_eq!(inbox_rows(&c).await, 0);
-    assert_eq!(send(&billing, retry()).await.1["outcome"], "applied");
-    assert_eq!(send(&billing, retry()).await.1["outcome"], "duplicate");
-    assert_eq!(attempts.load(Ordering::SeqCst), 2);
-    server.abort();
-    c.finish().await;
-}
-
 // ---------------------------------------------------------------- a stand-in source
 
 /// A source that is not contractd: the four reads from a map, counting requests.
@@ -225,7 +173,7 @@ const CUSTOMER: &str = "0193a4e2-7c1a-7000-8000-00000000c001";
 const CONTRACT: &str = "0193a4e2-7c1a-7000-8000-00000000d001";
 const SUBSCRIPTION: &str = "0193a4e2-7c1a-7000-8000-00000000e001";
 
-/// A CRM's fibre customer paying by direct debit, with its own customer number.
+/// A CRM's fibre customer with its own customer number. It says more than billd reads.
 fn crm_resources(s: &StandIn) {
     let mut r = s.resources.lock().unwrap();
     r.insert(format!("/customers/{CUSTOMER}"), json!({
@@ -279,21 +227,15 @@ async fn erased_at_the_source(
         "subject": { "kind": "party", "id": CUSTOMER, "scheme": "telco" },
         "erased_at": "2026-11-01T09:00:00Z"
     });
-    let journal = c.ledger.head().await.expect("the journal's head");
     let (_, v) = send(billd, delivery(&erased, common::SECRET, now)).await;
     assert_eq!(v["outcome"], "applied", "{v}");
-    let (name, street, iban, email): (String, String, Option<String>, Option<String>) =
-        sqlx::query_as(
-            "SELECT name, street, iban_masked, invoice_email FROM accounts WHERE id = $1::uuid",
-        )
-        .bind(ACCOUNT)
-        .fetch_one(&c.pool)
-        .await
-        .unwrap();
-    assert_eq!(
-        (name.as_str(), street.as_str(), iban, email),
-        ("", "", None, None)
-    );
+    let (name, street, email): (String, String, Option<String>) =
+        sqlx::query_as("SELECT name, street, invoice_email FROM accounts WHERE id = $1::uuid")
+            .bind(ACCOUNT)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!((name.as_str(), street.as_str(), email), ("", "", None));
     let (_, kept) = c
         .call("GET", &format!("/billing-accounts/{ACCOUNT}/bills"), None)
         .await;
@@ -301,15 +243,10 @@ async fn erased_at_the_source(
         kept[0]["content"], bill["content"],
         "a sealed bill is retained"
     );
-    assert_eq!(
-        format!("{:?}", c.ledger.head().await.expect("the journal's head")),
-        format!("{journal:?}"),
-        "the ledger's journal is unchanged"
-    );
 }
 
 #[tokio::test]
-async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
+async fn a_source_that_is_not_contractd_is_billed_and_its_iban_never_arrives() {
     let c = ctx!(date!(2026 - 10 - 01));
     let (billd, crm) = with_stand_in(&c, vec![Secret::parse(common::SECRET).unwrap()]).await;
     crm_resources(&crm);
@@ -327,16 +264,13 @@ async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
     );
     // The whole chain was read: subscription, contract, account, customer.
     assert_eq!(crm.requests.load(Ordering::SeqCst), 4);
-    let (number, iban): (String, Option<String>) =
-        sqlx::query_as("SELECT customer_number, iban_masked FROM accounts WHERE id = $1::uuid")
+    let number: String =
+        sqlx::query_scalar("SELECT customer_number FROM accounts WHERE id = $1::uuid")
             .bind(ACCOUNT)
             .fetch_one(&c.pool)
             .await
             .unwrap();
-    assert_eq!(
-        (number.as_str(), iban.as_deref()),
-        ("CRM-77-0042", Some("DE…3000"))
-    );
+    assert_eq!(number, "CRM-77-0042");
     // The customer moves: a customer event refreshes every account of that customer.
     crm.resources.lock().unwrap().insert(
         format!("/customers/{CUSTOMER}"),
@@ -385,20 +319,18 @@ async fn a_source_that_is_not_contractd_is_billed_and_its_iban_stays_masked() {
         .call("GET", &format!("/billing-accounts/{ACCOUNT}/bills"), None)
         .await;
     let bill = &sealed[0];
-    let doc = &bill["content"]["document"];
-    assert_eq!(doc["recipient"]["customer_number"], "CRM-77-0042");
-    assert_eq!(doc["payment"]["iban"], "DE…3000");
-    // No billd table holds the full IBAN.
+    // How the customer pays is the account system's: billd stores nothing of it.
     let dump: String = sqlx::query_scalar(
         "SELECT concat((SELECT string_agg(a::text, '') FROM accounts a),
                        (SELECT string_agg(b::text, '') FROM bills b),
                        (SELECT string_agg(f::text, '') FROM facts f),
+                       (SELECT string_agg(h::text, '') FROM handoffs h),
                        (SELECT string_agg(e::text, '') FROM events e))",
     )
     .fetch_one(&c.pool)
     .await
     .unwrap();
-    assert!(!dump.contains("0532013000"), "a full IBAN reached billd");
+    assert!(!dump.contains("0532013000"), "an IBAN reached billd");
 
     erased_at_the_source(&c, &billd, &crm, now, bill).await;
     c.finish().await;
@@ -630,7 +562,7 @@ async fn neither_service_can_read_the_others_schema() {
         (&c.pool, "SELECT count(*) FROM contractd.billing_accounts"),
         (&c.contracts, "SELECT count(*) FROM billd.bills"),
         (&c.contracts, "SELECT count(*) FROM billd.accounts"),
-        (&c.contracts, "SELECT count(*) FROM ledger.entries"),
+        (&c.contracts, "SELECT count(*) FROM chargingd.wallets"),
     ] {
         let err = sqlx::query(sql).execute(pool).await.expect_err(sql);
         assert_eq!(code(&err).as_deref(), Some("42501"), "{sql}: {err}");
@@ -866,13 +798,19 @@ async fn mcp_tools_are_read_only_twins_of_the_rest_routes() {
         .and_then(|t| serde_json::from_str(t).ok())
         .or_else(|| content.get("json").cloned())
         .unwrap_or_else(|| panic!("{v}"));
-    let rest_lines: Vec<Value> = rest["content"]["document"]["groups"]
+    let sealed = &rest["content"]["totals"];
+    assert_eq!(answer["gross"], sealed["gross"], "{answer}");
+    for (told, line) in answer["lines"]
         .as_array()
         .unwrap()
         .iter()
-        .flat_map(|g| g["lines"].as_array().unwrap().clone())
-        .collect();
-    assert_eq!(answer["lines"], Value::Array(rest_lines));
+        .zip(sealed["lines"].as_array().unwrap())
+    {
+        assert_eq!(
+            (&told["label"], &told["amount"]),
+            (&line["label"], &line["amount"])
+        );
+    }
     assert!(
         answer["lines"][0]["why"]
             .as_str()

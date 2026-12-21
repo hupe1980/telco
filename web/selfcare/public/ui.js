@@ -20,8 +20,19 @@ export const button = (text, fn, cls = "sc-secondary") =>
 export const field = (text, node) => el("label", {}, text, node);
 export const details = (title, ...nodes) => el("details", {}, el("summary", {}, title), ...nodes);
 export const live = () => el("div", { "aria-live": "polite", "aria-atomic": "true" });
+const icons = new URL("./icons.svg", import.meta.url).href;
+const SVG = "http://www.w3.org/2000/svg";
+/** A state as word, icon and tint: "critical" or "done", as in the shared design. */
+export function status(tone, message) {
+  const svg = document.createElementNS(SVG, "svg");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", `${icons}#${{ critical: "warn", info: "info" }[tone] ?? "check"}`);
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(use);
+  return el("p", { class: "sc-status", "data-status": tone }, svg, el("span", {}, message));
+}
 export function feedback(target, message, error = false) {
-  target.replaceChildren(el("p", { class: error ? "sc-alert" : "sc-receipt" }, message));
+  target.replaceChildren(status(error ? "critical" : "done", message));
 }
 export function errorText(error) {
   return error instanceof TypeError
@@ -90,7 +101,7 @@ export class KitElement extends HTMLElement {
       if (version === this.revision)
         this.replaceChildren(
           stack(
-            paragraph(errorText(error), "sc-alert"),
+            status("critical", errorText(error)),
             button("Erneut laden", () => this.load()),
           ),
         );

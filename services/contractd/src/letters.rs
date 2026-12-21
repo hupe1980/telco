@@ -3,7 +3,7 @@
 
 use sqlx::PgPool;
 use telco_core::contract::Salutation;
-use telco_core::document::{Address, Issuer, Letter, Recipient};
+use telco_core::document::{Address, Letter, Operator, Recipient};
 use telco_service::problem::Problem;
 use time::Date;
 use uuid::Uuid;
@@ -24,16 +24,13 @@ pub fn recipient(c: &Customer, a: &BillingAccount) -> Recipient {
         consumer: c.consumer,
         salutation: Salutation::parse(&c.salutation).unwrap_or_default(),
         customer_number: customer_number_of(a.number),
-        vat_id: a.vat_id.clone(),
-        buyer_reference: a.buyer_reference.clone(),
-        email: a.invoice_email.clone(),
     }
 }
 
 /// The renewal notice of a contract as of `today`.
 pub async fn renewal_notice(
     pool: &PgPool,
-    issuer: &Issuer,
+    operator: &Operator,
     contract: Uuid,
     today: Date,
 ) -> Result<Letter, Problem> {
@@ -53,7 +50,7 @@ pub async fn renewal_notice(
         .await?;
     let terminated = c.termination_received_on.is_some() || c.state != "effective";
     Ok(telco_core::document::renewal_notice(
-        issuer,
+        operator,
         &recipient(&customer, &a),
         &c.terms(),
         terminated,

@@ -1066,7 +1066,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read the immutable finance handoff after approval. */
+        /** @description Read the approved award; it does not change. */
         get: {
             parameters: {
                 query?: never;
@@ -1263,7 +1263,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description One call for a sold contract: customer, billing account, contract (with the § 54 Abs. 3 approval when given) and its subscriptions, in one transaction. The same order_reference with the same request answers the first answer again (Idempotent-Replayed: true); with another request it is 409 signup.conflict. probe: true answers in full and starts nothing. A refusal names the field by its JSON pointer (`/account/iban`). Every event of the contract carries the order_reference as `orderref`. The hand-over's state follows as order@1 (de.telco.order.changed, subject and partitionkey the order_reference): acknowledged, inProgress, then completed, partial, failed or cancelled. */
+        /** @description One call for a sold contract: customer, billing account, contract (with the § 54 Abs. 3 approval when given) and its subscriptions, in one transaction. The same order_reference with the same request answers the first answer again (Idempotent-Replayed: true); with another request it is 409 signup.conflict. probe: true answers in full and starts nothing. A refusal names the field by its JSON pointer (`/account/invoice_email`). Every event of the contract carries the order_reference as `orderref`. The hand-over's state follows as order@1 (de.telco.order.changed, subject and partitionkey the order_reference): acknowledged, inProgress, then completed, partial, failed or cancelled. */
         post: operations["signup"];
         delete?: never;
         options?: never;
@@ -1362,7 +1362,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Erase a customer (Art. 17 GDPR) whose contracts have all ended or were voided: name, address, the accounts' invoice email, IBAN and mandate, the hand-over's request digest, cancellation declarations' contact and free text and appointment evidence's performer and reason are cleared in one transaction; the ids, dates and terms stay. Emits one de.telco.customer.erased with dataschema urn:open-utility-stack:erasure:1, naming the customer by references only, with what is retained and until when. 201 with the record; a repeat answers 200 with the first record and emits nothing; 409 erasure.contract-active while a contract is awaiting approval or effective. Operators only. */
+        /** @description Erase a customer (Art. 17 GDPR) whose contracts have all ended or were voided: name, address, the accounts' invoice email, the hand-over's request digest, cancellation declarations' contact and free text and appointment evidence's performer and reason are cleared in one transaction; the ids, dates and terms stay. Emits one de.telco.customer.erased with dataschema urn:open-utility-stack:erasure:1, naming the customer by references only, with what is retained and until when. 201 with the record; a repeat answers 200 with the first record and emits nothing; 409 erasure.contract-active while a contract is awaiting approval or effective. Operators only. */
         post: operations["eraseCustomer"];
         delete?: never;
         options?: never;
@@ -1404,23 +1404,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/billing-accounts/{id}/payment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Transfer or direct debit from `from` (today or earlier), validated as at creation; de.telco.billing-account.changed. Answers show the IBAN masked. */
-        post: operations["changePayment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/billing-accounts/{id}/invoice-email": {
         parameters: {
             query?: never;
@@ -1430,7 +1413,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets (or with null removes) where the invoices go; a business bill held for a missing one seals on the next pass. */
+        /** @description Sets (or with null removes) where the invoices go; the account system learns it before the next handover. */
         post: operations["changeInvoiceEmail"];
         delete?: never;
         options?: never;
@@ -1941,7 +1924,7 @@ export interface components {
             assessment_cents: number | null;
             approved_cents: number | null;
             booked_cents: number | null;
-            journal: string | null;
+            reference: string | null;
             through: string | null;
             rule: string;
             next_step: string;
@@ -1969,7 +1952,7 @@ export interface components {
             assessment_cents: number | null;
             approved_cents: number | null;
             booked_cents: number | null;
-            journal: string | null;
+            reference: string | null;
             through: string | null;
             rule: string;
             next_step: string;
@@ -2131,7 +2114,7 @@ export interface components {
                 reduction_cents?: number | null;
                 approved_cents?: number | null;
                 booked_cents?: number | null;
-                journal?: string | null;
+                reference?: string | null;
                 claimed_cents?: number | null;
             } | {
                 /** @constant */
@@ -2201,7 +2184,7 @@ export interface components {
                 reduction_cents?: number | null;
                 approved_cents: number | null;
                 booked_cents: number | null;
-                journal: string | null;
+                reference: string | null;
                 estimate_cents: number | null;
                 through: string | null;
                 rule: string;
@@ -2519,6 +2502,13 @@ export interface components {
             /** Format: date */
             approved_on: string | null;
             approved_by: string | null;
+            /**
+             * @description Whether the account system has accepted an approved credit. Set when one case is read; null in the list.
+             * @enum {unknown}
+             */
+            booking_status: "pending" | "posted" | "unavailable" | null;
+            /** @description The name the account system knows the credit by */
+            reference: string | null;
         };
         AppointmentAward: {
             /** Format: uuid */
@@ -2580,12 +2570,12 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "outage.conflict" | "outage.invalid" | "outage.asserted-money" | "appointment.conflict" | "appointment.dataschema" | "appointment.ineligible" | "appointment.invalid" | "appointment.sender" | "appointment.sequence" | "appointment.subject" | "appointment.zone" | "carrier.binding" | "carrier.conflict" | "carrier.message" | "auth.missing" | "agent.command-conflict" | "agent.switch-stale" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "webhook.filters" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "signup.conflict" | "input.invalid" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "selfcare.intake-limit" | "selfcare.invalid" | "selfcare.conflict" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "usage.conflict" | "usage.period-closed" | "usage.unknown-subscription" | "bill.unknown-book" | "bill.mixed-prices" | "bill.already-credited" | "bill.not-creditable" | "bill.no-einvoice" | "bill.einvoice-invalid" | "account.invalid-iban" | "account.mandate-incomplete" | "account.no-creditor-id" | "letter.not-applicable" | "document.issuer-invalid" | "document.payment-invalid" | "render.busy" | "render.failed" | "ledger.unavailable" | "inbox.unauthenticated" | "inbox.source-unavailable" | "inbox.conflict" | "inbox.classification" | "erasure.contract-active";
+            code: "outage.conflict" | "outage.invalid" | "outage.asserted-money" | "appointment.conflict" | "appointment.dataschema" | "appointment.ineligible" | "appointment.invalid" | "appointment.sender" | "appointment.sequence" | "appointment.subject" | "appointment.zone" | "carrier.binding" | "carrier.conflict" | "carrier.message" | "auth.missing" | "agent.command-conflict" | "agent.switch-stale" | "auth.forbidden" | "webhook.url-forbidden" | "webhook.exists" | "webhook.configured" | "webhook.limit" | "webhook.unconfigured" | "webhook.orphaned" | "webhook.filters" | "idempotency.invalid" | "idempotency.mismatch" | "idempotency.in-progress" | "signup.conflict" | "input.invalid" | "request.invalid" | "request.too-large" | "not-found" | "internal" | "contract.term-too-long" | "contract.notice-too-long" | "contract.invalid-terms" | "contract.awaiting-approval" | "contract.state" | "contract.not-effective" | "selfcare.intake-limit" | "selfcare.invalid" | "selfcare.conflict" | "contract.already-terminated" | "contract.no-transparency-block" | "contract.addon-extends-term" | "subscription.transition" | "subscription.plan-overlap" | "identifier.taken" | "account.parent-mismatch" | "account.customer-mismatch" | "letter.not-applicable" | "operator.invalid" | "render.busy" | "render.failed" | "inbox.unauthenticated" | "inbox.source-unavailable" | "inbox.conflict" | "inbox.classification" | "erasure.contract-active";
             detail: string;
             /** @description Legal rule id, e.g. DE-TKG-56-1-term */
             rule?: string;
             fix?: string;
-            /** @description The part of the request the problem is about, as a JSON pointer (/account/iban) */
+            /** @description The part of the request the problem is about, as a JSON pointer (/account/invoice_email) */
             pointer?: string;
         };
         /** @description A CloudEvents 1.0 envelope; the same on the feed and on a webhook. A role contract (de.telco.customer.erased, de.telco.erasure.confirmed, de.telco.order.changed, de.telco.product.changed) carries its open-utility-stack profile as data and the profile's URN as dataschema. */
@@ -2666,20 +2656,11 @@ export interface components {
             customer: components["schemas"]["NewCustomer"];
             /** @description As POST /billing-accounts, without customer and parent */
             account?: {
-                payment_terms_days?: number;
                 vat_id?: string;
                 buyer_reference?: string;
                 peppol_id?: string;
                 /** Format: email */
                 invoice_email?: string;
-                /**
-                 * @default transfer
-                 * @enum {string}
-                 */
-                payment_method: "transfer" | "direct-debit";
-                mandate_reference?: string;
-                mandate_signed_on?: components["schemas"]["Date"];
-                iban?: string;
             };
             contract: {
                 start: components["schemas"]["Date"];
@@ -2704,7 +2685,6 @@ export interface components {
         NewAccount: {
             /** Format: uuid */
             customer: string;
-            payment_terms_days?: number;
             vat_id?: string;
             buyer_reference?: string;
             peppol_id?: string;
@@ -2712,19 +2692,9 @@ export interface components {
             parent?: string;
             /**
              * Format: email
-             * @description Where e-invoices go; XRechnung needs it
+             * @description Where the account system sends the invoices
              */
             invoice_email?: string;
-            /**
-             * @default transfer
-             * @enum {string}
-             */
-            payment_method: "transfer" | "direct-debit";
-            /** @description Required for direct-debit */
-            mandate_reference?: string;
-            mandate_signed_on?: components["schemas"]["Date"];
-            /** @description The debtor IBAN; required for direct-debit; answers show it masked */
-            iban?: string;
         };
         NewContract: {
             /** Format: uuid */
@@ -2816,7 +2786,7 @@ export interface components {
                 "text/html": string;
             };
         };
-        /** @description One PDF that conforms to PDF/UA-1 and PDF/A-3b; a business bill embeds its e-invoice (ZUGFeRD). Stored at the first request; the ETag is its SHA-256. */
+        /** @description One PDF that conforms to PDF/UA-1 and PDF/A-3b. Stored at the first request; the ETag is its SHA-256. */
         Pdf: {
             headers: {
                 [name: string]: unknown;
@@ -3141,35 +3111,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            200: components["responses"]["Ok"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    changePayment: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description On any POST: a retry with the same key gets the first answer again (with Idempotent-Replayed: true), never a second effect. Per caller, bound to the method, path and body, kept 24 hours; 5xx answers are not kept. */
-                "Idempotency-Key"?: components["parameters"]["idempotency"];
-            };
-            path: {
-                id: components["parameters"]["id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    payment_method?: "transfer" | "direct-debit";
-                    mandate_reference?: string;
-                    mandate_signed_on?: components["schemas"]["Date"];
-                    iban?: string;
-                    from: components["schemas"]["Date"];
-                };
-            };
-        };
         responses: {
             200: components["responses"]["Ok"];
             default: components["responses"]["Problem"];
@@ -3677,6 +3618,8 @@ export interface operations {
                 limit?: number;
                 /** @description A CloudEvents Subscriptions API filter list as URL-encoded JSON, e.g. [{"prefix":{"type":"de.telco.bill."}}]. A page reads at most 1000 stored events, so it may be empty while next moves on. */
                 filter?: string;
+                /** @description 1 to 50 comma-separated subjects, e.g. contract/…,bill/…: the history of these objects, selected before filter applies. */
+                subjects?: string;
             };
             header?: never;
             path?: never;

@@ -1,13 +1,13 @@
 +++
 title = "Check a public tariff receipt"
-description = "Quote published telecom prices and verify the first two bills against a pinned tariff using billd’s anonymous MCP endpoint."
+description = "Publish a tariff on billd’s anonymous MCP endpoint so comparison sites can quote it and customers can check the first two bills against it."
 weight = 105
 
 [extra]
 topic = "Connect systems"
 +++
 
-A comparison service can quote a published plan for a particular start date. A customer can check the quoted line amounts, net, VAT and gross using the same price book. Both tools work without an account or token.
+billd’s anonymous MCP endpoint `/mcp/public` quotes a published plan for a start date and checks a quoted receipt against the same pinned price book. A comparison service uses the quote, a customer the check; neither needs an account or token.
 
 ## Publish a tariff
 
@@ -38,4 +38,4 @@ A remote MCP client connects to `https://checks.example.net/mcp/public`. Keep re
 2. Save `receipts.first` or `receipts.next`. Each receipt pins the tariff reference and book hash and carries the start date, billing cycle, ordered line amounts and totals. Amounts are EUR strings with two decimal places.
 3. Pass that object as the arguments to `check_public_receipt`. A match returns `{"scope":"published_tariff_arithmetic","matches":true,"mismatches":[]}`. A difference identifies the field with a JSON Pointer such as `/lines/0` and gives the expected value. A line-count difference gives the expected count.
 
-The result covers the first or following month of a standard tariff quote. An issued invoice with usage, individual discounts or adjustments needs its own authenticated billing replay. Submit just the receipt fields. The checker accepts 16 KiB per request, runs up to two calculations at once and returns the tool error `quote.busy` when both slots are occupied. Each check uses the published book currently loaded by billd. Preserve the book version when sharing a receipt.
+The result covers the first or following month of a standard tariff quote. A closed month with usage, individual discounts or adjustments needs its own authenticated billing replay. Submit just the receipt fields. The checker accepts 16 KiB per request, runs up to two calculations at once and returns the tool error `quote.busy` when both slots are occupied. Each check uses the published book currently loaded by billd. Preserve the book version when sharing a receipt.

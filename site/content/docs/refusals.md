@@ -1,6 +1,6 @@
 +++
-title = "Refusals"
-description = "Every stable refusal code: when it happens and what to do."
+title = "Refusal codes"
+description = "Reference of every stable telco-core refusal code for price books, rating, contracts, bills and letters: when it happens and how to fix it."
 weight = 80
 
 [extra]
@@ -64,8 +64,7 @@ A refusal that a law decided carries the rule id in `rule`.
 
 | Code | When |
 |---|---|
-| `document.issuer-invalid` | The operator's data lacks a field a bill must carry (§ 62 Abs. 1 TKG, § 14 Abs. 4 UStG) or has an invalid IBAN, BIC or creditor id; `at` names the field |
-| `document.payment-invalid` | A direct debit without mandate reference, with an invalid IBAN, or without the operator's creditor id |
+| `operator.invalid` | The operator file lacks a field a customer must be able to read (§ 62 Abs. 1 TKG), or a field is invalid; `at` names the field |
 | `letter.not-applicable` | The renewal notice is asked for a business contract, a contract that does not renew, a terminated one, or after the last day to cancel |
 
 ## Totals and inputs

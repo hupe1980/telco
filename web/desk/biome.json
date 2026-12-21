@@ -1,7 +1,15 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
   "files": {
-    "includes": ["**", "!src/api/*.gen.ts", "!dist", "!node_modules", "!**/*.md"]
+    "includes": [
+      "**",
+      "!src/design/Icon.tsx",
+      "!src/design/stack.css",
+      "!src/api/*.gen.ts",
+      "!dist",
+      "!node_modules",
+      "!**/*.md"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

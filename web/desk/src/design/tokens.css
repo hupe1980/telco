@@ -1,0 +1,31 @@
+/* The Desk's additions to the shared tokens in stack.css, which it never redefines. */
+@import "tailwindcss";
+@import "./stack.css";
+
+:root {
+  /* A field's edge has to be seen (3:1); the separator is decoration. */
+  --control-edge: light-dark(#86868b, #7c7c80);
+  --scrim: rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --color-control-edge: var(--control-edge);
+  --color-scrim: var(--scrim);
+  /* Every hover fades on the shared fade, so reduced motion stills them all at once. */
+  --default-transition-duration: var(--dur-fade);
+  --default-transition-timing-function: var(--ease-out);
+}
+
+@utility shell-rail {
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+}
+
+/* Loading shows nothing for the first moment, so a quick answer does not flicker. */
+@utility loading-late {
+  animation: appear var(--dur-fade) var(--ease-out) 300ms both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

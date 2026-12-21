@@ -39,7 +39,6 @@ struct Snapshot {
     #[serde(with = "date_str")]
     captured_on: Date,
     eligible_count: usize,
-    excluded_credit_count: u64,
     invoices: Vec<Object<Invoice>>,
 }
 
@@ -117,7 +116,6 @@ pub struct Review {
     snapshot_sha256: String,
     sender_sha256: String,
     eligible_count: usize,
-    excluded_credit_count: u64,
     sender_rows: usize,
     matched_count: usize,
     status: &'static str,
@@ -278,7 +276,6 @@ pub fn review(snapshot: &Path, sender: &Path) -> Result<Review, &'static str> {
         snapshot_sha256,
         sender_sha256,
         eligible_count: bills.len(),
-        excluded_credit_count: snapshot.excluded_credit_count,
         sender_rows,
         matched_count,
         status,

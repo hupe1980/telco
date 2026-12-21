@@ -1,0 +1,43 @@
+{
+  "profile": "bill-section@1",
+  "key": "strom",
+  "producer": "mako",
+  "contract": "mako:vertrag/V-77",
+  "period": {
+    "from": "2027-01-01",
+    "to": "2027-01-31",
+    "zone": "Europe/Berlin"
+  },
+  "ordinal": 1,
+  "title": "Strom",
+  "legal_basis": [
+    "§ 40 EnWG"
+  ],
+  "facts": [
+    {
+      "id": "malo",
+      "label": "Marktlokation",
+      "value": "41000006929"
+    },
+    {
+      "id": "consumption",
+      "label": "Verbrauch",
+      "value": "312,4 kWh"
+    },
+    {
+      "id": "previous-year",
+      "label": "Verbrauch Januar 2026",
+      "value": "298,0 kWh"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "lieferstelle",
+      "text": "Lieferstelle Musterstraße 4"
+    },
+    {
+      "id": "streitbeilegung",
+      "text": "Schlichtungsstelle Energie e. V., Friedrichstraße 133, 10117 Berlin"
+    }
+  ]
+}

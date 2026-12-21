@@ -16,7 +16,7 @@ use telco_core::quote::PlanRef;
 use time::Date;
 
 use crate::problem::Problem;
-use crate::store::{self, NewAccount, NewContract, NewCustomer, NewPaymentMethod, NewSubscription};
+use crate::store::{self, NewAccount, NewContract, NewCustomer, NewSubscription};
 
 /// The customer, as on `POST /customers`.
 #[derive(Debug, Serialize, Deserialize)]
@@ -31,30 +31,14 @@ pub struct CustomerPart {
     pub salutation: String,
 }
 
-/// How the customer pays, as on `POST /billing-accounts` (without the customer).
+/// The billing account, as on `POST /billing-accounts` (without the customer).
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccountPart {
-    pub payment_terms_days: Option<i32>,
     pub vat_id: Option<String>,
     pub buyer_reference: Option<String>,
     pub peppol_id: Option<String>,
     pub invoice_email: Option<String>,
-    #[serde(default)]
-    pub payment_method: Payment,
-    pub mandate_reference: Option<String>,
-    #[serde(default, with = "opt_date_str")]
-    pub mandate_signed_on: Option<Date>,
-    pub iban: Option<String>,
-}
-
-/// `transfer` or `direct-debit`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Payment {
-    #[default]
-    Transfer,
-    DirectDebit,
 }
 
 /// The contract's terms; `approved_on` when the § 54 Abs. 3 approval was already given.
@@ -123,19 +107,11 @@ impl AccountPart {
     fn input(&self, customer: uuid::Uuid) -> NewAccount {
         NewAccount {
             customer,
-            payment_terms_days: self.payment_terms_days,
             vat_id: self.vat_id.clone(),
             buyer_reference: self.buyer_reference.clone(),
             peppol_id: self.peppol_id.clone(),
             parent: None,
             invoice_email: self.invoice_email.clone(),
-            payment_method: match self.payment_method {
-                Payment::Transfer => NewPaymentMethod::Transfer,
-                Payment::DirectDebit => NewPaymentMethod::DirectDebit,
-            },
-            mandate_reference: self.mandate_reference.clone(),
-            mandate_signed_on: self.mandate_signed_on,
-            iban: self.iban.clone(),
         }
     }
 }
@@ -202,7 +178,6 @@ fn digest(s: &Signup) -> String {
 pub async fn signup(
     pool: &PgPool,
     today: Date,
-    issuer: &telco_core::document::Issuer,
     sender: &str,
     s: Signup,
 ) -> Result<Outcome, Problem> {
@@ -271,7 +246,7 @@ pub async fn signup(
         .bind(&s.order_reference)
         .execute(&mut *tx)
         .await?;
-    let answer = take(&mut tx, today, issuer, &s, &plans, &request_digest).await?;
+    let answer = take(&mut tx, today, &s, &plans, &request_digest).await?;
     let answer = serde_json::to_value(&answer).unwrap_or_default();
     if s.probe {
         tx.rollback().await?;
@@ -302,7 +277,6 @@ pub async fn signup(
 async fn take(
     tx: &mut PgConnection,
     today: Date,
-    issuer: &telco_core::document::Issuer,
     sale: &Signup,
     plans: &[PlanRef],
     request_digest: &str,
@@ -310,10 +284,9 @@ async fn take(
     let customer = store::create_customer_in(tx, today, "api", sale.customer.input())
         .await
         .map_err(|p| p.pointer("/customer"))?;
-    let account =
-        store::create_account_in(tx, today, "api", issuer, sale.account.input(customer.id))
-            .await
-            .map_err(|p| p.pointer("/account"))?;
+    let account = store::create_account_in(tx, today, "api", sale.account.input(customer.id))
+        .await
+        .map_err(|p| p.pointer("/account"))?;
     let mut contract = store::create_contract_in(
         tx,
         today,

@@ -18,7 +18,7 @@ const findings = {
   settlement_consent: "Kunde stimmt der Kontogutschrift zu",
 } as const;
 
-const control = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-ink";
+const control = "mt-1 w-full rounded-control border border-control-edge bg-surface px-3 py-2 text-text";
 function formValues(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   const data = new FormData(event.currentTarget);

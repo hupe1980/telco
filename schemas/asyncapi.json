@@ -51,48 +51,6 @@
       "address": null,
       "description": "The URL given when the webhook was created (POST /webhooks) or configured (TELCO_SUBSCRIBERS).",
       "messages": {
-        "bill-credited": {
-          "contentType": "application/cloudevents+json",
-          "headers": {
-            "$ref": "#/components/schemas/webhook-headers"
-          },
-          "name": "de.telco.bill.credited",
-          "payload": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/envelope"
-              },
-              {
-                "properties": {
-                  "data": {
-                    "$ref": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.credited.json"
-                  },
-                  "dataschema": {
-                    "const": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.credited.json"
-                  },
-                  "source": {
-                    "anyOf": [
-                      {
-                        "const": "urn:telco:billd"
-                      },
-                      {
-                        "format": "uri",
-                        "pattern": "/billd$",
-                        "type": "string"
-                      }
-                    ]
-                  },
-                  "type": {
-                    "const": "de.telco.bill.credited"
-                  }
-                },
-                "type": "object"
-              }
-            ]
-          },
-          "summary": "A Stornorechnung cancelled a bill: id, number, the cited number.",
-          "title": "de.telco.bill.credited"
-        },
         "bill-held": {
           "contentType": "application/cloudevents+json",
           "headers": {
@@ -132,7 +90,7 @@
               }
             ]
           },
-          "summary": "A bill could not be sealed: the refusal code, the failed e-invoice rules, and the one field that fixes it.",
+          "summary": "A month could not be closed: the refusal code and the one field that fixes it.",
           "title": "de.telco.bill.held"
         },
         "bill-sealed": {
@@ -174,7 +132,7 @@
               }
             ]
           },
-          "summary": "A bill was sealed: id, number, kind, billing account.",
+          "summary": "A month was closed and handed over to be invoiced: id, number, kind, billing account.",
           "title": "de.telco.bill.sealed"
         },
         "billing-account-changed": {
@@ -216,7 +174,7 @@
               }
             ]
           },
-          "summary": "How the account pays or where its invoices go changed: id, the field, from when.",
+          "summary": "Where the account's invoices go changed: id, the field, from when.",
           "title": "de.telco.billing-account.changed"
         },
         "billing-account-created": {
@@ -1502,7 +1460,7 @@
       "name": "MIT OR Apache-2.0"
     },
     "title": "telco events",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "operations": {
     "deliver": {
@@ -1513,9 +1471,6 @@
       "messages": [
         {
           "$ref": "#/channels/webhook/messages/test-ping"
-        },
-        {
-          "$ref": "#/channels/webhook/messages/bill-credited"
         },
         {
           "$ref": "#/channels/webhook/messages/bill-held"

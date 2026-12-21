@@ -1,4 +1,4 @@
-//! A fibre customer opens the sealed bill, checks its masked evidence and keeps an objection receipt.
+//! A fibre customer opens a closed month, checks its masked evidence and keeps an objection receipt.
 mod common;
 use axum::{
     Router,
@@ -112,23 +112,10 @@ async fn account_reads_and_objections_are_scoped_and_replayable() {
     let easy = customer.get(&format!("{path}?lang=de-easy")).await;
     for variant in [en, easy] {
         assert_eq!(variant["gross"], de["gross"]);
-        assert_eq!(variant["due_on"], de["due_on"]);
-        assert!(de["due_on"].is_string());
         assert_eq!(variant["lines"][0]["amount"], de["lines"][0]["amount"]);
         assert_ne!(variant["lines"][0]["why"], de["lines"][0]["why"]);
     }
-    for p in [&path, &format!("{path}/original")] {
-        assert_eq!(foreign.call("GET", p, None).await.0, 404);
-    }
-    let (status, original) = customer
-        .call("GET", &format!("{path}/original"), None)
-        .await;
-    assert_eq!(status, 200);
-    assert!(
-        original.contains("https://kunde.example/?bill="),
-        "{original}"
-    );
-    verify_pdf(&c, &customer, &foreign, id).await;
+    assert_eq!(foreign.call("GET", &path, None).await.0, 404);
     verify_objection(&c, &customer, &foreign, id, &path).await;
     verify_plan(&customer, &foreign, subscription).await;
     verify_proof(&customer, &foreign, &path, id, &account, subscription).await;
@@ -201,7 +188,7 @@ async fn verify_proof(
         sub,
         "source-private-call-17",
         "Mustermann",
-        "RE-2026",
+        "UE-2026",
         "#:schema",
     ] {
         assert!(!raw.contains(secret), "masked evidence contained {secret}");
@@ -276,19 +263,13 @@ async fn verify_objection(
         .call(
             "PUT",
             &answer_path,
-            Some(json!({"answer":"Prüfung","remedy_bill":id})),
+            Some(json!({"answer":"Prüfung","credit":Uuid::new_v4()})),
         )
         .await;
     assert_eq!(code, 422);
-    let (code, note) = c
-        .call(
-            "POST",
-            &format!("/bills/{id}/credit-note"),
-            Some(json!({"reason":"Beanstandete Rechnung storniert"})),
-        )
-        .await;
-    assert_eq!(code, 201, "{note}");
-    let answer = json!({"answer":"Die Stornorechnung liegt im Postfach.","remedy_bill":note["id"]});
+    let credit = credited(c, id).await;
+    let answer =
+        json!({"answer":"Die Gutschrift steht auf Ihrer nächsten Rechnung.","credit":credit});
     let (code, v) = c.call("PUT", &answer_path, Some(answer)).await;
     assert_eq!(code, 204, "{v}");
     let after = customer.get("/selfcare/billing").await;
@@ -299,36 +280,39 @@ async fn verify_objection(
             .iter()
             .any(|b| b["id"] == id && b["read_on"].is_string())
     );
-    assert_eq!(after["objections"][0]["remedy_bill"], note["id"]);
+    assert_eq!(after["objections"][0]["credit"], json!(credit));
     assert_eq!(after["objections"][0]["status"], "answered");
     assert!(after["objections"][0]["read_on"].is_null());
     assert!(after["objections"][0]["amount"].is_string());
 }
 
-async fn verify_pdf(c: &common::Ctx, customer: &Customer, foreign: &Customer, id: &str) {
-    let original = format!("/selfcare/bills/{id}/original?format=pdf");
-    assert_eq!(foreign.call("GET", &original, None).await.0, 404);
-    let saved = customer.response("GET", &original, None).await;
-    let (status, _, etag, archived) = c.bytes(&format!("/bills/{id}/pdf")).await;
-    assert_eq!(status, 200);
-    assert!(archived.starts_with(b"%PDF-"));
-    let link = format!("https://kunde.example/?bill={id}");
-    assert!(
-        archived
-            .windows(link.len())
-            .any(|bytes| bytes == link.as_bytes())
-    );
-    assert_eq!(saved.status(), 200);
-    assert_eq!(saved.headers()["content-type"], "application/pdf");
-    assert_eq!(saved.headers()["etag"].to_str().unwrap(), etag.unwrap());
-    assert_eq!(
-        saved
-            .into_body()
-            .collect()
-            .await
-            .unwrap()
-            .to_bytes()
-            .as_ref(),
-        archived.as_slice()
-    );
+/// A reviewed credit of 1 € on the first line of a closed month.
+async fn credited(c: &common::Ctx, bill: &str) -> Uuid {
+    let (_, sealed) = c.call("GET", &format!("/bills/{bill}"), None).await;
+    let account = &sealed["billing_account_id"];
+    let (contact, id) = (Uuid::new_v4(), Uuid::new_v4());
+    let (code, v) = c
+        .call(
+            "PUT",
+            &format!("/agent/contacts/{contact}"),
+            Some(json!({"account":account})),
+        )
+        .await;
+    assert_eq!(code, 204, "{v}");
+    let proposal = json!({"id":id,"account":account,"contact_id":contact,"reason":"Beanstandung",
+        "action":{"kind":"credit","bill":bill,"line":0,"amount_cents":100}});
+    let (code, v) = c.call("POST", "/agent/proposals", Some(proposal)).await;
+    assert!(code.is_success(), "{v}");
+    let decision = json!({"decision":"approve","reason":"Beleg geprüft","consent_reference":"-"});
+    let (code, v) = c
+        .raw(
+            "PUT",
+            &format!("/agent/proposals/{id}/decision"),
+            Some(decision.to_string()),
+            Some("test-reviewer-0123456789"),
+        )
+        .await;
+    assert!(code.is_success(), "{v}");
+    assert_eq!(v["status"], "completed", "{v}");
+    id
 }

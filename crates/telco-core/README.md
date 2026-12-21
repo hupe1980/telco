@@ -6,7 +6,7 @@ Pure Rust rating and contract-date library for German telecom billing: compile a
 cargo add telco-core time --features time/macros   # time for the dates below
 ```
 
-Rust 1.94 or later. The optional `itemisation` feature keeps each metered voice charge's per-call shares of the rounded line amount in `charge.trace.call_shares` for invoice sealing (in memory only, not serialised); `schema` adds the JSON Schema of the book files. [Rating guide](https://hupe1980.github.io/telco/docs/rating/)
+Rust 1.94 or later. The optional `itemisation` feature keeps each metered voice charge's per-call shares of the rounded line amount in `charge.trace.call_shares` for sealing a bill (in memory only, not serialised); `schema` adds the JSON Schema of the book files. [Rating guide](https://hupe1980.github.io/telco/docs/rating/)
 
 ## 🚀 Quick start
 
@@ -94,17 +94,12 @@ let t = termination(&terms, date!(2028 - 09 - 10), None);
 assert_eq!((t.effective, t.rule), (date!(2028 - 10 - 10), Some("DE-TKG-56-3-renewed")));
 ```
 
-## 🧾 The bill as the customer reads it
+## 🧾 The month as the customer reads it
 
-`telco_core::bill` composes a month — advance charges, corrections of the month before, usage
-in arrears — and `telco_core::document` turns a sealed bill into the document the customer
-receives: the issuer block § 62 TKG requires, lines grouped per subscription with their
-„Warum?", the TK-TransparenzV § 4 contract dates, the payment section (an ISO 11649 RF
-reference and an EPC GiroCode, or the SEPA pre-notification with a masked IBAN), the
-right to object with its date (§ 62 Abs. 4, § 67 Abs. 2 TKG), and one sentence on what
-changed since the last bill. Cancellations are „Stornorechnungen", never „Gutschriften".
-The renewal notice of § 56 Abs. 3 TKG comes from the same model. Renderers (HTML, a PDF
-that is PDF/UA-1 and PDF/A-3b, XRechnung and ZUGFeRD) only place its strings.
+`telco_core::bill` composes a month: advance charges, corrections of the month before, usage
+in arrears. `telco_core::document` writes the sentences around it: who writes (§ 62 TKG),
+the right to object with its date (§ 62 Abs. 4, § 67 Abs. 2 TKG), and the renewal notice of
+§ 56 Abs. 3 TKG. The invoice itself is issued by the account system that receives the lines.
 
 ## 🚫 What it is not
 

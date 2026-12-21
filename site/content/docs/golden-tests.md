@@ -1,13 +1,13 @@
 +++
 title = "Golden tests"
-description = "A tariff author's statement of the bill lines a case must produce — checked on every change, failing on the first cent."
+description = "Write golden tests in a price book: the bill lines and totals a case must produce, checked by telco price check on every change and failing on the first cent."
 weight = 60
 
 [extra]
 topic = "Build and test tariffs"
 +++
 
-A price book carries its own tests. A golden test names a plan, a contract start (and
+A golden test pins the bill lines a tariff must produce, and `telco price check` fails on the first differing cent. It lives in the price book and names a plan, a contract start (and
 optionally end), a period, the usage, and the lines the bill must show — optionally
 the totals.
 
@@ -77,13 +77,13 @@ telco price check pricebooks/example-mobile
 
 The file holds contract dates, usage IDs, quantities, ordered lines and totals, with the compiled tariff hash in a comment. Use synthetic records. If you edited a tariff file in the browser, make the same edit in the local book.
 
-## Turn a sealed invoice into a regression test
+## Turn a sealed bill into a regression test
 
-In the Desk, open an invoice and download **Tarifprüffall (JSON)**, or export it by invoice number or UUID with an operator credential:
+In the Desk, open a closed month and download **Tarifprüffall (JSON)**, or export it by number (`UE-…`) or UUID with an operator credential:
 
 ```sh
-telco --edge http://localhost:9400 export RE-2026-000002 > invoice.replay.json
-telco price test invoice.replay.json --book pricebooks/example-fibre
+telco --edge http://localhost:9400 export UE-2026-000002 > bill.replay.json
+telco price test bill.replay.json --book pricebooks/example-fibre
 ```
 
 Offline, from a checkout:
@@ -92,6 +92,6 @@ Offline, from a checkout:
 telco price test samples/replay/fibre.json --book pricebooks/example-fibre
 ```
 
-billd captures the inputs (here a 61-second call, its rounding and the previous month’s charges) at the seal; later plan changes leave the case intact. For a fixed-line invoice the export returns 410 once its first call record is purged; the invoice and its explanations remain. The verifier checks each compiled tariff hash, then compares charges, explanations, lines, VAT and totals. Supply one `--book DIR` per referenced version. A mismatch fails and names the first differing JSON field, such as `/totals/gross`, with both values.
+billd captures the inputs (here a 61-second call, its rounding and the previous month’s charges) at the seal; later plan changes leave the case intact. For a fixed-line month the export returns 410 once its first call record is purged; the month and its explanations remain. The verifier checks each compiled tariff hash, then compares charges, explanations, lines, VAT and totals. Supply one `--book DIR` per referenced version. A mismatch fails and names the first differing JSON field, such as `/totals/gross`, with both values.
 
-Invoices and final bills have a case; for a credit note, use the invoice it cites. A case holds operational identifiers and usage history but no addresses, payment details or documents. Keep production cases with other operator records.
+Every closed month has a case. A case holds operational identifiers and usage history but no addresses or documents. Keep production cases with other operator records.

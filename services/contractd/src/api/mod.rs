@@ -37,8 +37,8 @@ pub const SOURCE: &str = telco_events::sources::CONTRACTD;
 /// Shared state.
 #[derive(Clone)]
 pub struct AppState {
-    /// Private finance readback.
-    pub accounting: Option<crate::config::AccountingPeer>,
+    /// Where the receipt of an approved compensation is read.
+    pub billing: Option<crate::config::BillingPeer>,
     /// Who may deliver to `POST /inbox`.
     pub inbox: Arc<Vec<crate::config::InboxSender>>,
     /// The runtime pool.
@@ -48,7 +48,7 @@ pub struct AppState {
     /// Renewal-notice lead time in days.
     pub lead_days: u16,
     /// The operator every letter names.
-    pub issuer: Arc<telco_core::document::Issuer>,
+    pub operator: Arc<telco_core::document::Operator>,
     /// Where the events go: configured subscribers and webhooks.
     pub hub: Arc<Hub>,
 }
@@ -113,7 +113,6 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/billing-accounts"),
     ("GET", "/billing-accounts/{id}"),
     ("GET", "/billing-accounts/{id}/contracts"),
-    ("POST", "/billing-accounts/{id}/payment"),
     ("POST", "/billing-accounts/{id}/invoice-email"),
     ("POST", "/contracts"),
     ("GET", "/contracts/{id}"),
@@ -196,7 +195,6 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
         .route("/customers/{id}/erasure", post(erasure::erase))
         .route("/billing-accounts", post(customers::create_account))
         .route("/billing-accounts/{id}", get(customers::get_account))
-        .route("/billing-accounts/{id}/payment", post(customers::payment))
         .route(
             "/billing-accounts/{id}/contracts",
             get(customers::account_contracts),

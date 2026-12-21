@@ -137,33 +137,11 @@ impl schemars::JsonSchema for Day {
 
 /// `de.telco.bill.*` — emitted by billd.
 pub mod bill {
-    /// `de.telco.bill.credited`: A Stornorechnung cancelled a bill: id, number, the cited number.
-    pub const CREDITED: &str = "de.telco.bill.credited";
-
-    /// `de.telco.bill.held`: A bill could not be sealed: the refusal code, the failed e-invoice rules, and the one field that fixes it.
+    /// `de.telco.bill.held`: A month could not be closed: the refusal code and the one field that fixes it.
     pub const HELD: &str = "de.telco.bill.held";
 
-    /// `de.telco.bill.sealed`: A bill was sealed: id, number, kind, billing account.
+    /// `de.telco.bill.sealed`: A month was closed and handed over to be invoiced: id, number, kind, billing account.
     pub const SEALED: &str = "de.telco.bill.sealed";
-
-    /// The Stornorechnung.
-    #[cfg(feature = "serde")]
-    #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-    #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-    #[serde(deny_unknown_fields)]
-    pub struct Credited {
-        /// The Stornorechnung.
-        pub id: uuid::Uuid,
-        /// Its number (`ST-2026-000001`).
-        pub number: String,
-        /// The number of the bill it cancels.
-        pub cites: String,
-    }
-
-    #[cfg(feature = "serde")]
-    impl crate::Event for Credited {
-        const TYPE: &'static str = CREDITED;
-    }
 
     /// A month that waits.
     #[cfg(feature = "serde")]
@@ -175,10 +153,8 @@ pub mod bill {
         pub billing_account: uuid::Uuid,
         /// The month, `YYYY-MM`.
         pub period: String,
-        /// The refusal code (`bill.einvoice-invalid`).
+        /// The refusal code (`prepaid.pending`).
         pub code: String,
-        /// The failed EN 16931 / XRechnung rule ids, for an e-invoice.
-        pub rules: Vec<String>,
         /// The one field that fixes it, when telco knows.
         pub fix: Option<Fix>,
     }
@@ -188,15 +164,15 @@ pub mod bill {
         const TYPE: &'static str = HELD;
     }
 
-    /// A sealed bill.
+    /// A closed month.
     #[cfg(feature = "serde")]
     #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
     pub struct Sealed {
-        /// The bill.
+        /// The month.
         pub id: uuid::Uuid,
-        /// Its number (`RE-2026-000042`).
+        /// The number of its handover (`UE-2026-000042`), never an invoice number.
         pub number: String,
         /// `invoice` or `final`.
         pub kind: String,
@@ -215,7 +191,7 @@ pub mod bill {
     #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
     #[serde(deny_unknown_fields)]
     pub struct Fix {
-        /// The field (`invoice_email`, `buyer_reference`, `book_version`).
+        /// The field (`usage`, `book_version`).
         pub field: String,
         /// What sets it.
         pub operation: String,
@@ -224,7 +200,7 @@ pub mod bill {
 
 /// `de.telco.billing-account.*` — emitted by contractd.
 pub mod billing_account {
-    /// `de.telco.billing-account.changed`: How the account pays or where its invoices go changed: id, the field, from when.
+    /// `de.telco.billing-account.changed`: Where the account's invoices go changed: id, the field, from when.
     pub const CHANGED: &str = "de.telco.billing-account.changed";
 
     /// `de.telco.billing-account.created`: A billing account was created.
@@ -238,7 +214,7 @@ pub mod billing_account {
     pub struct Changed {
         /// The aggregate.
         pub id: uuid::Uuid,
-        /// `payment_method` or `invoice_email`.
+        /// `invoice_email`.
         pub field: String,
         /// From when it applies.
         #[serde(with = "crate::date")]
@@ -835,24 +811,19 @@ registry![
         "A test delivery to one webhook, sent on request; never on the feed."
     ),
     (
-        bill::Credited = "de.telco.bill.credited",
-        sources::BILLD,
-        "A Stornorechnung cancelled a bill: id, number, the cited number."
-    ),
-    (
         bill::Held = "de.telco.bill.held",
         sources::BILLD,
-        "A bill could not be sealed: the refusal code, the failed e-invoice rules, and the one field that fixes it."
+        "A month could not be closed: the refusal code and the one field that fixes it."
     ),
     (
         bill::Sealed = "de.telco.bill.sealed",
         sources::BILLD,
-        "A bill was sealed: id, number, kind, billing account."
+        "A month was closed and handed over to be invoiced: id, number, kind, billing account."
     ),
     (
         billing_account::Changed = "de.telco.billing-account.changed",
         sources::CONTRACTD,
-        "How the account pays or where its invoices go changed: id, the field, from when."
+        "Where the account's invoices go changed: id, the field, from when."
     ),
     (
         billing_account::Created = "de.telco.billing-account.created",
@@ -1181,8 +1152,8 @@ mod tests {
             };
             assert_eq!(t.source, owner, "{}", t.name);
         }
-        // Its three bill types and the test ping every service sends.
-        assert_eq!(emitted_by(sources::BILLD).count(), 4);
+        // Its two bill types and the test ping every service sends.
+        assert_eq!(emitted_by(sources::BILLD).count(), 3);
         assert_eq!(emitted_by(sources::USAGED).count(), 1);
         assert!(find("de.telco.nothing.here").is_none());
         assert_eq!(all().len(), ALL.len());

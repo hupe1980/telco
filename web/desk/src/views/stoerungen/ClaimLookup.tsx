@@ -51,7 +51,7 @@ export function ClaimLookup() {
           Eingangsbeleg
           <input
             ref={input}
-            className="min-w-0 rounded-lg border border-line bg-raise px-3 py-2 font-mono text-sm"
+            className="min-w-0 rounded-control border border-control-edge bg-surface-raised px-3 py-2 num text-body"
             value={value}
             onChange={(event) => edit(event.target.value)}
             autoComplete="off"
@@ -76,11 +76,11 @@ export function ClaimLookup() {
         )}
       </form>
       {invalid && (
-        <p id="claim-lookup-format" role="alert" className="mt-2 text-sm">
+        <p id="claim-lookup-format" role="alert" className="mt-2 text-body">
           Geben Sie die vollständige Belegnummer mit Bindestrichen ein.
         </p>
       )}
-      <p role="status" className="text-sm">
+      <p role="status" className="text-body">
         {lookup.isPending && "Eingangsbeleg wird gesucht …"}
         {missing && "Zu diesem Eingangsbeleg wurde kein Antrag gefunden."}
         {result && "Antrag gefunden."}

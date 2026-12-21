@@ -8,7 +8,6 @@ fn every_service_route_has_its_role() {
     let routes: Vec<(&str, &str)> = contractd::api::ROUTES
         .iter()
         .chain(billd::api::ROUTES)
-        .chain(accountingd::ROUTES)
         .chain(chargingd::ROUTES)
         .copied()
         .collect();
@@ -19,7 +18,6 @@ fn every_service_route_has_its_role() {
             *m == "GET" && *r == "/bills/{id}/explanation"
         );
         if check_outage_roles(r, &method)
-            || check_finance_roles(r, &method)
             || check_voice_roles(r, &method)
             || check_selfcare_roles(r, &method)
             || check_charging_roles(m, r, &method)
@@ -42,30 +40,20 @@ fn every_service_route_has_its_role() {
 fn check_general_roles(m: &str, r: &str, method: &Method) {
     let prepaid = r.starts_with("/prepaid/");
     let wallet = matches!(r, "/prepaid/wallets/{id}" | "/prepaid/wallets/{id}/html");
-    let booking = matches!(
-        r,
-        "/bookings" | "/appointment-credits" | "/prepaid/charges" | "/prepaid/wallets"
-    );
+    let booking = matches!(r, "/prepaid/charges" | "/prepaid/wallets")
+        || r.starts_with("/prepaid/settlements");
     let private_cases = m == "GET" && matches!(r, "/appointment-cases" | "/appointment-cases/{id}");
-    let accounting_read = matches!(
-        r,
-        "/appointment-credits/{id}" | "/appointment-cases/{id}/award"
-    );
-    let finance = matches!(r, "/bank-imports" | "/payment-review");
-    assert_eq!(
-        forbidden(Role::Booking, method, r),
-        !(booking || r == "/receivables/{id}")
-    );
+    let award = r == "/appointment-cases/{id}/award";
+    let receipt = r == "/compensations/{id}";
+    // A clerk enters a payment or its return by hand, billd one the account system booked.
+    let top_up = matches!(r, "/prepaid/top-ups" | "/prepaid/reversals");
+    assert_eq!(forbidden(Role::Booking, method, r), !(booking || top_up));
     let meter = r.starts_with("/subscriptions/{id}/mobile-meter") && !r.ends_with("/coverage");
     assert_eq!(
         forbidden(Role::Customer(uuid::Uuid::nil()), method, r),
         !(meter || wallet)
     );
 
-    assert_eq!(
-        forbidden(Role::BillReader(uuid::Uuid::nil()), method, r),
-        !(r.starts_with("/tmf-api/customerBillManagement/") && m == "GET")
-    );
     assert_eq!(
         forbidden(Role::UsageReader(uuid::Uuid::nil()), method, r),
         !(r.starts_with("/tmf-api/productUsageManagement/") && m == "GET")
@@ -87,8 +75,8 @@ fn check_general_roles(m: &str, r: &str, method: &Method) {
             || messages
             || replay
             || booking
-            || finance
             || private_cases
+            || receipt
             || r == "/bills/{id}/explanation"
             || r == "/bills/{id}/comparison",
         "read {m} {r}"
@@ -107,16 +95,16 @@ fn check_general_roles(m: &str, r: &str, method: &Method) {
             || messages
             || replay
             || booking
-            || finance
             || private_cases
             || r == "/bills/{id}/explanation"
             || r == "/bills/{id}/comparison"
-            || accounting_read,
+            || award
+            || receipt,
         "integration {m} {r}"
     );
     assert_eq!(
         forbidden(Role::Operator, method, r),
-        messages || booking || r == "/prepaid/proposals/{id}/ack",
+        messages || booking || receipt || r == "/prepaid/proposals/{id}/ack",
         "operator {m} {r}"
     );
 }
@@ -138,19 +126,17 @@ fn check_outage_roles(path: &str, method: &Method) -> bool {
     );
     assert_eq!(
         !forbidden(Role::BillingSource, method, path),
-        reads && source,
+        (reads && source) || (*method == Method::POST && path == "/agent-plan-changes"),
         "{method} {path}"
     );
     assert_eq!(
         !forbidden(Role::OutageReceipt, method, path),
-        reads && path == "/outage-credits/{id}"
+        reads && path == "/compensations/{id}"
     );
     if !path.starts_with("/outage-") {
         return false;
     }
     let expected = match path {
-        "/outage-credits" => Role::Booking,
-        "/outage-credits/{id}" => Role::OutageReceipt,
         "/outage-cases/{case}/award" => Role::BillingSource,
         "/outage-claims/{request}"
         | "/outage-cases"
@@ -171,7 +157,6 @@ fn check_outage_roles(path: &str, method: &Method) -> bool {
         Role::Read,
         Role::Integration,
         Role::Customer(id),
-        Role::Finance,
         Role::Carrier,
         Role::Switch,
         Role::Mediation,
@@ -180,7 +165,6 @@ fn check_outage_roles(path: &str, method: &Method) -> bool {
         Role::Charging,
         Role::ChargingClient,
         Role::PrepaidOss,
-        Role::BillReader(id),
         Role::UsageReader(id),
     ] {
         assert_eq!(
@@ -190,48 +174,6 @@ fn check_outage_roles(path: &str, method: &Method) -> bool {
         );
     }
     true
-}
-
-fn check_finance_roles(r: &str, method: &Method) -> bool {
-    let finance_route = matches!(
-        r,
-        "/finance-close/{period}"
-            | "/finance/exports"
-            | "/finance/exports/preview"
-            | "/finance/exports/{id}"
-            | "/finance/exports/{id}/files/{part}"
-    );
-    assert_eq!(
-        !forbidden(Role::Finance, method, r),
-        finance_route,
-        "{method} {r}"
-    );
-    if finance_route {
-        let account = uuid::Uuid::nil();
-        for role in [
-            Role::Operator,
-            Role::Read,
-            Role::Integration,
-            Role::Mediation,
-            Role::Charging,
-            Role::ChargingClient,
-            Role::Booking,
-            Role::ReplyDelivery,
-            Role::Reviewer,
-            Role::Proposer(account),
-            Role::PrepaidOss,
-            Role::Field,
-            Role::Switch,
-            Role::Carrier,
-            Role::Customer(account),
-            Role::BillReader(account),
-            Role::UsageReader(account),
-        ] {
-            assert!(forbidden(role, method, r), "{role:?} {r}");
-        }
-        return true;
-    }
-    false
 }
 
 fn check_voice_roles(path: &str, method: &Method) -> bool {
@@ -259,7 +201,6 @@ fn check_voice_roles(path: &str, method: &Method) -> bool {
         Role::ChargingClient,
         Role::Customer(id),
         Role::UsageReader(id),
-        Role::BillReader(id),
         Role::PrepaidOss,
         Role::Field,
         Role::Carrier,
@@ -311,8 +252,7 @@ fn check_agent_roles(method: &Method, route: &str) {
         ("GET", "/agent/dispatches") | ("PUT", "/agent/dispatches/{id}/ack") => {
             &[Role::ReplyDelivery]
         }
-        ("GET", "/agent-credit-basis/{id}" | "/prepaid/wallets/{id}/agent-evidence")
-        | ("POST", "/agent-credits" | "/agent-plan-changes") => &[Role::Booking],
+        ("GET", "/prepaid/wallets/{id}/agent-evidence") => &[Role::Booking],
         (
             "POST",
             "/billing-accounts/{id}/agent-evidence" | "/billing-accounts/{id}/agent-answers",
@@ -338,7 +278,6 @@ fn check_agent_roles(method: &Method, route: &str) {
         Role::Switch,
         Role::Carrier,
         Role::PrepaidOss,
-        Role::BillReader(id),
         Role::UsageReader(id),
     ] {
         if route.starts_with("/agent")
@@ -410,7 +349,6 @@ fn check_charging_roles(verb: &str, path: &str, method: &Method) -> bool {
             Role::Carrier,
             Role::Customer(account),
             Role::Proposer(account),
-            Role::BillReader(account),
             Role::UsageReader(account),
         ] {
             assert_eq!(
@@ -453,7 +391,6 @@ fn check_selfcare_roles(path: &str, method: &Method) -> bool {
         Role::ChargingClient,
         Role::Proposer(id),
         Role::UsageReader(id),
-        Role::BillReader(id),
     ] {
         assert_eq!(
             !forbidden(role, method, path),

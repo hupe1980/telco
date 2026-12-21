@@ -25,7 +25,7 @@ SELECT jsonb_build_object(
      jsonb_build_object('kind','outage','managed',true,'incident',managed.id,'status',CASE WHEN managed.repaired_at IS NULL THEN 'reported' ELSE 'fixed' END,
        'reported_on',managed.reported_on,'date',COALESCE(managed.repaired_on,managed.reported_on),'updated_on',COALESCE(managed.repaired_on,managed.reported_on),
        'estimate_cents',CASE WHEN managed.reviewed_revision=managed.revision THEN COALESCE(managed.breakdown->'estimate_cents',managed.breakdown->'net_cents') END,
-       'approved_cents',managed.approved_cents,'booked_cents',NULL,'journal',NULL,'source','Netzbetrieb','through',COALESCE((managed.frozen_review->'breakdown'->>'through')::date,(CASE WHEN managed.reviewed_revision=managed.revision THEN managed.breakdown->>'through' END)::date,managed.repaired_on-1),'rule','DE-TKG-58-3-outage') END,'switch',facts.latest->'switch','porting',facts.latest->'porting',
+       'approved_cents',managed.approved_cents,'booked_cents',NULL,'reference',NULL,'source','Netzbetrieb','through',COALESCE((managed.frozen_review->'breakdown'->>'through')::date,(CASE WHEN managed.reviewed_revision=managed.revision THEN managed.breakdown->>'through' END)::date,managed.repaired_on-1),'rule','DE-TKG-58-3-outage') END,'switch',facts.latest->'switch','porting',facts.latest->'porting',
   'arrears',facts.latest->'arrears','timeline',COALESCE((
     SELECT jsonb_agg(jsonb_build_object('kind',kind,'status',data->>'status','date',effective_on,'source',data->>'source','next_step',data->>'next_step','expected_on',data->>'expected_on','incident',data->>'incident') ORDER BY effective_on DESC,seq DESC)
     FROM service_status_facts WHERE subscription=s.id AND kind NOT IN ('selective-block','notice') AND effective_on<=$2

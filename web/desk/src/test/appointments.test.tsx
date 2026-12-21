@@ -6,7 +6,7 @@ import { open, serve } from "./edge";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps responsibility separate from approval and reads the credit back from accounting", async () => {
+it("keeps responsibility separate from approval and reads the credit back from the account system", async () => {
   const path = `/api/contractd/appointment-cases/${visit.id}`;
   const proposed = {
     ...visit,
@@ -19,20 +19,18 @@ it("keeps responsibility separate from approval and reads the credit back from a
       actor: "desk",
     },
   };
-  const approved = { ...proposed, state: "approved", approved_on: "2026-11-05", approved_by: "desk" };
+  const approved = {
+    ...proposed,
+    state: "approved",
+    approved_on: "2026-11-05",
+    approved_by: "desk",
+    booking_status: "posted",
+    reference: "ENT-007",
+  };
   const seen = serve({
     [path]: visit,
     [`${path}/decision`]: proposed,
     [`${path}/approval`]: approved,
-    [`/api/accountingd/appointment-credits/${visit.id}`]: {
-      id: visit.id,
-      subscription: visit.subscription,
-      account: visit.account,
-      amount: "12.00",
-      approved_on: approved.approved_on,
-      rule: approved.rule,
-      reference: "ENT-007",
-    },
   });
   open(`/terminfaelle/${visit.id}`);
   await screen.findByText("Verantwortung strittig");
@@ -43,7 +41,7 @@ it("keeps responsibility separate from approval and reads the credit back from a
   expect(await screen.findByText(/20 % von 60,00.*mindestens 10,00/)).toBeVisible();
   await userEvent.click(await screen.findByRole("button", { name: /Gutschrift über 12,00.*freigeben/ }));
   expect(await screen.findByText("ENT-007")).toBeVisible();
-  expect(screen.getByText(/12,00.*gutgeschrieben/)).toBeVisible();
+  expect(screen.getByText(/12,00.*an das Kontosystem übergeben/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /Gutschrift.*freigeben/ })).toBeNull();
   expect(seen.filter((s) => s.endsWith("/approval"))).toHaveLength(1);
 });
@@ -133,7 +131,7 @@ it("reuses the evidence ID after a lost acknowledgement", async () => {
   expect(submitted[1]).toEqual(submitted[0]);
 });
 
-it("shows an approved credit as pending until accounting confirms posting", async () => {
+it("shows an approved credit as pending until the account system accepts it", async () => {
   serve({
     [`/api/contractd/appointment-cases/${visit.id}`]: {
       ...visit,
@@ -144,8 +142,10 @@ it("shows an approved credit as pending until accounting confirms posting", asyn
     },
   });
   open(`/terminfaelle/${visit.id}`);
-  expect(await screen.findByRole("status")).toHaveTextContent("Die Buchung im Journal steht aus.");
-  expect(screen.queryByText(/gutgeschrieben/)).toBeNull();
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Das Kontosystem hat die Gutschrift noch nicht angenommen.",
+  );
+  expect(screen.queryByText(/12,00.*übergeben/)).toBeNull();
 });
 
 it("requires the reviewer to identify a documented visit day before resolving conflicting reports", async () => {

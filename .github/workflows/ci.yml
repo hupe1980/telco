@@ -65,7 +65,7 @@ jobs:
           toolchain: "1.94"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: psql postgres://telco_owner:telco_owner@localhost:5432/telco -f deploy/postgres/init.sql
-      - run: cargo test -p contractd -p billd -p accountingd -p chargingd -p usaged -p telco-cutover
+      - run: cargo test -p contractd -p billd -p chargingd -p usaged -p telco-cutover
         env:
           TELCO_TEST_DATABASE_URL: postgres://telco_owner:telco_owner@localhost:5432/telco
           RUST_TEST_THREADS: "4"
@@ -119,7 +119,7 @@ jobs:
         run: |
           mkdir -p target/evn-proof
           TELCO_EVN_PROOF_OUT=target/evn-proof/itemisation.pdf python3 scripts/check-usage-estate.py
-          ./scripts/proof.sh --pdf-only target/evn-proof
+          ./scripts/proof.sh target/evn-proof
       - name: Restore a closed month into quarantined PostgreSQL and verify refusal paths
         run: |
           docker pull python:3.13-slim
@@ -129,8 +129,16 @@ jobs:
       - name: The edge serves the Desk and the API, and refuses the inbox
         run: |
           curl -fsS http://localhost:9400/ | grep -q '<div id="root">'
-          curl -fsS http://localhost:9400/api/billd/holds | grep -q 'invoice_email'
+          curl -fsS http://localhost:9400/api/billd/handoffs | jq -e '.connected and (.items | length == 0)'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:9400/api/billd/inbox)" = 404
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Every Desk view and the gallery in Chromium, in light, dark and more contrast
+        working-directory: web/desk
+        env:
+          TELCO_DESK: http://localhost:9400
+        run: npm ci --no-audit --no-fund && npm run check:layout -- --seeded
       - name: A headless customer follows an invoice objection through to the answer
         env:
           TELCO_SELFCARE_TOKEN: demo-portal-customer-0123456789
@@ -145,7 +153,7 @@ jobs:
         run: docker compose logs --tail 80
 
   samples:
-    name: the same bill on ${{ matrix.os }}
+    name: the same documents on ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -158,20 +166,12 @@ jobs:
           toolchain: "1.94"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo run -q -p telco-render --example samples -- --check samples
-      - name: Verify month-close file identity and evidence on Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          cargo test --locked -p telco --lib finance::month::inventory
-          cargo test --locked -p telco --test finance_month
 
   proof:
-    name: veraPDF, KoSIT and Mustang over the sample bills
+    name: veraPDF over the sample documents
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Java 17+ is on the runner; the tools are fetched and verified by the script.
-      - run: bash scripts/test-proof-cache.sh
       - run: ./scripts/proof.sh samples
 
   release-tests:

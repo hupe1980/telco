@@ -105,7 +105,7 @@ impl Declaration {
         }
         None
     }
-    fn receipt(&self, stamp: &str, issuer: &str) -> String {
+    fn receipt(&self, stamp: &str, operator: &str) -> String {
         let kind = if self.kind == "ordinary" {
             "Ordentliche Kündigung"
         } else {
@@ -117,7 +117,7 @@ impl Declaration {
             &self.requested_on
         };
         format!(
-            "{issuer}\nEingangsbestätigung der Kündigung\n\nÜber „Jetzt kündigen“ abgegeben und eingegangen: {stamp}\nBeleg: {}\nName: {}\nVertrag: {}\nArt: {kind}\nGewünschtes Vertragsende: {end}\nGrund: {}\nBestätigungsadresse: {}\n\nWir prüfen die Zuordnung und das wirksame Vertragsende. Bitte speichern Sie diesen Beleg.\n",
+            "{operator}\nEingangsbestätigung der Kündigung\n\nÜber „Jetzt kündigen“ abgegeben und eingegangen: {stamp}\nBeleg: {}\nName: {}\nVertrag: {}\nArt: {kind}\nGewünschtes Vertragsende: {end}\nGrund: {}\nBestätigungsadresse: {}\n\nWir prüfen die Zuordnung und das wirksame Vertragsende. Bitte speichern Sie diesen Beleg.\n",
             self.id, self.name, self.contract, self.reason, self.email
         )
     }
@@ -177,7 +177,7 @@ async fn submit(
         .await?;
     let receipt = d.receipt(
         &stamp.format(&Rfc3339).expect("database timestamp"),
-        &s.issuer.name,
+        &s.operator.name,
     );
     let created=sqlx::query("INSERT INTO cancellation_declarations(id,declaration,received_at,received_on,receipt) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING")
         .bind(d.id).bind(json!(d)).bind(stamp).bind(s.today()).bind(receipt).execute(&mut *tx).await?;

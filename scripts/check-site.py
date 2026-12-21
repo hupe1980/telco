@@ -116,18 +116,15 @@ def check(public):
     for name in ("review.json", "tariffs.json"):
         assets.append((ROOT / "samples/assurance" / name, public / "examples/assurance" / name))
     assets.append((site / "static/examples/assurance/report.html", public / "examples/assurance/report.html"))
-    assets.append((ROOT / "deploy/datev.example.json", public / "examples/datev.example.json"))
     for name in ("registry.json", "crm.json", "portal.json"):
         assets.append((ROOT / "samples/complaints" / name, public / "examples/complaints" / name))
     for name in ("snapshot.json", "sender.json"):
         assets.append((ROOT / "samples/dispatch" / name, public / "examples/dispatch" / name))
-    for name in ("register.json", "receipt.json", "imported.json", "EXTF_example.csv"):
-        assets.append((ROOT / "samples/finance" / name, public / "examples/finance" / name))
     assets.append((ROOT / "deploy/operator.example.toml", public / "examples/operator.example.toml"))
     for name in ("package", "register", "report", "control"):
         assets.append((ROOT / f"samples/migration/{name}.json", public / f"examples/migration-{name}.json"))
     assets.append((ROOT / "schemas/asyncapi.json", public / "schemas/asyncapi.json"))
-    for domain in ("bill", "accounting", "contract", "usage", "portal", "agent"):
+    for domain in ("bill", "contract", "usage", "portal", "agent"):
         assets.append(
             (ROOT / f"services/{domain}d/openapi.yaml", public / f"schemas/{domain}.openapi.yaml")
         )

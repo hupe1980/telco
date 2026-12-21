@@ -38,7 +38,6 @@ fn complete_and_count_preserving_substitution() {
     let (billing, mut sender) = samples();
     let good = run(&billing, &sender, 0);
     assert_eq!(good["matched_count"], 2);
-    assert_eq!(good["excluded_credit_count"], 1);
     assert_eq!(good, run(&billing, &sender, 0));
     let new_id = json!("00000000-0000-4000-8000-000000000004");
     sender["rows"][0]["bill"] = new_id.clone();

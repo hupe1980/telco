@@ -3,7 +3,8 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { contractd, ok } from "../api/client";
 import type { CustomerPage } from "../api/types";
-import { Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
+import { action, Badge, Button, Card, Empty, Loading, Page, Problem } from "../ui/bits";
+import { names } from "../ui/names";
 
 /** Start querying after two characters. */
 export const MIN_QUERY = 2;
@@ -11,14 +12,14 @@ export const MIN_QUERY = 2;
 function CustomerResult({ customer }: { customer: CustomerPage["items"][number] }) {
   const identity = (
     <span className="grid min-w-0">
-      <span className="font-medium">{customer.name || "Gelöschter Kunde"}</span>
-      <span className="text-sm text-muted">
+      <span className="font-semibold">{customer.name || "Gelöschter Kunde"}</span>
+      <span className="text-body text-text-2">
         {customer.city} · {customer.consumer ? "Verbraucher" : "Geschäftskunde"}
       </span>
     </span>
   );
   const row = "flex flex-wrap items-center justify-between gap-2 px-2 py-3";
-  const number = "rounded-full border border-line px-3 py-1 font-mono text-sm";
+  const number = "rounded-control border border-separator px-3 py-1 num text-body";
   const [account] = customer.accounts;
   if (account && customer.accounts.length === 1) {
     return (
@@ -26,7 +27,7 @@ function CustomerResult({ customer }: { customer: CustomerPage["items"][number] 
         <Link
           to="/konten/$account"
           params={{ account: account.id }}
-          className={`${row} group rounded-lg hover:bg-soft focus-visible:bg-soft`}
+          className={`${row} group rounded-control hover:bg-fill focus-visible:bg-fill`}
         >
           {identity}
           <span className={`${number} text-accent group-hover:border-accent`}>
@@ -46,7 +47,7 @@ function CustomerResult({ customer }: { customer: CustomerPage["items"][number] 
             key={account.id}
             to="/konten/$account"
             params={{ account: account.id }}
-            aria-label={`${customer.name || "Gelöschter Kunde"}, Konto ${account.number}`}
+            aria-label={names.account(customer.name, account.number)}
             className={`${number} text-accent hover:border-accent`}
           >
             {account.number} <span aria-hidden="true">→</span>
@@ -85,10 +86,7 @@ export function Konten() {
       title="Konten"
       lead="Nach Namen oder Kundennummer suchen."
       actions={
-        <Link
-          to="/neukunde"
-          className="rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-paper hover:opacity-90"
-        >
+        <Link to="/neukunde" className={action.primary}>
           Neukunde
         </Link>
       }
@@ -105,7 +103,7 @@ export function Konten() {
         <Empty>Niemand passt zu „{query}“.</Empty>
       ) : (
         <Card title={`${customers.length} Treffer${found.hasNextPage ? " angezeigt" : ""}`}>
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-separator">
             {customers.map((customer) => (
               <CustomerResult key={customer.id} customer={customer} />
             ))}

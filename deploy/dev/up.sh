@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `just dev` — the estate on this machine, for working on it.
 #
-# Postgres runs in Docker; the services and Desk run here, their logs in this
+# Postgres and konto run in Docker; the services and Desk run here, their logs in this
 # terminal, one coloured prefix each. All services start on the same test date, the dev token,
 # MCP on. Ctrl-C stops everything and keeps the database; `just db-reset` forgets it.
 # Bash 3.2 on purpose: it is the one macOS ships.
@@ -14,12 +14,12 @@ fail() { printf '%s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
 
 deploy/dev/doctor.sh --quiet || fail "fix the above, then run just dev again (just doctor re-checks)"
 
-step "Postgres on 127.0.0.1:${TELCO_DEV_PG_PORT:-55432} (Docker)"
-docker compose -f deploy/dev/compose.yaml up -d --wait postgres >/dev/null 2>&1 \
-  || { docker compose -f deploy/dev/compose.yaml logs postgres | tail -20; fail "Postgres did not become healthy"; }
+step "Postgres on 127.0.0.1:${TELCO_DEV_PG_PORT:-55432} and konto on 127.0.0.1:${TELCO_KONTO_PORT:-9409} (Docker)"
+docker compose -f deploy/dev/compose.yaml up -d --wait postgres konto >/dev/null 2>&1 \
+  || { docker compose -f deploy/dev/compose.yaml logs --tail 20; fail "Postgres or konto did not become healthy (a database from before konto: just db-reset)"; }
 
 step "building the services and CLI"
-cargo build -q -p portald -p usaged -p chargingd -p accountingd -p contractd -p billd -p telco
+cargo build -q -p portald -p usaged -p chargingd -p contractd -p billd -p telco
 drafter_key=""
 if [ -n "${AGENTD_MODEL:-}" ]; then
   cargo build -q -p agentd
@@ -37,7 +37,7 @@ prefix() { while IFS= read -r line; do printf '\e[%sm%-9s│\e[0m %s\n' "$2" "$1
 export TELCO_ENVIRONMENT=development \
   TELCO_API_KEYS="desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789" \
   TELCO_WEBHOOK_KEY=dev-webhook-key-0123456789-abcdef \
-  TELCO_CLOCK=${TELCO_CLOCK:-test:2026-10-01} TELCO_OPERATOR=deploy/operator.example.toml TELCO_MCP=on \
+  TELCO_CLOCK=${TELCO_CLOCK:-test:2026-10-01} TELCO_MCP=on \
   RUST_LOG=${RUST_LOG:-info,sqlx::postgres::notice=warn}
 secret=dev-inbox-secret-0123456789-abcdef
 database_url() { printf 'postgres://%s:%s@127.0.0.1:%s/telco' "$1" "$1" "${TELCO_DEV_PG_PORT:-55432}"; }
@@ -53,21 +53,19 @@ stop() {
 trap stop EXIT INT TERM
 
 TELCO_API_KEYS="$TELCO_API_KEYS; billd booking dev-posting-token-0123456789; bill-source billing-source dev-billing-source-0123456789; demo-support operator dev-support-operator-0123456789; fault-desk fault-desk dev-fault-desk-0123456789; ${TELCO_CUSTOMER_KEY:-}" \
-TELCO_ACCOUNTINGD_URL=http://127.0.0.1:9404 TELCO_ACCOUNTINGD_TOKEN=dev-outage-receipt-0123456789 \
+TELCO_OPERATOR=deploy/operator.example.toml \
+TELCO_BILLD_URL=http://127.0.0.1:9402 TELCO_BILLD_TOKEN=dev-outage-receipt-0123456789 \
 TELCO_LISTEN=127.0.0.1:9401 \
 TELCO_DATABASE_URL=$(database_url contractd_app) \
 TELCO_MIGRATION_URL=$(database_url contractd_owner) \
 TELCO_SUBSCRIBERS=billd=http://127.0.0.1:9402/inbox TELCO_SUBSCRIBER_BILLD_SECRET=$secret \
   target/debug/contractd > >(prefix contractd 36) 2>&1 &
 pids+=($!)
-TELCO_LISTEN=127.0.0.1:9404 \
-TELCO_API_KEYS="$TELCO_API_KEYS; billd booking dev-posting-token-0123456789; contractd outage-receipt dev-outage-receipt-0123456789; chargingd charging dev-charging-token-0123456789" \
-TELCO_DATABASE_URL=$(database_url accountingd_app) \
-TELCO_MIGRATION_URL=$(database_url accountingd_owner) \
-  target/debug/accountingd > >(prefix accountingd 34) 2>&1 &
-pids+=($!)
-TELCO_ACCOUNTING_URL=http://127.0.0.1:9404 TELCO_BOOKING_TOKEN=dev-posting-token-0123456789 \
-TELCO_API_KEYS="$TELCO_API_KEYS; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789${drafter_key}; ${TELCO_CUSTOMER_KEY:-}" \
+TELCO_CHARGING_URL=http://127.0.0.1:9405 TELCO_BOOKING_TOKEN=dev-posting-token-0123456789 \
+TELCO_HANDOFF_URL=${TELCO_HANDOFF_URL:-http://127.0.0.1:${TELCO_KONTO_PORT:-9409}/v1} \
+TELCO_HANDOFF_SECRET=${TELCO_HANDOFF_SECRET:-whsec_ZGV2LWhhbmRvZmYtc2VjcmV0LTAxMjM0NTY3ODk=} \
+TELCO_HANDOFF_TOKEN=${TELCO_HANDOFF_TOKEN:-dev-handoff-token-0123456789} \
+TELCO_API_KEYS="$TELCO_API_KEYS; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789; contractd outage-receipt dev-outage-receipt-0123456789${drafter_key}; ${TELCO_CUSTOMER_KEY:-}" \
 TELCO_LISTEN=127.0.0.1:9402 \
 TELCO_DATABASE_URL=$(database_url billd_app) \
 TELCO_MIGRATION_URL=$(database_url billd_owner) \
@@ -83,10 +81,10 @@ TELCO_VOICE_PLAN=${TELCO_VOICE_PLAN:-samples/voice/numbering.toml} \
   target/debug/usaged > >(prefix usaged 35) 2>&1 &
 pids+=($!)
 TELCO_LISTEN=127.0.0.1:9405 \
-TELCO_API_KEYS="$TELCO_API_KEYS; network charging-client dev-network-token-0123456789" \
+TELCO_API_KEYS="$TELCO_API_KEYS; network charging-client dev-network-token-0123456789; billd booking dev-posting-token-0123456789; ${TELCO_CUSTOMER_KEY:-}" \
 TELCO_DATABASE_URL=$(database_url chargingd_app) \
 TELCO_MIGRATION_URL=$(database_url chargingd_owner) \
-TELCO_ACCOUNTING_URL=http://127.0.0.1:9404 TELCO_BILLD_URL=http://127.0.0.1:9402 \
+TELCO_BILLD_URL=http://127.0.0.1:9402 \
 TELCO_PRICEBOOKS=pricebooks TELCO_CHARGING_TOKEN=dev-charging-token-0123456789 \
   target/debug/chargingd > >(prefix chargingd 32) 2>&1 &
 pids+=($!)
@@ -102,20 +100,21 @@ fi
 pids+=($!)
 
 # Readiness is on each service's operations listener: the public port + 100.
-for url in http://127.0.0.1:9503/readyz http://127.0.0.1:9504/readyz http://127.0.0.1:9501/readyz http://127.0.0.1:9502/readyz http://127.0.0.1:9505/readyz http://127.0.0.1:9506/readyz http://127.0.0.1:5179/; do
+for url in http://127.0.0.1:9503/readyz http://127.0.0.1:9501/readyz http://127.0.0.1:9502/readyz http://127.0.0.1:9505/readyz http://127.0.0.1:9506/readyz http://127.0.0.1:5179/; do
   for _ in $(seq 120); do curl -fsS -o /dev/null "$url" 2>/dev/null && break; sleep 0.25; done
   curl -fsS -o /dev/null "$url" 2>/dev/null || fail "$url did not come up — see the lines above"
 done
 
 cat <<BANNER
 
-  ${bold}telco runs.${off}  Desk ${bold}http://127.0.0.1:5179${off}   contractd :9401   billd :9402   usaged :9403   accountingd :9404   chargingd :9405   portald :9406   token dev-token-0123456789
+  ${bold}telco runs.${off}  Desk ${bold}http://127.0.0.1:5179${off}   contractd :9401   billd :9402   usaged :9403   chargingd :9405   portald :9406   konto :${TELCO_KONTO_PORT:-9409}   token dev-token-0123456789
   ${dim}probes and metrics   ${off}:9501–:9506 /livez /readyz /metrics
 
   ${dim}a year of bills      ${off}just seed
+  ${dim}konto's invoices     ${off}just invoices
   ${dim}watch the events     ${off}just listen
-  ${dim}move the clock       ${off}the Desk's Zeitreise, or PUT /clock on contractd, accountingd, chargingd, then billd
-  ${dim}stop                 ${off}Ctrl-C (the database stays; just db-reset forgets it)
+  ${dim}move the clock       ${off}the Desk's Zeitreise, or PUT /clock on contractd, chargingd, then billd
+  ${dim}stop                 ${off}Ctrl-C (Postgres and konto stay; just db-reset forgets both)
 
 BANNER
 wait

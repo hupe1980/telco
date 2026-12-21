@@ -2,6 +2,67 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.5.0 — 2026-12-21
+
+A hard cut: telco rates, explains every line and hands each closed month to the account
+system (konto 0.19 or later), which issues the invoice, keeps the account and collects the
+money. Recreate a local database with `just db-reset`.
+[Connect the account system](https://hupe1980.github.io/telco/docs/account-system/)
+
+### Added
+
+- billd hands each closed month over as signed `rated-charge@1` and `bill-section@1` events
+  (corrections, reviewed credits, compensations and used prepaid credit included) and states
+  each invoice recipient as `account-holder@1`. `GET /handoffs`, `GET /bills/{id}/handoff`
+  and `POST /handoffs/{id}/retry`; the Desk shows each handover and resends a refused one.
+- `just dev` and `just demo` start konto; `just invoices` has it issue the demo year's
+  invoices and compares every account with telco to the cent.
+- chargingd keeps the prepaid balance. A transfer with the balance's RF reference tops it up
+  by itself, a payment the account system takes back leaves it by itself, and a top-up pays
+  prepaid use only. `GET` and `PUT /prepaid/settlements`.
+- Desk: a palette on Ctrl/⌘ K, `g` plus a letter per area, `/` to search, `?` for the keys;
+  a component gallery at `/dev/gallery`; **Warum?** keeps its state in the address
+  (`?warum=1`).
+- `GET /events?subjects=…` on every feed: the history of 1 to 50 objects.
+- Dark mode for the customer portal, the verification page and the cancellation pages; the
+  browser suites check contrast and reflow on every consumer page, light and dark.
+- `just design` refreshes the shared design files; `check-design` refuses an edited copy and
+  raw colours, durations, font sizes and accessible names in components.
+
+### Changed
+
+- **Breaking:** billd needs the account system's address, sender secret and token in
+  production. In development it starts without them and handovers wait.
+- **Breaking:** a closed month is numbered `UE-…`; the invoice number is the account
+  system's. The Desk's route is `/abrechnungen/{id}`.
+- **Breaking:** problem code `ledger.unavailable` is `prepaid.unavailable`.
+- **Breaking:** the self-care kit takes its look from `stack.css` and `icons.svg`; set
+  `--accent` and `--text-on-accent` instead of `--sc-*`.
+- Consumer lines are handed over with VAT (`gross_amount`): the invoice shows the contract
+  price to the cent.
+- A migration package carries customers, contracts and the last billed month; open items,
+  bank details and number series move with the account system's import.
+- Data volumes in GB on letters, the meter and warnings; a closed month is named by its
+  month in the portal and the mailbox.
+- Every state is a word, an icon and a tint; a reply draft is marked as unchecked.
+- `agentplane` 0.66, `billing` 0.21, `sepa` 0.12, `cloudevents-kit` 0.3.
+- Contributions come under the [Platform Contributor License Agreement](CLA.md).
+
+### Removed
+
+- **Breaking:** accountingd: receivables, payments, bank import, direct debits, bank
+  details, dunning and the DATEV export.
+- **Breaking:** telco's own invoice: HTML, PDF, XRechnung and ZUGFeRD, credit notes and
+  cancellations, the TMF678 bills, `de.telco.bill.credited` and the invoice renderer in
+  `telco-render`. Letters and itemised call lists stay.
+- **Breaking:** the `telco finance` commands.
+
+### Fixed
+
+- Desk: an account's **Verlauf** shows its events again (broken since 0.3.0), each with a
+  German name.
+- `GET /billing-accounts/{id}/bills` answers in the order the months were closed.
+
 ## 0.4.0 — 2026-12-14
 
 A hard cut for bill investigation: rules explain, agentd only drafts.

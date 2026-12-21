@@ -8,8 +8,7 @@
 
 use serde::Deserialize;
 use sqlx::{FromRow, PgConnection};
-use telco_core::contract::{Salutation, Terms};
-use telco_core::document::{Address, PaymentMethod, Recipient, mask_iban};
+use telco_core::contract::Terms;
 use telco_core::period::{date_str, opt_date_str};
 use time::Date;
 use uuid::Uuid;
@@ -29,56 +28,11 @@ pub struct Account {
     pub country: String,
     pub consumer: bool,
     pub salutation: String,
-    pub payment_terms_days: i32,
     pub vat_id: Option<String>,
     pub buyer_reference: Option<String>,
     pub peppol_id: Option<String>,
     pub invoice_email: Option<String>,
-    pub payment_method: String,
-    pub mandate_reference: Option<String>,
-    pub mandate_signed_on: Option<Date>,
-    pub iban_masked: Option<String>,
     pub source_event: String,
-}
-
-impl Account {
-    /// The recipient a document prints.
-    pub fn recipient(&self) -> Recipient {
-        Recipient {
-            name: self.name.clone(),
-            address: Address {
-                street: self.street.clone(),
-                postcode: self.postcode.clone(),
-                city: self.city.clone(),
-                country: self.country.clone(),
-            },
-            consumer: self.consumer,
-            salutation: Salutation::parse(&self.salutation).unwrap_or_default(),
-            customer_number: self.customer_number.clone(),
-            vat_id: self.vat_id.clone(),
-            buyer_reference: self.buyer_reference.clone(),
-            email: self.invoice_email.clone(),
-        }
-    }
-
-    /// How the account pays, with the masked IBAN.
-    pub fn payment(&self) -> PaymentMethod {
-        match (
-            self.payment_method.as_str(),
-            &self.mandate_reference,
-            self.mandate_signed_on,
-            &self.iban_masked,
-        ) {
-            ("direct-debit", Some(mandate), Some(signed_on), Some(iban)) => {
-                PaymentMethod::DirectDebit {
-                    mandate: mandate.clone(),
-                    signed_on,
-                    iban: iban.clone(),
-                }
-            }
-            _ => PaymentMethod::Transfer,
-        }
-    }
 }
 
 /// A contract as billd holds it.
@@ -140,16 +94,10 @@ struct AccountRead {
     /// The customer number as the source prints it (`KD-000001`).
     number: String,
     customer_id: Uuid,
-    payment_terms_days: i32,
     vat_id: Option<String>,
     buyer_reference: Option<String>,
     peppol_id: Option<String>,
     invoice_email: Option<String>,
-    payment_method: String,
-    mandate_reference: Option<String>,
-    #[serde(default, with = "opt_date_str")]
-    mandate_signed_on: Option<Date>,
-    iban: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -357,17 +305,12 @@ async fn customer(
     .bind(event)
     .execute(&mut *tx)
     .await?;
-    // The erasure cleared the accounts' payment details and invoice address at the
-    // source too; sealed bills keep what they printed.
+    // The erasure cleared the invoice address at the source too.
     if c.erased_on.is_some() {
-        sqlx::query(
-            "UPDATE accounts SET invoice_email = NULL, payment_method = 'transfer',
-                mandate_reference = NULL, mandate_signed_on = NULL, iban_masked = NULL
-             WHERE customer_id = $1",
-        )
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("UPDATE accounts SET invoice_email = NULL WHERE customer_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
     }
     Ok(true)
 }
@@ -390,25 +333,18 @@ async fn account(
     else {
         return Ok(false);
     };
-    // Whatever the source sends, billd keeps no more than the bill prints.
-    let iban = a.iban.as_deref().map(mask_iban);
     sqlx::query(
         "INSERT INTO accounts (id, customer_number, customer_id, name, street, postcode, city,
-            country, consumer, salutation, payment_terms_days, vat_id, buyer_reference,
-            peppol_id, invoice_email, payment_method, mandate_reference, mandate_signed_on,
-            iban_masked, source_event)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                 $18, $19, $20)
+            country, consumer, salutation, vat_id, buyer_reference, peppol_id, invoice_email,
+            source_event)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (id) DO UPDATE SET customer_number = EXCLUDED.customer_number,
             customer_id = EXCLUDED.customer_id, name = EXCLUDED.name,
             street = EXCLUDED.street, postcode = EXCLUDED.postcode, city = EXCLUDED.city,
             country = EXCLUDED.country, consumer = EXCLUDED.consumer,
-            salutation = EXCLUDED.salutation, payment_terms_days = EXCLUDED.payment_terms_days,
+            salutation = EXCLUDED.salutation,
             vat_id = EXCLUDED.vat_id, buyer_reference = EXCLUDED.buyer_reference,
             peppol_id = EXCLUDED.peppol_id, invoice_email = EXCLUDED.invoice_email,
-            payment_method = EXCLUDED.payment_method,
-            mandate_reference = EXCLUDED.mandate_reference,
-            mandate_signed_on = EXCLUDED.mandate_signed_on, iban_masked = EXCLUDED.iban_masked,
             source_event = EXCLUDED.source_event",
     )
     .bind(a.id)
@@ -421,15 +357,10 @@ async fn account(
     .bind(&c.country)
     .bind(c.consumer)
     .bind(&c.salutation)
-    .bind(a.payment_terms_days)
     .bind(&a.vat_id)
     .bind(&a.buyer_reference)
     .bind(&a.peppol_id)
     .bind(&a.invoice_email)
-    .bind(&a.payment_method)
-    .bind(&a.mandate_reference)
-    .bind(a.mandate_signed_on)
-    .bind(&iban)
     .bind(event)
     .execute(&mut *tx)
     .await?;

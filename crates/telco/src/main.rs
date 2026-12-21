@@ -1,6 +1,6 @@
 //! Command-line entry point for the telecom billing toolkit.
 
-use telco::{complaints, dispatch, evidence, finance, migration};
+use telco::{complaints, dispatch, evidence, migration};
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -45,7 +45,7 @@ enum Command {
         #[command(subcommand)]
         command: complaints::Command,
     },
-    /// Compare sealed invoices with independent sender receipts offline.
+    /// Compare sealed bills with independent sender receipts offline.
     Dispatch {
         #[command(subcommand)]
         command: dispatch::Command,
@@ -54,11 +54,6 @@ enum Command {
     Evidence {
         #[command(subcommand)]
         command: evidence::Command,
-    },
-    /// Find issued finance exports and reconcile imported turnover.
-    Finance {
-        #[command(subcommand)]
-        command: finance::Command,
     },
     /// Validate a legacy snapshot or rehearse billing offline.
     Migration {
@@ -70,7 +65,7 @@ enum Command {
         #[command(subcommand)]
         command: PriceCommand,
     },
-    /// Write a sealed invoice's rating fixture to stdout.
+    /// Write a sealed bill's rating fixture to stdout.
     Export {
         /// Invoice number or UUID.
         bill: String,
@@ -85,13 +80,6 @@ enum Command {
         /// billd's base URL.
         #[arg(long, default_value = "http://127.0.0.1:9402", env = "TELCO_BILLD")]
         billd: String,
-        /// accountingd's base URL.
-        #[arg(
-            long,
-            default_value = "http://127.0.0.1:9404",
-            env = "TELCO_ACCOUNTING_URL"
-        )]
-        accountingd: String,
         /// Usage service used by the reference estate.
         #[arg(
             long,
@@ -312,12 +300,10 @@ fn main() -> ExitCode {
         Command::Evidence { command } => evidence::run(command),
         Command::Complaints { command } => complaints::run(&command),
         Command::Dispatch { command } => dispatch::run(command),
-        Command::Finance { command } => finance::run(command),
         Command::Migration { command } => migration::run(command),
         Command::Demo {
             contractd,
             billd,
-            accountingd,
             chargingd,
             usaged,
             token,
@@ -328,15 +314,11 @@ fn main() -> ExitCode {
             let chargingd = cli.edge.as_deref().map_or(chargingd, |edge| {
                 format!("{}/api/chargingd", edge.trim_end_matches('/'))
             });
-            let accountingd = cli.edge.as_deref().map_or(accountingd, |edge| {
-                format!("{}/api/accountingd", edge.trim_end_matches('/'))
-            });
             let (contractd, billd) = through(cli.edge.as_deref(), contractd, billd);
             demo(
                 telco::demo::Target {
                     contractd,
                     billd,
-                    accountingd,
                     chargingd,
                     usaged: Some(usaged),
                     token: token.unwrap_or_default(),
@@ -624,7 +606,7 @@ fn demo(target: telco::demo::Target, style: Style) -> ExitCode {
     let Some(rt) = runtime() else {
         return ExitCode::from(EXIT_FAILED);
     };
-    eprintln!("{}", style.dim("Ein Jahr wird gespielt: drei Kunden, ein Tarifwechsel, Verbrauch, ein Storno, ein Vertragsende …"));
+    eprintln!("{}", style.dim("Ein Jahr wird gespielt: vier Kunden, ein Tarifwechsel, Verbrauch, ein Vertragsende, eine Behörde …"));
     match rt.block_on(telco::demo::run(target)) {
         Err(why) => {
             eprintln!("{} {why}", style.bad("✗"));
@@ -751,7 +733,7 @@ fn why(
     if let Some(n) = line {
         explained.lines.retain(|l| l.line == n);
         if explained.lines.is_empty() {
-            eprintln!("{} Rechnung {bill} hat keine Zeile {n}", style.bad("✗"));
+            eprintln!("{} Abrechnung {bill} hat keine Zeile {n}", style.bad("✗"));
             return ExitCode::from(EXIT_FAILED);
         }
     }
@@ -762,7 +744,7 @@ fn why(
         );
         return ExitCode::SUCCESS;
     }
-    println!("{}", style.dim(&format!("Rechnung {}", explained.number)));
+    println!("{}", style.dim(&format!("Abrechnung {}", explained.number)));
     for l in &explained.lines {
         let amount = l
             .amount

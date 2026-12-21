@@ -10,7 +10,7 @@ import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import recovery_finance as finance
+import recovery_handover as handover
 import recovery_privacy as privacy
 from recovery_estate import Estate, EstateError, resolve_image
 
@@ -35,17 +35,17 @@ ACTIONS = {
     "setup": ("Betrieb", "Docker und die lokalen Dienst- und Hilfsimages prüfen."),
     "checkpoint": (
         "Betrieb",
-        "Quelle anhalten und gesicherten Buchungsstand erneut aufnehmen.",
+        "Quelle anhalten und gesicherten Abrechnungsstand erneut aufnehmen.",
     ),
     "isolation": ("Betrieb", "Getrennte, leere Zielinstanz und Netzsperre prüfen."),
     "restore": ("Betrieb", "Archiv, freien Speicher und PostgreSQL-Version prüfen."),
-    "finance.original": (
-        "Finanzen",
-        "Originaldateien, Belegnummern und Journal gegen den Kontrollstand prüfen.",
+    "months.original": (
+        "Abrechnung",
+        "Abgeschlossene Monate, Nummern und Übergaben gegen den Kontrollstand prüfen.",
     ),
-    "finance.delivery": (
-        "Finanzen",
-        "Zustellauftrag und unabhängige Buchungsquittung abgleichen.",
+    "handover.delivery": (
+        "Abrechnung",
+        "Offene Übergabe mit dem Eingang im Kontosystem abgleichen.",
     ),
     "receipts": (
         "Betrieb",
@@ -65,7 +65,7 @@ ACTIONS = {
     ),
     "refusals": (
         "Betrieb",
-        "Ablehnung beschädigter Originale und unvollständiger Kontrollen prüfen.",
+        "Ablehnung beschädigter Monate und unvollständiger Kontrollen prüfen.",
     ),
     "cleanup": (
         "Betrieb",
@@ -159,27 +159,27 @@ def rehearse(args, report):
         source.start()
         report["stage"] = "privacy.before"
         fixture = privacy.seed(source)
-        report["stage"] = "finance.original"
-        pending = finance.prepare_finance(source, fixture)
+        report["stage"] = "months.original"
+        pending = handover.prepare(source, fixture)
         report["stage"] = "privacy.before"
         privacy.verify_checkpoint(source, fixture)
         source.stop_workers()
         report["stage"] = "checkpoint"
-        finance.hold_finance_ack(source, pending)
-        checkpoint = finance.finance_controls(source)
+        handover.lose_answer(source, pending)
+        checkpoint = handover.controls(source)
         report["checkpoint_at"] = now()
         point = time.monotonic()
         archive = source.dump()
         report["checkpoint"] = {
             "archive_sha256": archive.sha256,
             "postgres_image_id": archive.pg_image,
-            "finance_sha256": digest(checkpoint),
-            "invoices": checkpoint["bills"],
-            "journal_rows": checkpoint["journal_rows"],
-            "pending_bookings": len(checkpoint["pending"]),
+            "billing_sha256": digest(checkpoint),
+            "closed_months": checkpoint["closed"],
+            "handovers": checkpoint["handed_over"],
+            "pending_handovers": len(checkpoint["pending"]),
         }
         print(
-            "Sicherung erstellt. Spätere Buchungs- und Datenschutzquittungen erfassen …",
+            "Sicherung erstellt. Spätere Übergabe- und Datenschutzquittungen erfassen …",
             file=sys.stderr,
         )
         scope = digest(
@@ -190,9 +190,9 @@ def rehearse(args, report):
         expect_refusal(lambda: source.restore(archive), "target-identity")
         source.start(account=fixture["account"], day=privacy.CHECKPOINT_DAY)
 
-        report["stage"] = "finance.delivery"
-        confirmed = finance.replay_finance(source, checkpoint)
-        receipts = [{"seq": 1, "kind": "finance", "result": confirmed}]
+        report["stage"] = "handover.delivery"
+        confirmed = handover.replay(source, checkpoint)
+        receipts = [{"seq": 1, "kind": "handover", "result": confirmed}]
         report["stage"] = "privacy.after"
         for decision in privacy.decisions(fixture):
             privacy.apply(source, fixture, decision)
@@ -216,7 +216,7 @@ def rehearse(args, report):
             report["_started"] = started
             report["stage"] = "isolation"
             print(
-                f"Wiederherstellung {attempt}: Ziel isolieren, Originale und Quittungen prüfen …",
+                f"Wiederherstellung {attempt}: Ziel isolieren, Monate und Quittungen prüfen …",
                 file=sys.stderr,
             )
             with estate(alias) as target:
@@ -226,9 +226,9 @@ def rehearse(args, report):
                 report["stage"] = "isolation"
                 expect_refusal(lambda: target.restore(archive), "target-occupied")
                 mark(report, "isolation", [run_id, alias, scope])
-                report["stage"] = "finance.original"
-                same(finance.finance_controls(target), checkpoint)
-                mark(report, "finance.original", checkpoint)
+                report["stage"] = "months.original"
+                same(handover.controls(target), checkpoint)
+                mark(report, "months.original", checkpoint)
                 report["stage"] = "receipts"
                 check_receipts(scope, receipts, high_water)
                 mark(report, "receipts", high_water)
@@ -236,9 +236,9 @@ def rehearse(args, report):
                 report["stage"] = "privacy.before"
                 privacy.verify_checkpoint(target, fixture)
                 mark(report, "privacy.before", scope)
-                report["stage"] = "finance.delivery"
-                same(finance.replay_finance(target, checkpoint), receipts[0]["result"])
-                mark(report, "finance.delivery", confirmed)
+                report["stage"] = "handover.delivery"
+                same(handover.replay(target, checkpoint), receipts[0]["result"])
+                mark(report, "handover.delivery", confirmed)
                 report["stage"] = "privacy.after"
                 for row in receipts[1:]:
                     privacy.apply(target, fixture, row["decision"])
@@ -261,14 +261,14 @@ def rehearse(args, report):
             # Damage only a third disposable restore, after the two positive runs.
             report["stage"] = "refusals"
             print(
-                "Fehlerproben mit beschädigtem Beleg und fehlenden Quittungen …",
+                "Fehlerproben mit beschädigtem Monat und fehlenden Quittungen …",
                 file=sys.stderr,
             )
             with estate(report["targets"][-1]) as damaged:
                 damaged.restore(archive)
-                finance.corrupt_original(damaged)
+                handover.corrupt_month(damaged)
                 expect_refusal(
-                    lambda: finance.finance_controls(damaged), "finance.original"
+                    lambda: handover.controls(damaged), "months.original"
                 )
             expect_refusal(
                 lambda: check_receipts(scope, receipts[:-1], high_water), "receipts"
@@ -340,7 +340,7 @@ def main():
     except (Exception, KeyboardInterrupt) as err:  # noqa: BLE001 -- only allowlisted diagnostics may leave the drill.
         if (started := report.pop("_started", None)) is not None:
             report["elapsed_seconds"].append(duration(started))
-        known_refusal = isinstance(err, EstateError) and str(err) in ACTIONS
+        known_refusal = isinstance(err, (EstateError, ValueError)) and str(err) in ACTIONS
         if known_refusal:
             report["stage"] = str(err)
         status = "fail" if known_refusal or isinstance(err, ValueError) else "unknown"

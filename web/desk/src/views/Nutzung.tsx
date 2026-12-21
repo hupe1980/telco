@@ -26,23 +26,23 @@ function Batch({ batch }: { batch: Summary }) {
   });
   return (
     <Card title={batch.source}>
-      <p className="text-sm text-muted">
+      <p className="text-body text-text-2">
         {date(batch.received_on)} · Nummernplan {batch.plan}
       </p>
-      <p className="break-all font-mono text-xs text-muted">Import {batch.id}</p>
+      <p className="break-all num text-callout text-text-2">Import {batch.id}</p>
       <dl className="my-3 flex flex-wrap gap-4">
         {Object.entries(statuses).map(([key, label]) =>
           batch.counts[key] ? (
             <div key={key}>
-              <dt className="text-sm">{label}</dt>
-              <dd className="font-mono">{batch.counts[key]}</dd>
+              <dt className="text-body">{label}</dt>
+              <dd className="num">{batch.counts[key]}</dd>
             </div>
           ) : null,
         )}
       </dl>
       <button
         type="button"
-        className="rounded-full border border-line px-4 py-2"
+        className="rounded-control border border-control-edge bg-surface-raised px-3.5 py-1.5 text-headline hover:bg-fill"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >

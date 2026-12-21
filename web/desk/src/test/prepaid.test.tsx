@@ -6,7 +6,7 @@ import { Guthaben } from "../views/Guthaben";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("uses the settled receipt ID and distinguishes a requested release from confirmation", async () => {
+it("enters a payment once and distinguishes a requested release from confirmation", async () => {
   const account = "00000000-0000-4000-8000-000000000041";
   const writes: unknown[] = [];
   vi.stubGlobal("fetch", async (req: Request) => {
@@ -33,16 +33,18 @@ it("uses the settled receipt ID and distinguishes a requested release from confi
   );
   const user = userEvent.setup();
   expect(await screen.findByText(/Netzauftrag · Freigabe · Bestätigung ausstehend/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Guthaben und Buchungen ansehen" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Guthabenauszug ansehen" })).toHaveAttribute(
     "href",
-    `/api/accountingd/prepaid/wallets/${account}/html`,
+    `/api/chargingd/prepaid/wallets/${account}/html`,
   );
-  await user.click(screen.getByText("Gebuchten Zahlungseingang zuordnen"));
-  expect(screen.getByRole("button", { name: "Aufladung buchen" })).toBeDisabled();
-  await user.type(screen.getByLabelText("Beleg-ID aus der Zahlungsprüfung"), "booked-receipt");
-  await user.click(screen.getByRole("button", { name: "Aufladung buchen" }));
-  await screen.findByText("Aufladung gebucht.");
-  expect(writes).toEqual([{ account, receipt: "booked-receipt" }]);
+  await user.click(screen.getByText("Aufladung erfassen"));
+  expect(screen.getByRole("button", { name: "Aufladen" })).toBeDisabled();
+  await user.type(screen.getByLabelText("Zahlung (Kennung im Kontosystem)"), "za-4711");
+  await user.type(screen.getByLabelText("Betrag in Euro"), "6,00");
+  expect(screen.getByLabelText("Eingegangen am")).toHaveValue("2026-11-04");
+  await user.click(screen.getByRole("button", { name: /6,00.*aufladen/ }));
+  await screen.findByText("Aufladung erfasst.");
+  expect(writes).toEqual([{ account, payment: "za-4711", amount_cents: 600, date: "2026-11-04" }]);
   expect(screen.getByText(/21,00/)).toBeVisible();
   await user.click(screen.getByText("Monatslimit ändern"));
   await user.type(screen.getByLabelText("Neues Monatslimit in Euro"), "4,99");
@@ -59,13 +61,13 @@ it("uses the settled receipt ID and distinguishes a requested release from confi
   });
 });
 
-it("closes the displayed shortfall using the review identity and the accounting date", async () => {
+it("closes the displayed shortfall using the review identity and the business date", async () => {
   const account = "00000000-0000-4000-8000-000000000041";
   const review = "00000000-0000-4000-8000-000000000099";
   const writes: unknown[] = [];
   vi.stubGlobal("fetch", async (req: Request) => {
     if (req.method === "POST") {
-      expect(new URL(req.url).pathname).toBe("/api/accountingd/prepaid/shortfall-resolutions");
+      expect(new URL(req.url).pathname).toBe("/api/chargingd/prepaid/shortfall-resolutions");
       writes.push(await req.json());
       return Response.json({});
     }

@@ -16,7 +16,7 @@ pub async fn create(
     Body(n): Body<Signup>,
 ) -> Result<Response, Problem> {
     let probe = n.probe;
-    let o = signup::signup(&s.pool, s.today(), &s.issuer, &caller.name, n).await?;
+    let o = signup::signup(&s.pool, s.today(), &caller.name, n).await?;
     let status = if o.replayed || probe {
         StatusCode::OK
     } else {

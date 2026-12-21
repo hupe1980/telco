@@ -8,9 +8,8 @@ import { Badge, Card, Problem } from "../ui/bits";
 type Comparison = paths["/bills/{id}/comparison"]["get"]["responses"]["200"]["content"]["application/json"];
 
 const refusal: Record<string, string> = {
-  first: "Es gibt keine Rechnung für den direkten Vormonat.",
-  cancelled: "Eine der beiden Rechnungen wurde storniert.",
-  basis: "Die Rechnungen verwenden unterschiedliche Preisgrundlagen.",
+  first: "Für den direkten Vormonat gibt es keine Abrechnung.",
+  basis: "Die Abrechnungen verwenden unterschiedliche Preisgrundlagen.",
   retention: "Ein Prüffall ist nicht mehr aufbewahrt.",
   size: "Mehr als 32 Tarifpositionen haben sich geändert.",
   totals: "Die Positionen und die versiegelten Summen stimmen nicht überein.",
@@ -27,7 +26,7 @@ function Totals({ c }: { c: Comparison }) {
       : [["Umsatzsteuer", eur(totals.additional_vat_delta, true)]]),
   ];
   return (
-    <table className="w-full table-fixed text-sm tabular-nums [overflow-wrap:anywhere]">
+    <table className="w-full table-fixed text-body tabular-nums [overflow-wrap:anywhere]">
       <caption className="pb-2 text-left font-semibold">Bruttodifferenz {eur(c.gross_delta, true)}</caption>
       <tbody>
         {rows.map(([label, amount]) => (
@@ -40,7 +39,7 @@ function Totals({ c }: { c: Comparison }) {
         ))}
       </tbody>
       <tfoot>
-        <tr className="border-t border-line">
+        <tr className="border-t border-separator">
           <th scope="row" className="pt-1 text-left">
             Aktuell brutto
           </th>
@@ -62,7 +61,7 @@ export function BillComparison({ id }: { id: string }) {
   const c = query.data;
   return (
     <Card title="Änderung zum Vormonat">
-      <div className="grid gap-3 text-sm" aria-live="polite">
+      <div className="grid gap-3 text-body" aria-live="polite">
         {query.error ? (
           <Problem error={query.error} />
         ) : !c ? null : c.refusal ? (
@@ -80,14 +79,14 @@ export function BillComparison({ id }: { id: string }) {
               <ul className="space-y-3">
                 {c.changes.map((row) => (
                   <li key={`${row.old_lines}/${row.new_lines}`}>
-                    <p className="font-medium">
+                    <p className="font-semibold">
                       {row.label} · {eur(row.delta, true)}
                     </p>
-                    <p className="text-muted">
+                    <p className="text-text-2">
                       {eur(row.before)} → {eur(row.after)} ({c.prices === "net" ? "netto" : "brutto"})
                     </p>
                     <p className="mt-1">
-                      <Badge tone={row.cause === "open" ? "warn" : "ok"}>
+                      <Badge tone={row.cause === "open" ? "info" : "done"}>
                         {row.cause === "open" ? "Ursache offen" : "belegt"}
                       </Badge>{" "}
                       {row.why}
@@ -97,9 +96,9 @@ export function BillComparison({ id }: { id: string }) {
               </ul>
             )}
             {c.previous && (
-              <p className="text-muted">
+              <p className="text-text-2">
                 Verglichen mit{" "}
-                <Link className="underline" to="/rechnungen/$bill" params={{ bill: c.previous }}>
+                <Link className="underline" to="/abrechnungen/$bill" params={{ bill: c.previous }}>
                   {c.previous_number}
                 </Link>
               </p>

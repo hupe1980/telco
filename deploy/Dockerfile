@@ -20,8 +20,8 @@ ENV RUSTUP_TOOLCHAIN=${RUST_VERSION}
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p portald -p usaged -p chargingd -p accountingd -p contractd -p billd -p telco --bins \
- && for bin in contractd billd accountingd chargingd usaged portald telco; do install -D "target/release/$bin" "/out/$bin"; done
+    cargo build --release --locked -p portald -p usaged -p chargingd -p contractd -p billd -p telco --bins \
+ && for bin in contractd billd chargingd usaged portald telco; do install -D "target/release/$bin" "/out/$bin"; done
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 LABEL org.opencontainers.image.source="https://github.com/hupe1980/telco" \
@@ -35,4 +35,4 @@ COPY samples/voice/numbering.toml samples/voice/numbering.toml
 COPY deploy/operator.example.toml deploy/operator.example.toml
 ENV LOG_FORMAT=json
 USER nonroot
-EXPOSE 9401 9402 9403 9404 9405 9406 9501 9502 9503 9504 9505 9506
+EXPOSE 9401 9402 9403 9405 9406 9501 9502 9503 9505 9506

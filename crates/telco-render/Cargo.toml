@@ -1,9 +1,9 @@
 [package]
 name         = "telco-render"
-description  = "Renders telco bills and letters as accessible HTML, PDF/UA-1 and PDF/A-3b via Typst, and EN 16931 e-invoices (XRechnung, ZUGFeRD)."
+description  = "Renders telco's letters and call itemisations as accessible HTML, PDF/UA-1 and PDF/A-3b via Typst."
 readme       = "README.md"
 include      = ["/src", "/templates", "/README.md", "/LICENSE-*"]
-keywords     = ["e-invoice", "xrechnung", "zugferd", "pdf-ua", "telecom"]
+keywords     = ["pdf-ua", "typst", "accessibility", "letter", "telecom"]
 categories   = ["finance", "template-engine"]
 version.workspace      = true
 authors.workspace      = true
@@ -20,17 +20,13 @@ typst           = { workspace = true }
 typst-layout    = { workspace = true }
 typst-pdf       = { workspace = true }
 typst-assets    = { workspace = true }
-en16931         = { workspace = true }
-en16931-formats = { workspace = true }
 qrcodegen       = { workspace = true }
-rust_decimal    = { workspace = true }
 serde           = { workspace = true }
 serde_json      = { workspace = true }
 time            = { workspace = true }
 
 [dev-dependencies]
 sha2 = { workspace = true }
-sepa = { workspace = true }
 
 [lints]
 workspace = true

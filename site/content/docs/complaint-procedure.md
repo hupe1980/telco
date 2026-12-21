@@ -1,6 +1,6 @@
 +++
 title = "Prepare a complaint procedure"
-description = "Review complaint coverage across case owners, calculate four average handling times and prepare a German HTML draft."
+description = "Review complaint coverage across case owners, calculate the four average handling times § 67 TKG asks for, and prepare a German HTML draft to publish."
 weight = 99
 
 [extra]

@@ -45,6 +45,10 @@ async fn customer_pages_reach_equal_names_across_the_boundary() {
 }
 
 #[tokio::test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one story, told in order: search, timeline, books, holds"
+)]
 async fn search_contracts_timeline_holds_and_books() {
     let c = ctx!(date!(2026 - 10 - 01));
     let (customer, account, contract) = c.signup().await;
@@ -103,6 +107,16 @@ async fn search_contracts_timeline_holds_and_books() {
             .all(|e| subjects.split(',').any(|s| e["subject"] == s)),
         "{feed}"
     );
+    // The same history by subject, selected in the database: what the Desk asks for.
+    let (s, by_subject) = c
+        .call(
+            "GET",
+            &format!("/events?subjects={subjects}&limit=500"),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{by_subject}");
+    assert_eq!(by_subject["events"], feed["events"]);
     // Books: plans with their regular month, golden tests run now; the diff of a book
     // against itself changes nothing.
     let (s, book) = c
@@ -164,7 +178,7 @@ async fn every_open_hold_is_listed_with_its_customer_and_fix() {
         Some(json!({ "approved_on": "2026-10-01" })),
     )
     .await;
-    let (_, sub) = c.call("POST", &format!("/contracts/{k}/subscriptions"), Some(json!({ "product": "Glasfaser", "plan": "business-fibre", "book_version": "example-business@2026-11" }))).await;
+    let (_, sub) = c.call("POST", &format!("/contracts/{k}/subscriptions"), Some(json!({ "product": "Glasfaser", "plan": "business-fibre", "book_version": "missing@1" }))).await;
     let sid = sub["id"].as_str().unwrap();
     c.call(
         "POST",
@@ -177,7 +191,7 @@ async fn every_open_hold_is_listed_with_its_customer_and_fix() {
     let h = &holds["items"][0];
     assert_eq!(h["name"], "Amt Musterstadt", "{holds}");
     assert!(h["customer_number"].as_str().unwrap().starts_with("KD-"));
-    assert_eq!(h["fix"]["field"], "invoice_email");
+    assert_eq!(h["fix"]["field"], "book_version");
     // Same-day holds cross the historical 500-row ceiling. Each account-month stays reachable.
     sqlx::query("INSERT INTO facts(subject, kind, business_date, data, actor)
         SELECT $1, 'bill-held', DATE '2026-10-05',
@@ -202,5 +216,18 @@ async fn every_open_hold_is_listed_with_its_customer_and_fix() {
         url = format!("/holds?after={next}");
     }
     assert_eq!(seen.len(), 550);
+    c.finish().await;
+}
+
+/// A list the feed cannot select by is refused, not read as "everything".
+#[tokio::test]
+async fn an_empty_or_overlong_subject_list_is_refused() {
+    let c = ctx!(date!(2026 - 10 - 01));
+    for bad in ["", "contract/a,,contract/b", &["x"; 51].join(",")] {
+        let (s, _) = c
+            .call("GET", &format!("/events?subjects={bad}"), None)
+            .await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
     c.finish().await;
 }

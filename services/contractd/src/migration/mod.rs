@@ -8,11 +8,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use std::collections::BTreeMap;
-use telco_core::{contract::Transition, document::Issuer};
+use telco_core::contract::Transition;
 use telco_events::{contract as event_contract, subscription};
 use telco_service::facts::{Change, Payload, record};
 use time::Date;
-use types::{AccountData, Contract, ContractData, Mandate, Source, Subscription};
+use types::{AccountData, Contract, ContractData, Source, Subscription};
 use uuid::Uuid;
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -36,13 +36,12 @@ pub fn validate_live(package: &Value) -> Result<(), Error> {
 /// to fail; the commit path repeats the target check under a write lock.
 pub async fn preflight(
     pool: &PgPool,
-    issuer: &Issuer,
     today: Date,
     package: &Value,
     digest: &str,
 ) -> Result<(), Error> {
     let source = Source::parse(package)?;
-    ready(&source, issuer, today, digest)?;
+    ready(&source, today, digest)?;
     let hash = Sha256::digest(serde_json::to_vec(package)?);
     let existing: Option<(String, Vec<u8>)> =
         sqlx::query_as("SELECT digest,content_hash FROM migration_receipts WHERE singleton")
@@ -65,7 +64,7 @@ pub async fn preflight(
     Ok(())
 }
 
-fn ready(source: &Source, issuer: &Issuer, today: Date, digest: &str) -> Result<(), Error> {
+fn ready(source: &Source, today: Date, digest: &str) -> Result<(), Error> {
     if today < source.cutover_on
         || !digest.strip_prefix("sha256:").is_some_and(|d| {
             d.len() == 64
@@ -75,25 +74,11 @@ fn ready(source: &Source, issuer: &Issuer, today: Date, digest: &str) -> Result<
     {
         return Err("Stichtag oder Paketprüfsumme ungültig.".into());
     }
-    let mandates: BTreeMap<_, _> = source.mandates.iter().map(|m| (&m.id, m)).collect();
     for a in &source.accounts {
-        let live = &a.live;
-        live.new_account(Uuid::nil(), &mandates)
-            .check_payment(issuer)
-            .map_err(|e| e.code())?;
-        if live.invoice_email.as_ref().is_some_and(|mail| {
-            let mut p = mail.split('@');
-            let a = p.next().unwrap_or_default();
-            let d = p.next().unwrap_or_default();
-            a.is_empty()
-                || p.next().is_some()
-                || !d
-                    .split_once('.')
-                    .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
-                || mail.chars().any(char::is_whitespace)
-        }) {
-            return Err("Rechnungsadresse ungültig.".into());
-        }
+        a.live
+            .new_account(Uuid::nil())
+            .check()
+            .map_err(|_| "Rechnungsadresse ungültig.")?;
     }
     Ok(())
 }
@@ -103,15 +88,14 @@ fn ready(source: &Source, issuer: &Issuer, today: Date, digest: &str) -> Result<
 /// commit together. A conflicting import cannot claim the same estate.
 pub async fn apply(
     pool: &PgPool,
-    issuer: &Issuer,
     today: Date,
     package: &Value,
     digest: &str,
 ) -> Result<Mapping, Error> {
     let source = Source::parse(package)?;
-    ready(&source, issuer, today, digest)?;
+    ready(&source, today, digest)?;
     let hash = Sha256::digest(serde_json::to_vec(package)?);
-    import(pool, issuer, today, source, digest, hash.as_slice())
+    import(pool, today, source, digest, hash.as_slice())
         .await
         .map_err(|e| {
             if e.is::<sqlx::Error>() {
@@ -124,7 +108,6 @@ pub async fn apply(
 
 async fn import(
     pool: &PgPool,
-    issuer: &Issuer,
     today: Date,
     source: Source,
     digest: &str,
@@ -162,25 +145,15 @@ async fn import(
             .map_err(|e| e.code())?;
         mapping.customers.insert(c.id, customer.id);
     }
-    let mandates: BTreeMap<_, _> = source.mandates.iter().map(|m| (&m.id, m)).collect();
     let mut owners = BTreeMap::new();
     for a in source.accounts {
         let customer = mapping.customers[&a.customer];
-        let account = store::create_account_in(
-            &mut tx,
-            today,
-            "migration",
-            issuer,
-            a.live.new_account(customer, &mandates),
-        )
-        .await
-        .map_err(|e| e.code())?;
+        let account =
+            store::create_account_in(&mut tx, today, "migration", a.live.new_account(customer))
+                .await
+                .map_err(|e| e.code())?;
         owners.insert(a.id.clone(), customer);
         mapping.accounts.insert(a.id, account.id);
-    }
-    for m in &source.mandates {
-        sqlx::query("INSERT INTO migration_mandates(source_id,account,reference,signed_on,sequence) VALUES($1,$2,$3,$4,$5)")
-            .bind(&m.id).bind(mapping.accounts[&m.account]).bind(&m.reference).bind(m.signed_on).bind(&m.sequence).execute(&mut *tx).await?;
     }
     for c in &source.contracts {
         let id = create_contract(
@@ -230,24 +203,14 @@ async fn import(
 }
 
 impl AccountData {
-    fn new_account(
-        &self,
-        customer: Uuid,
-        mandates: &BTreeMap<&String, &Mandate>,
-    ) -> store::NewAccount {
-        let selected = self.mandate.as_ref().and_then(|id| mandates.get(id));
+    fn new_account(&self, customer: Uuid) -> store::NewAccount {
         store::NewAccount {
             customer,
             parent: None,
-            payment_terms_days: Some(self.payment_terms_days),
             vat_id: self.vat_id.clone(),
             buyer_reference: self.buyer_reference.clone(),
             peppol_id: self.peppol_id.clone(),
             invoice_email: self.invoice_email.clone(),
-            payment_method: self.payment_method,
-            mandate_reference: selected.map(|m| m.reference.clone()),
-            mandate_signed_on: selected.map(|m| m.signed_on),
-            iban: self.iban.clone(),
         }
     }
 }

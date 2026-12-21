@@ -9,8 +9,8 @@ const labels = {
   proposed: "Gutschrift vorgeschlagen",
   external: "Einzelfallprüfung beim Anbieter",
   zero: "Keine Gutschrift",
-  pending: "Gutschrift freigegeben – Buchung steht aus",
-  posted: "Gebucht",
+  pending: "Gutschrift freigegeben – noch nicht auf Ihrem Kundenkonto",
+  posted: "An Ihr Kundenkonto übergeben",
 };
 
 export function outageCase(subscription, incident) {
@@ -58,7 +58,7 @@ export function outageCase(subscription, incident) {
       loaded = true;
       const stateLabel =
         item.booking_status === "unavailable"
-          ? "Gutschrift freigegeben – Buchungsstand derzeit nicht abrufbar"
+          ? "Gutschrift freigegeben – Stand derzeit nicht abrufbar"
           : item.external_settled
             ? "Extern ausgeglichen"
             : labels[item.state];
@@ -71,8 +71,8 @@ export function outageCase(subscription, incident) {
         ["Laufende Schätzung", item.estimate_cents != null && euroCents(item.estimate_cents)],
         ["Berechnete Entschädigung", item.assessment_cents != null && euroCents(item.assessment_cents)],
         ["Freigegeben", item.approved_cents != null && euroCents(item.approved_cents)],
-        ["Gebucht", item.booked_cents != null && euroCents(item.booked_cents)],
-        ["Buchungsbeleg", item.journal],
+        ["Gutgeschrieben", item.booked_cents != null && euroCents(item.booked_cents)],
+        ["Beleg", item.reference],
         ["Regel", item.rule],
       ]) {
         if (value) rows.append(el("dt", {}, label), el("dd", {}, value));

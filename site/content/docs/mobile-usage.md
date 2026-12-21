@@ -1,13 +1,13 @@
 +++
 title = "Reconcile mobile usage"
-description = "Import measured mobile sessions, resolve held rating groups, check the customer’s data allowance and reconcile TMF635 product usage with a sealed invoice."
+description = "Import mobile data sessions into billd, map held rating groups, show the customer’s allowance meter and reconcile TMF635 usage with a sealed bill."
 weight = 95
 
 [extra]
 topic = "Connect systems"
 +++
 
-One final 26 GB session on the example Smart 25 tariff contains 19.75 GB in rating group 101 and 6.25 GB in group 102. Map the first group and the customer meter shows 19.75 GB. Map and release the second and it shows 26 GB against a 25 GB allowance. The next bill rates 1 GB beyond the allowance. The two partner usage records point back to that bill.
+billd imports final mobile sessions from a mediation feed, rates each rating group once it is mapped to a tariff kind, and shows the customer their allowance. One final 26 GB session on the example Smart 25 tariff contains 19.75 GB in rating group 101 and 6.25 GB in group 102. Map the first group and the customer meter shows 19.75 GB. Map and release the second and it shows 26 GB against a 25 GB allowance. The next bill rates 1 GB beyond the allowance. The two partner usage records point back to that bill.
 
 ## Connect the mediation feed
 
@@ -38,11 +38,11 @@ Choose **Tarifzuordnung anlegen** on group 102, enter the tariff kind `data` and
 | Out-of-profile network or destination, or a closed period | **Extern abgerechnet und belegt** with the external settlement's evidence UUID |
 | Late record for a sealed period | Financial review |
 
-The original measurement and receipt remain available. `GET /mobile-measurements/{id}` shows a measurement's tariff hash, mapping, jurisdiction decision, policy revision and invoice linkage.
+The original measurement and receipt remain available. `GET /mobile-measurements/{id}` shows a measurement's tariff hash, mapping, jurisdiction decision, policy revision and bill linkage.
 
 ## Show the customer their meter
 
-Expose `/subscriptions/{id}/mobile-meter/html` through your authenticated customer portal. The portal maps the signed-in customer to a `customer:<billing-account-uuid>` credential server-side. Forward only the meter, its month query and the preference endpoint. For your own app, the JSON sibling is `/subscriptions/{id}/mobile-meter?period=YYYY-MM`. Keep the dedicated credential outside the browser. The customer can disable or re-enable the volume notice free of charge. Period-end figures are available on the sealed invoice and in the historical meter. [German volume disclosure requirements](https://www.gesetze-im-internet.de/tktransparenzv/__9.html)
+Expose `/subscriptions/{id}/mobile-meter/html` through your authenticated customer portal. The portal maps the signed-in customer to a `customer:<billing-account-uuid>` credential server-side. Forward only the meter, its month query and the preference endpoint. For your own app, the JSON sibling is `/subscriptions/{id}/mobile-meter?period=YYYY-MM`. Keep the dedicated credential outside the browser. The customer can disable or re-enable the volume notice free of charge. Period-end figures are available on the sealed bill and in the historical meter. [German volume disclosure requirements](https://www.gesetze-im-internet.de/tktransparenzv/__9.html)
 
 Connect the provider’s notification gateway to billd’s warning queue:
 
@@ -55,9 +55,9 @@ To distinguish an idle day from a missing feed, the operator reconciles all expe
 
 ## Reconcile partner usage
 
-Issue an account-scoped `usage-reader:<billing-account-uuid>` credential for measurements. Partners that also retrieve the invoice use a separate `bill-reader:<billing-account-uuid>` credential for TMF678. The TMF635 v5 collection is `/tmf-api/productUsageManagement/v5/productUsage`. Filter by `product.id` (the subscription UUID) and page by `offset` and `limit`. A 206 response has another page; advance by `X-Result-Count`. Read one measurement by appending its public UUID.
+Issue an account-scoped `usage-reader:<billing-account-uuid>` credential for measurements. The TMF635 v5 collection is `/tmf-api/productUsageManagement/v5/productUsage`. Filter by `product.id` (the subscription UUID) and page by `offset` and `limit`. A 206 response has another page; advance by `X-Result-Count`. Read one measurement by appending its public UUID.
 
-Each accepted container exposes its product, usage type and three string characteristics: exact integer quantity, unit and local service date (`usageDate`). Parsing the quantity as an integer preserves large byte counts. For invoiced usage, sealing sets the status to `rated` and adds the TMF678 `customerBillId`. Prepaid usage becomes `rated` as soon as billd records its wallet rating. The opaque mobile usage reference in billing is `mobile:<ProductUsage UUID>`. Held containers remain in the operator work queue. [Partner bills](@/docs/tmf-bills.md) · [Roaming controls](@/docs/mobile-roaming.md)
+Each accepted container exposes its product, usage type and three string characteristics: exact integer quantity, unit and local service date (`usageDate`). Parsing the quantity as an integer preserves large byte counts. For postpaid usage, sealing sets the status to `rated` and adds the closed month as `customerBillId`. Prepaid usage becomes `rated` as soon as billd records its wallet rating. The opaque mobile usage reference in billing is `mobile:<ProductUsage UUID>`. Held containers remain in the operator work queue. [Roaming controls](@/docs/mobile-roaming.md)
 
 ## Reconcile online charging
 
@@ -65,4 +65,4 @@ Once chargingd acquires a prepaid subscription’s clean service month, it owns 
 
 A secondary mobile container can carry `online_report` next to its rating group and quantity. Direct API usage supports the same field per record. Use the CHF invocation’s report UUID for the exact reported increment. A `reconciliation` receipt means billd retained the observation. The CHF’s own reported usage supplies the meter and is excluded from billd’s prepaid posting and invoice usage charges.
 
-Read `GET /online-charging/reconciliation?month=2026-11`. Counts cover the whole service month. Use `next` as `after` to page through the observations. A copy and report must agree on subscription, service day, tariff kind and quantity. An absent reference is `unmatched`, a referenced report still in transit is `pending_reports`, and different figures or multiple records citing the same report are `conflicting`. The number of reports awaiting any copy is `missing_copies`. API providers without a secondary feed can expect this count to stay positive. A discrepancy requires operator review and cannot produce an additional debit.
+Read `GET /online-charging/reconciliation?month=2026-11`. Counts cover the whole service month. Use `next` as `after` to page through the observations. A copy and report must agree on subscription, service day, tariff kind and quantity. An absent reference is `unmatched`, a referenced report still in transit is `pending_reports`, and different figures or multiple records citing the same report are `conflicting`. The number of reports awaiting any copy is `missing_copies`. Without a secondary feed, this count stays positive. A discrepancy requires operator review and cannot produce an additional debit.

@@ -11,8 +11,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use telco_core::{Decimal, period, rules};
 use telco_service::{
     auth::{Caller, Role},
+    compensation::CompensationAward,
     facts::{Change, Payload, record},
-    finance::{CompensationAward, CompensationReceipt},
     problem::Problem,
 };
 use time::{Date, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -198,7 +198,7 @@ impl Case {
             "state":self.state,"claim":self.claim,"claims":self.claims,
             "estimate_cents":evidence.and_then(|v|v.get("estimate_cents")),
             "assessment_cents":basis.and_then(|v|v.get("net_cents")),
-            "approved_cents":self.approved_cents,"booked_cents":Value::Null,"journal":Value::Null,
+            "approved_cents":self.approved_cents,"booked_cents":Value::Null,"reference":Value::Null,
             "through":through,"rule":rules::TKG_58_3_OUTAGE.id,"next_step":self.next(),
             "external_settled":self.external_settled,"booking_status":self.approved_on.map(|_|"pending"),"contact":contact,"decision_reason":explanation
         })
@@ -273,7 +273,7 @@ async fn operator_case(
         path.map_err(|_| missing())?.0,
     )
     .await?;
-    let mut view = case.operator(&s.issuer.email);
+    let mut view = case.operator(&s.operator.email);
     apply_receipt(&s, &case, &mut view).await;
     Ok(Json(view))
 }
@@ -384,25 +384,25 @@ async fn customer_case(
     let Path((sub, id)) = path.map_err(|_| missing())?;
     let case = load(&mut *s.pool.acquire().await?, id).await?;
     owned(&c, sub, &case)?;
-    let mut view = case.customer(&s.issuer.email);
+    let mut view = case.customer(&s.operator.email);
     apply_receipt(&s, &case, &mut view).await;
     Ok(Json(view))
 }
 async fn apply_receipt(s: &AppState, case: &Case, view: &mut Value) {
     let Some(award) = case.award() else { return };
-    let receipt = if let Some(peer) = &s.accounting {
-        confirmed(peer, &award).await
+    let receipt = if let Some(peer) = &s.billing {
+        peer.accepted(&award).await
     } else {
         Err(())
     };
     match receipt {
         Ok(Some(reference)) => {
             view["booked_cents"] = json!(case.approved_cents);
-            view["journal"] = json!(reference);
+            view["reference"] = json!(reference);
             view["state"] = json!("posted");
             view["booking_status"] = json!("posted");
             if case.awarded_revision == Some(case.revision) {
-                view["next_step"] = json!("Die Gutschrift ist im Rechnungskonto gebucht.");
+                view["next_step"] = json!("Die Gutschrift ist an Ihr Rechnungskonto übergeben.");
             }
         }
         Ok(None) => {
@@ -417,44 +417,6 @@ async fn apply_receipt(s: &AppState, case: &Case, view: &mut Value) {
             });
         }
     }
-}
-async fn confirmed(
-    peer: &crate::config::AccountingPeer,
-    award: &CompensationAward,
-) -> Result<Option<String>, ()> {
-    let mut response = peer
-        .client
-        .get(format!(
-            "{}/outage-credits/{}",
-            peer.url.trim_end_matches('/'),
-            award.id
-        ))
-        .bearer_auth(&peer.token)
-        .send()
-        .await
-        .map_err(|_| ())?;
-    if response.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
-    }
-    if response.status() != reqwest::StatusCode::OK {
-        return Err(());
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
-        if chunk.len() > 8192 - body.len() {
-            return Err(());
-        }
-        body.extend_from_slice(&chunk);
-    }
-    let receipt: CompensationReceipt = serde_json::from_slice(&body).map_err(|_| ())?;
-    (receipt.award == *award
-        && receipt.reference.len() == 32
-        && receipt
-            .reference
-            .bytes()
-            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f')))
-    .then_some(Some(receipt.reference))
-    .ok_or(())
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -485,7 +447,7 @@ async fn customer_claim(
         Some(s.clock.instant()),
     )
     .await?;
-    let mut response = load(&mut tx, id).await?.customer(&s.issuer.email);
+    let mut response = load(&mut tx, id).await?.customer(&s.operator.email);
     response["claim"] = receipt;
     tx.commit().await?;
     Ok(Json(response))
@@ -505,7 +467,7 @@ async fn operator_claim(
     let mut tx = lock(&s, id).await?;
     let case = load(&mut tx, id).await?;
     let receipt = claim(&mut tx, &case, key, &c, json!(cmd), received_at).await?;
-    let mut data = load(&mut tx, id).await?.operator(&s.issuer.email);
+    let mut data = load(&mut tx, id).await?.operator(&s.operator.email);
     data["claim"] = receipt;
     tx.commit().await?;
     Ok(Json(data))
@@ -784,7 +746,7 @@ async fn review(
     .await?;
     if let Some(same) = previous {
         return if same {
-            Ok(Json(case.operator(&s.issuer.email)))
+            Ok(Json(case.operator(&s.operator.email)))
         } else {
             Err(conflict())
         };
@@ -809,7 +771,7 @@ async fn review(
     };
     sqlx::query("INSERT INTO outage_reviews(case_id,revision,actor,reviewed_on,command,outcome,breakdown) VALUES($1,$2,$3,$4,$5,$6,$7)")
    .bind(id).bind(next).bind(c.name).bind(s.today()).bind(json!(cmd)).bind(outcome).bind(breakdown).execute(&mut *tx).await?;
-    let response = load(&mut tx, id).await?.operator(&s.issuer.email);
+    let response = load(&mut tx, id).await?.operator(&s.operator.email);
     tx.commit().await?;
     Ok(Json(response))
 }
@@ -831,7 +793,7 @@ async fn approve(
         return Err(conflict());
     }
     if case.awarded_revision == Some(cmd.expected_revision) {
-        return Ok(Json(case.operator(&s.issuer.email)));
+        return Ok(Json(case.operator(&s.operator.email)));
     }
     if case.awarded_revision.is_some()
         || case.external_settled
@@ -869,7 +831,7 @@ async fn approve(
         },
     )
     .await?;
-    let response = load(&mut tx, id).await?.operator(&s.issuer.email);
+    let response = load(&mut tx, id).await?.operator(&s.operator.email);
     tx.commit().await?;
     Ok(Json(response))
 }

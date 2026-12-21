@@ -1,4 +1,4 @@
-//! A carrier receipt reaches the sealed wholesale bill through the real service boundary.
+//! A carrier receipt reaches the closed wholesale month through the real service boundary.
 mod common;
 
 use common::Ctx;
@@ -131,8 +131,7 @@ async fn carrier_completion_and_cancellation_reach_the_billing_boundary() {
         .unwrap()
         .iter()
         .find(|b| b["period"] == "2027-03-01")
-        .expect("March invoice");
-    assert_eq!(first["content"]["document"]["service_from"], "2027-03-22");
+        .expect("March");
     assert_eq!(first["gross"], "11.90", "{bills}");
     assert_eq!(
         c.call(
@@ -144,143 +143,8 @@ async fn carrier_completion_and_cancellation_reach_the_billing_boundary() {
         .1,
         json!([])
     );
-    reconcile_with_partner_client(&c, &account, &other_account, first).await;
+    let handed = format!("/bills/{}/handoff", first["id"].as_str().unwrap());
+    let line = &c.call("GET", &handed, None).await.1["lines"][0];
+    assert_eq!(line["from"], "2027-03-22", "{line}");
     c.finish().await;
-}
-
-async fn reconcile_with_partner_client(c: &Ctx, account: &str, other: &str, sealed: &Value) {
-    use rutmf::api::{Auth, Query, ReqwestTransport, tmf678::CustomerBillClient};
-    use telco_service::auth::{Key, Keys, Role};
-    // Deploy the same router with two independently configured partner principals.
-    let keys = [(account, "first"), (other, "second")].map(|(id, name)| Key {
-        name: name.into(),
-        role: Role::parse(&format!("bill-reader:{id}")).unwrap(),
-        secret: format!("{name}-partner-test-key"),
-        scope: telco_service::filter::Scope::ALL,
-    });
-    let app = billd::router(
-        c.billd_state.clone(),
-        Keys(std::sync::Arc::new(keys.into())),
-        None,
-    );
-    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let host = format!("http://{}", socket.local_addr().unwrap());
-    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
-    let client = |name| {
-        CustomerBillClient::from_host(
-            &host,
-            ReqwestTransport::builder()
-                .auth(Auth::Bearer(format!("{name}-partner-test-key")))
-                .build()
-                .unwrap(),
-        )
-        .unwrap()
-    };
-    let id = sealed["id"].as_str().unwrap();
-    let q = Query::new();
-    let first = client("first");
-    let bill = first.get_customer_bill(id, &q).await.unwrap();
-    assert_eq!(bill.bill_no.as_deref(), sealed["number"].as_str());
-    assert_eq!(bill.billing_account.unwrap().id, account);
-    assert_eq!(
-        bill.tax_included_amount.unwrap().value.unwrap(),
-        "11.90".parse::<rust_decimal::Decimal>().unwrap()
-    );
-    assert_eq!(
-        bill.tax_excluded_amount.unwrap().value.unwrap(),
-        rust_decimal::Decimal::TEN
-    );
-    let period = bill.billing_period.unwrap();
-    assert_eq!(
-        period.start_date_time.unwrap().to_string(),
-        "2027-03-22T00:00:00+01:00"
-    );
-    assert_eq!(
-        period.end_date_time.unwrap().to_string(),
-        "2027-03-31T23:59:59.999999999+02:00"
-    );
-    let page = first
-        .list_customer_bills(&Query::new().limit(1))
-        .await
-        .unwrap();
-    assert!(page.partial);
-    assert_eq!(page.result_count, Some(1));
-    let next = first
-        .list_customer_bills(&Query::new().limit(1).offset(1))
-        .await
-        .unwrap();
-    assert_ne!(page.items[0].id, next.items[0].id);
-    assert!(!next.partial);
-    assert!(
-        client("second")
-            .list_customer_bills(&Query::new().filter("billingAccount.id", account))
-            .await
-            .unwrap()
-            .items
-            .is_empty()
-    );
-    assert_scoped_problem(&client("second"), id).await;
-    assert_partner_access_boundaries(&host, id).await;
-    let (status, credit) = c
-        .call(
-            "POST",
-            &format!("/bills/{id}/credit-note"),
-            Some(json!({"reason":"Vertragskorrektur"})),
-        )
-        .await;
-    assert_eq!(status, 201, "{credit}");
-    let note = first
-        .get_customer_bill(credit["id"].as_str().unwrap(), &q)
-        .await
-        .unwrap();
-    assert_eq!(note.category.as_deref(), Some("credit-note"));
-    assert_eq!(
-        note.tax_included_amount.unwrap().value.unwrap(),
-        "-11.90".parse::<rust_decimal::Decimal>().unwrap()
-    );
-    server.abort();
-}
-
-async fn assert_scoped_problem(client: &rutmf::api::tmf678::CustomerBillClient, id: &str) {
-    let error = client
-        .get_customer_bill(id, &rutmf::api::Query::new())
-        .await
-        .unwrap_err();
-    assert_eq!(error.status(), Some(reqwest::StatusCode::NOT_FOUND));
-    let problem = error.problem().unwrap();
-    assert_eq!(problem.status, error.status());
-    assert_eq!(problem.extensions["code"], "not-found");
-    assert_eq!(
-        problem.detail.as_deref(),
-        Some("Unter dieser ID wurde keine Rechnung gefunden.")
-    );
-}
-
-async fn assert_partner_access_boundaries(host: &str, id: &str) {
-    let http = reqwest::Client::new();
-    let path = "/tmf-api/customerBillManagement/v5/customerBill";
-    let foreign = http
-        .get(format!("{host}{path}/{id}"))
-        .bearer_auth("second-partner-test-key")
-        .send()
-        .await
-        .unwrap();
-    let missing = http
-        .get(format!("{host}{path}/{}", uuid::Uuid::nil()))
-        .bearer_auth("second-partner-test-key")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(foreign.status(), 404);
-    assert_eq!(missing.status(), 404);
-    assert_eq!(foreign.text().await.unwrap(), missing.text().await.unwrap());
-    assert_eq!(
-        http.get(format!("{host}/bills/{id}"))
-            .bearer_auth("first-partner-test-key")
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        403
-    );
 }

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use telco_service::compensation::{CompensationAward, CompensationReceipt};
 use telco_service::config::{Common, Reader};
 use telco_service::delivery::{Subscriber, is_name};
 
@@ -11,10 +12,12 @@ use telco_service::delivery::{Subscriber, is_name};
 pub struct Config {
     /// What every service reads.
     pub common: Common,
+    /// The operator every letter names, read from `TELCO_OPERATOR`.
+    pub operator: telco_core::document::Operator,
     /// Trusted HTTP adapter for transactional cancellation email.
     pub confirmation: Option<MailAdapter>,
-    /// Private accounting receipt reader.
-    pub accounting: Option<AccountingPeer>,
+    /// Reads the receipt of an approved compensation from billd.
+    pub billing: Option<BillingPeer>,
     /// Days before the last day to cancel that the renewal notice is due.
     pub renewal_lead_days: u16,
     /// Where the events go.
@@ -58,16 +61,50 @@ impl std::fmt::Debug for MailAdapter {
     }
 }
 
-/// An authenticated, bounded connection to the journal service.
+/// An authenticated, bounded connection to billd.
 #[derive(Clone)]
-pub struct AccountingPeer {
+pub struct BillingPeer {
     pub url: String,
     pub token: String,
     pub client: reqwest::Client,
 }
-impl std::fmt::Debug for AccountingPeer {
+impl BillingPeer {
+    /// The name the account system knows the credit by, `None` while it has not accepted it.
+    /// An unreachable billd or an answer that is not about this award is an error.
+    pub(crate) async fn accepted(&self, award: &CompensationAward) -> Result<Option<String>, ()> {
+        let mut response = self
+            .client
+            .get(format!(
+                "{}/compensations/{}",
+                self.url.trim_end_matches('/'),
+                award.id
+            ))
+            .bearer_auth(&self.token)
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(());
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
+            if chunk.len() > 8192 - body.len() {
+                return Err(());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let receipt: CompensationReceipt = serde_json::from_slice(&body).map_err(|_| ())?;
+        (receipt.confirms(award) && (1..=200).contains(&receipt.reference.len()))
+            .then_some(Some(receipt.reference))
+            .ok_or(())
+    }
+}
+impl std::fmt::Debug for BillingPeer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("AccountingPeer(configured)")
+        f.write_str("BillingPeer(configured)")
     }
 }
 
@@ -146,12 +183,14 @@ pub fn from_vars(
             None
         }
     };
-    let accounting = accounting_peer(&mut r, environment);
+    let billing = billing_peer(&mut r, environment);
     let inbox = inbox_senders(vars, &mut r);
-    let config = common.map(|common| Config {
+    let operator = r.operator();
+    let config = common.zip(operator).map(|(common, operator)| Config {
         common,
+        operator,
         confirmation,
-        accounting,
+        billing,
         renewal_lead_days,
         subscribers,
         inbox,
@@ -188,33 +227,33 @@ fn inbox_senders<F: Fn(&str) -> std::io::Result<String>>(
     senders
 }
 
-fn accounting_peer<F: Fn(&str) -> std::io::Result<String>>(
+fn billing_peer<F: Fn(&str) -> std::io::Result<String>>(
     r: &mut Reader<'_, F>,
     environment: Option<telco_service::config::Environment>,
-) -> Option<AccountingPeer> {
-    match (
-        r.get("TELCO_ACCOUNTINGD_URL"),
-        r.secret("TELCO_ACCOUNTINGD_TOKEN"),
-    ) {
+) -> Option<BillingPeer> {
+    match (r.get("TELCO_BILLD_URL"), r.secret("TELCO_BILLD_TOKEN")) {
         (Some(url), Some(token)) if token.trim().len() >= 16 => {
             if let Some(env) = environment {
-                r.check_url("TELCO_ACCOUNTINGD_URL", &url, env);
+                r.check_url("TELCO_BILLD_URL", &url, env);
             }
             if let Ok(client) = reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(3))
                 .build()
             {
-                Some(AccountingPeer { url, token, client })
+                Some(BillingPeer { url, token, client })
             } else {
                 r.findings
-                    .push("Cannot configure the accounting HTTP client".into());
+                    .push("Cannot configure the HTTP client for billd".into());
                 None
             }
         }
         (None, None) => None,
         _ => {
-            r.findings.push("Set both TELCO_ACCOUNTINGD_URL and a private TELCO_ACCOUNTINGD_TOKEN (16 or more characters).".into());
+            r.findings.push(
+                "Set both TELCO_BILLD_URL and a private TELCO_BILLD_TOKEN (16 or more characters)."
+                    .into(),
+            );
             None
         }
     }

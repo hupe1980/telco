@@ -29,17 +29,14 @@ pub(super) async fn snapshot(
             "Der Ausstellungsmonat ist noch nicht abgeschlossen.",
         ));
     }
-    // One statement captures the installation identity, proofs and excluded count together.
-    let (estate, excluded, sqlx::types::Json(rows)): (Uuid, i64, sqlx::types::Json<Vec<Value>>) =
-        sqlx::query_as(
-            "WITH eligible AS (
+    // One statement captures the installation identity and proofs together.
+    let (estate, sqlx::types::Json(rows)): (Uuid, sqlx::types::Json<Vec<Value>>) = sqlx::query_as(
+        "WITH eligible AS (
                 SELECT id, kind, sealed_on FROM bills
-                WHERE sealed_on >= $1 AND sealed_on < $2 AND kind IN ('invoice', 'final')
+                WHERE sealed_on >= $1 AND sealed_on < $2
                 ORDER BY sealed_on, id LIMIT 10001
              )
              SELECT e.id,
-                (SELECT count(*) FROM bills
-                 WHERE sealed_on >= $1 AND sealed_on < $2 AND kind = 'credit-note'),
                 COALESCE((
                     SELECT jsonb_agg(jsonb_build_object(
                         'bill', b.id, 'sealed_on', b.sealed_on, 'kind', b.kind,
@@ -50,11 +47,11 @@ pub(super) async fn snapshot(
                     FROM eligible b LEFT JOIN invoice_dispatches d ON d.bill = b.id
                 ), '[]'::jsonb)
              FROM billing_estate e WHERE singleton",
-        )
-        .bind(month.first_day())
-        .bind(month.next().first_day())
-        .fetch_one(&state.pool)
-        .await?;
+    )
+    .bind(month.first_day())
+    .bind(month.next().first_day())
+    .fetch_one(&state.pool)
+    .await?;
     let count = rows.len();
     if count > 10_000 {
         return Err(Problem::invalid(
@@ -70,7 +67,6 @@ pub(super) async fn snapshot(
         "until": month.next().first_day().to_string(),
         "captured_on": today.to_string(),
         "eligible_count": count,
-        "excluded_credit_count": excluded,
         "invoices": rows,
     })
     .to_string();

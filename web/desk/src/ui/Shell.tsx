@@ -1,41 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, billd, ok } from "../api/client";
 import type { Clock } from "../api/types";
+import { Icon } from "../design/Icon";
 import { date } from "../lib/format";
-
-const groups = [
-  {
-    name: "Arbeitsplatz",
-    links: [
-      ["/", "Eingang"],
-      ["/konten", "Konten"],
-      ["/stoerungen", "Störungsfälle"],
-      ["/terminfaelle", "Terminfälle"],
-      ["/vorschlaege", "Vorschläge"],
-    ],
-  },
-  {
-    name: "Abrechnung",
-    links: [
-      ["/zahlungen", "Zahlungen"],
-      ["/preisbuch", "Preisbuch"],
-      ["/nutzung", "Gesprächsimporte"],
-      ["/mobilfunk", "Mobilfunk"],
-      ["/online-abrechnung", "Online-Abrechnung"],
-    ],
-  },
-  {
-    name: "Betrieb",
-    links: [
-      ["/netz", "Netz"],
-      ["/umstieg", "Umstieg"],
-      ["/webhooks", "Webhooks"],
-      ["/zeitreise", "Zeitreise"],
-    ],
-  },
-] as const;
+import { groups } from "./areas";
+import { names } from "./names";
+import { commandKey, Palette } from "./Palette";
 
 /** The business date: billd's clock, which decides what is billed. */
 function DatePill() {
@@ -46,35 +18,39 @@ function DatePill() {
   });
   if (clock.isError) {
     const missing = clock.error instanceof ApiError && clock.error.status === 404;
-    return <span className="desk-clock">{missing ? "Keine Testuhr" : "Uhr nicht abrufbar"}</span>;
+    return (
+      <span className="shrink-0 text-callout text-text-2">
+        {missing ? "Keine Testuhr" : "Uhr nicht abrufbar"}
+      </span>
+    );
   }
   if (!clock.data) return null;
   return (
-    <Link to="/zeitreise" className="desk-clock desk-test-clock" title="Testuhr — zur Zeitreise">
+    <Link
+      to="/zeitreise"
+      className="flex shrink-0 items-center gap-1.5 text-callout font-semibold text-accent"
+    >
+      <Icon name="clock" size={14} />
       Testuhr {date(clock.data.today)}
     </Link>
   );
 }
 
-/** Global customer lookup. Keep plain typing and modal shortcuts local. */
-function Search({ live }: { live: boolean }) {
-  const ref = useRef<HTMLInputElement>(null);
+/** Global customer lookup, live on the accounts page. */
+function Search({
+  live,
+  input,
+  onPalette,
+}: {
+  live: boolean;
+  input: RefObject<HTMLInputElement | null>;
+  onPalette: () => void;
+}) {
   const [draft, setDraft] = useState("");
   const query = useSearch({ strict: false, select: (search) => search.q ?? "" });
   const value = live ? query : draft;
   const canSubmit = !live && draft.trim().length > 0;
   const navigate = useNavigate();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        ref.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   return (
     <search className="relative w-full max-w-sm min-w-0">
       <form
@@ -87,9 +63,10 @@ function Search({ live }: { live: boolean }) {
         <label htmlFor="desk-search" className="sr-only">
           Kunden suchen
         </label>
+        <Icon name="search" className="pointer-events-none absolute top-2 left-2.5 text-text-2" />
         <input
           id="desk-search"
-          ref={ref}
+          ref={input}
           value={value}
           onChange={(e) => {
             const q = e.target.value;
@@ -98,15 +75,25 @@ function Search({ live }: { live: boolean }) {
           }}
           enterKeyHint="search"
           placeholder="Kunden suchen"
-          aria-keyshortcuts="Meta+K Control+K"
-          className={canSubmit ? "desk-search desk-search-submit" : "desk-search"}
+          aria-keyshortcuts="/"
+          className="h-8 w-full rounded-control border border-control-edge bg-surface-raised pr-18 pl-8"
         />
         {canSubmit ? (
-          <button className="desk-search-action" type="submit">
+          <button
+            className="absolute inset-y-1 right-1 rounded-control bg-accent px-2 text-callout font-semibold text-text-on-accent"
+            type="submit"
+          >
             Suchen
           </button>
         ) : (
-          <kbd className="desk-shortcut">{navigator.platform.includes("Mac") ? "⌘ K" : "Strg K"}</kbd>
+          <button
+            type="button"
+            onClick={onPalette}
+            className="absolute inset-y-1 right-1 rounded-control px-2 text-callout text-text-2 hover:bg-fill max-md:hidden"
+          >
+            <span className="sr-only">Befehle </span>
+            <kbd className="font-sans">{commandKey()}</kbd>
+          </button>
         )}
       </form>
     </search>
@@ -116,6 +103,9 @@ function Search({ live }: { live: boolean }) {
 export function Shell() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [open, setOpen] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const focusSearch = useCallback(() => search.current?.focus(), []);
   const toggle = useRef<HTMLButtonElement>(null);
   const previousPath = useRef(path);
   useEffect(() => {
@@ -127,13 +117,18 @@ export function Shell() {
         document.getElementById("desk-content")?.focus({ preventScroll: true });
     }
   }, [path]);
+  const here = groups.find((g) => g.areas.some((a) => (a.to === "/" ? path === "/" : path.startsWith(a.to))));
   return (
-    <div className="desk-shell">
-      <a href="#desk-content" className="desk-skip">
+    <div className="min-h-dvh items-start md:grid md:shell-rail">
+      <a
+        href="#desk-content"
+        className="fixed top-2 left-2 z-60 -translate-y-20 rounded-control bg-surface-raised px-4 py-2 focus:translate-y-0"
+      >
         Zum Inhalt
       </a>
       <aside
-        className="desk-rail"
+        data-chrome
+        className="border-separator bg-sidebar px-3 py-2 max-md:border-b md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-r md:py-4"
         onKeyDown={(event) => {
           if (open && event.key === "Escape") {
             setOpen(false);
@@ -141,43 +136,54 @@ export function Shell() {
           }
         }}
       >
-        <div className="desk-brand-row">
-          <Link to="/" className="desk-brand" onClick={() => setOpen(false)}>
-            <span aria-hidden="true" className="desk-mark">
-              ◈
-            </span>
-            telco <span className="desk-brand-product">Desk</span>
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="flex items-center gap-1.5 rounded-control px-2.5 py-1 text-title2 font-semibold"
+            onClick={() => setOpen(false)}
+          >
+            telco <span className="font-normal text-text-2">Desk</span>
           </Link>
           <button
             type="button"
-            className="desk-toggle"
+            className="flex min-h-9 items-center gap-2 rounded-control border border-control-edge px-3 md:hidden"
             ref={toggle}
             aria-expanded={open}
             aria-controls="desk-nav"
             onClick={() => setOpen(!open)}
           >
-            Bereiche <span aria-hidden="true" className="desk-caret" />
+            <Icon name={open ? "close" : "menu"} />
+            Bereiche
           </button>
         </div>
-        <nav id="desk-nav" className="desk-nav" data-open={open} aria-label="Bereiche">
+        <nav
+          id="desk-nav"
+          aria-label={names.areas}
+          className={`py-2 md:block ${open ? "" : "max-md:hidden"}`}
+        >
           {groups.map((group) => (
-            <div key={group.name}>
-              <p className="desk-nav-title">{group.name}</p>
-              <ul aria-label={group.name}>
-                {group.links.map(([to, label]) => (
-                  <li key={to}>
+            <div key={group.name} className="mt-3 first:mt-0">
+              <p id={`nav-${group.name}`} className="px-2.5 pb-1 text-caption font-semibold text-text-2">
+                {group.name}
+              </p>
+              <ul aria-labelledby={`nav-${group.name}`}>
+                {group.areas.map((area) => (
+                  <li key={area.to}>
                     <Link
-                      to={to}
-                      activeOptions={{ exact: to === "/", includeSearch: false }}
-                      className="desk-nav-link"
+                      to={area.to}
+                      activeOptions={{ exact: area.to === "/", includeSearch: false }}
+                      aria-keyshortcuts={`g ${area.key}`}
+                      className="flex min-h-9 items-center gap-2.5 rounded-control px-2.5 hover:bg-fill md:min-h-8"
+                      activeProps={{ className: "bg-fill-strong font-semibold" }}
                       onClick={() => {
-                        if (open && path === to) {
+                        if (open && path === area.to) {
                           setOpen(false);
                           document.getElementById("desk-content")?.focus();
                         }
                       }}
                     >
-                      {label}
+                      <Icon name={area.icon} className="shrink-0 text-text-2" />
+                      {area.label}
                     </Link>
                   </li>
                 ))}
@@ -185,11 +191,13 @@ export function Shell() {
             </div>
           ))}
         </nav>
+        <Palette isOpen={palette} onOpenChange={setPalette} onSearch={focusSearch} />
       </aside>
       <div className="min-w-0">
-        <header className="desk-tools">
-          <div className="desk-tools-inner">
-            <Search live={path === "/konten"} />
+        <header data-chrome className="material sticky top-0 z-30 border-b border-separator">
+          <div className="mx-auto flex h-(--topbar) max-w-6xl items-center justify-between gap-3 px-4 sm:px-(--page-gutter) lg:px-(--page-gutter-wide)">
+            <span className="shrink-0 text-text-2 max-lg:hidden">{here?.name}</span>
+            <Search live={path === "/konten"} input={search} onPalette={() => setPalette(true)} />
             <DatePill />
           </div>
         </header>

@@ -6,7 +6,7 @@ use telco_core::bill::Composed;
 use telco_core::period::Period;
 
 use super::{AppState, Body, Id, Params};
-use crate::billing::{self, Balance, BillRow, CreditNoteRequest, UsageBatch, UsageReceipt};
+use crate::billing::{self, BillRow, UsageBatch, UsageReceipt};
 use crate::books::Listed;
 use crate::problem::Problem;
 
@@ -46,28 +46,6 @@ pub async fn bills(State(s): State<AppState>, Id(id): Id) -> Result<Json<Vec<Bil
 
 pub async fn bill(State(s): State<AppState>, Id(id): Id) -> Result<Json<BillRow>, Problem> {
     Ok(Json(billing::bill(&s.pool, id).await?))
-}
-
-pub async fn credit_note(
-    State(s): State<AppState>,
-    Id(id): Id,
-    Body(r): Body<CreditNoteRequest>,
-) -> Result<(StatusCode, Json<BillRow>), Problem> {
-    Ok((
-        StatusCode::CREATED,
-        Json(billing::credit_note(&s.pool, &s.issuer, s.today(), id, r).await?),
-    ))
-}
-
-pub async fn balance(State(s): State<AppState>, Id(id): Id) -> Result<Json<Balance>, Problem> {
-    let ledger = s.ledger.as_ref().ok_or_else(|| {
-        Problem::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "ledger.unavailable",
-            "no ledger is configured",
-        )
-    })?;
-    Ok(Json(billing::balance(ledger, id, s.today()).await?))
 }
 
 pub async fn price_books(State(s): State<AppState>) -> Json<Vec<Listed>> {
@@ -152,7 +130,7 @@ pub async fn price_book_diff(
     Ok(Json(telco_core::diff::books(old, new)))
 }
 
-/// An invoice's frozen rating case, addressed by number or UUID.
+/// A closed month's frozen rating case, addressed by number or UUID.
 pub async fn replay(
     State(s): State<AppState>,
     axum::extract::Path(reference): axum::extract::Path<String>,

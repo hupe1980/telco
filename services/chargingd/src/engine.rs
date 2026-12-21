@@ -1,8 +1,9 @@
-//! Durable protocol invocations, serialized by subscription across replicas.
+//! Durable protocol invocations, serialized by subscription across replicas. A decision, the
+//! hold it takes from the balance and its answer commit together.
 use crate::{
     App, BASE, Problem, berlin_midnight, invalid, missing,
     rating::{Event, Rating, Tariff},
-    unavailable,
+    wallet::{self, hold},
     wire::{self, Request},
 };
 use axum::{
@@ -10,7 +11,6 @@ use axum::{
     http::{StatusCode, header::LOCATION},
     response::{IntoResponse, Response},
 };
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
@@ -57,9 +57,8 @@ struct Session {
     valid_until: i64,
     grace_until: i64,
 }
-#[derive(Serialize, Deserialize)]
-struct Intent {
-    op: String,
+struct Decision {
+    op: &'static str,
     request: Value,
     sequence: i64,
     used: i64,
@@ -68,20 +67,21 @@ struct Intent {
     valid: i64,
     grace: i64,
     now: i64,
-    posting: Value,
+    settled: hold::Use,
+    pool_sequence: i64,
+    reserve: i64,
     holds: Vec<(Uuid, i64)>,
-    duration_ms: i64,
+    started: Instant,
 }
-#[derive(Deserialize)]
-struct Budget {
-    budget_cents: i64,
-    grant_allowed: bool,
-}
-#[derive(Deserialize)]
-struct Receipt {
-    funded_cents: i64,
-    excess_cents: i64,
-    journal: Option<String>,
+fn ineligible(problem: Problem) -> Problem {
+    if problem.status().is_client_error() {
+        Problem::conflict(
+            "charging.ineligible",
+            "Keine passende Freigabe für diesen Anschluss.",
+        )
+    } else {
+        problem
+    }
 }
 async fn tariff(
     s: &App,
@@ -155,14 +155,15 @@ async fn start(
         t.from,
         t.book_hash
     ));
-    let probe = json!({"account":account,"subscription":sub,"session":pool,"month":Period::containing(day).first_day().to_string(),"settle_cents":0});
-    let budget: Budget = s
-        .remote(
-            reqwest::Method::POST,
-            format!("{}/prepaid/online-budget", s.accounting_url),
-            Some(&probe),
-        )
-        .await?;
+    let probe = hold::Use {
+        account,
+        subscription: sub,
+        pool,
+        month: Period::containing(day).first_day(),
+        settle_cents: 0,
+        covered_cents: 0,
+    };
+    let budget = hold::budget(c, day, &probe).await.map_err(ineligible)?;
     if !budget.grant_allowed {
         return Err(Problem::conflict(
             "charging.ineligible",
@@ -266,7 +267,7 @@ pub(crate) async fn invoke(
     s: &App,
     consumer: &str,
     requested_id: Option<Uuid>,
-    op: &str,
+    op: &'static str,
     r: Request,
 ) -> Result<Response, Problem> {
     let unit = r
@@ -320,77 +321,61 @@ async fn process(
     s: &App,
     consumer: &str,
     requested_id: Option<Uuid>,
-    op: &str,
+    op: &'static str,
     r: Request,
 ) -> Result<Response, Problem> {
-    let start_time = Instant::now();
+    let started = Instant::now();
     let (sub, id) = identity(s, consumer, requested_id, &r).await?;
     let seq = i64::from(r.invocation_sequence_number);
     let request = json!(r);
-    // Finishing a previous intent first makes retries safe even when the remote posting committed.
-    while start_time.elapsed() < std::time::Duration::from_secs(10) {
-        let mut tx = telco_service::provenance::begin(&s.pool).await?;
-        lock(&mut tx, sub).await?;
-        if let Some((prior, action, body)) = sqlx::query_as::<_, (Value, String, Value)>(
-            "SELECT request,operation,response FROM invocations WHERE session=$1 AND sequence=$2",
-        )
-        .bind(id)
-        .bind(seq)
-        .fetch_optional(&mut *tx)
-        .await?
-        {
-            return if prior == request && action == op {
-                Ok(result(id, op, body))
-            } else {
-                Err(conflict())
-            };
-        }
-        if flush(s, &mut tx, sub).await? {
-            tx.commit().await?;
-            continue;
-        }
-        let mut entity = sqlx::query_as::<_, Session>("SELECT * FROM sessions WHERE id=$1")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        if entity.is_none() && op == "create" {
-            start(s, &mut tx, consumer, &r, sub, id).await?;
-            entity = sqlx::query_as("SELECT * FROM sessions WHERE id=$1")
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        }
-        let row = entity.ok_or_else(missing)?;
-        if row.sequence + 1 != seq || row.status == "closed" || (op == "create" && seq != 0) {
-            return Err(conflict());
-        }
-        let (used, want) = r.amounts(op, &row.unit)?;
-        let mut intent = prepare(s, &mut tx, &row, op, used, want).await?;
-        intent.request = request.clone();
-        intent.sequence = seq;
-        intent.duration_ms = i64::try_from(start_time.elapsed().as_millis()).unwrap_or(i64::MAX);
-        store(&mut tx, &row, &intent).await?;
-        tx.commit().await?;
+    let mut tx = telco_service::provenance::begin(&s.pool).await?;
+    lock(&mut tx, sub).await?;
+    if let Some((prior, action, body)) = sqlx::query_as::<_, (Value, String, Value)>(
+        "SELECT request,operation,response FROM invocations WHERE session=$1 AND sequence=$2",
+    )
+    .bind(id)
+    .bind(seq)
+    .fetch_optional(&mut *tx)
+    .await?
+    {
+        return if prior == request && action == op {
+            Ok(result(id, op, body))
+        } else {
+            Err(conflict())
+        };
     }
-    Err(unavailable())
+    let mut entity = session(&mut tx, id).await?;
+    if entity.is_none() && op == "create" {
+        start(s, &mut tx, consumer, &r, sub, id).await?;
+        entity = session(&mut tx, id).await?;
+    }
+    let row = entity.ok_or_else(missing)?;
+    if row.sequence + 1 != seq || row.status == "closed" || (op == "create" && seq != 0) {
+        return Err(conflict());
+    }
+    let (used, want) = r.amounts(op, &row.unit)?;
+    let mut decision = prepare(s, &mut tx, &row, op, used, want).await?;
+    decision.request = request;
+    decision.sequence = seq;
+    decision.started = started;
+    let body = apply(&mut tx, s.today(), consumer, row, decision).await?;
+    tx.commit().await?;
+    Ok(result(id, op, body))
 }
-async fn store(c: &mut PgConnection, row: &Session, i: &Intent) -> Result<(), Problem> {
-    sqlx::query("INSERT INTO intents(subscription,session,command) VALUES($1,$2,$3)")
-        .bind(row.subscription)
-        .bind(row.id)
-        .bind(json!(i))
-        .execute(c)
-        .await?;
-    Ok(())
+async fn session(c: &mut PgConnection, id: Uuid) -> Result<Option<Session>, Problem> {
+    Ok(sqlx::query_as("SELECT * FROM sessions WHERE id=$1")
+        .bind(id)
+        .fetch_optional(c)
+        .await?)
 }
 async fn prepare(
     s: &App,
     c: &mut PgConnection,
     row: &Session,
-    op: &str,
+    op: &'static str,
     used: i64,
     want: i64,
-) -> Result<Intent, Problem> {
+) -> Result<Decision, Problem> {
     let pinned: Tariff = serde_json::from_value(row.tariff.clone()).map_err(|_| invalid())?;
     let now = s.unix_seconds();
     let fresh =
@@ -437,43 +422,41 @@ async fn prepare(
     let excess = settle.saturating_sub(funded_limit).max(0);
     let base = rating.total(authorized, true, 0)?;
     let month = Period::containing(row.day).first_day();
-    let mut posting = json!({"account":row.account,"subscription":row.subscription,"session":row.pool_id,"month":month.to_string(),"settle_cents":settle,"covered_cents":excess});
-    let budget: Budget = s
-        .remote(
-            reqwest::Method::POST,
-            format!("{}/prepaid/online-budget", s.accounting_url),
-            Some(&posting),
-        )
-        .await?;
+    let settled = hold::Use {
+        account: row.account,
+        subscription: row.subscription,
+        pool: row.pool_id,
+        month,
+        settle_cents: settle,
+        covered_cents: excess,
+    };
+    // From here to the commit nobody else changes this balance.
+    wallet::hold_wallet(c, row.account).await?;
+    let budget = hold::budget(c, s.today(), &settled)
+        .await
+        .map_err(ineligible)?;
     let other = base
         .checked_sub(rating.total(authorized, false, 0)?)
         .filter(|x| *x >= 0)
         .ok_or_else(invalid)?;
-    let (grant, reserve) = if budget.grant_allowed && requested > 0 {
-        rating.affordable(
-            authorized,
-            requested,
-            budget.budget_cents.saturating_sub(other),
-        )?
+    let (grant, further) = if budget.grant_allowed && requested > 0 {
+        rating.affordable(authorized, requested, budget.cents.saturating_sub(other))?
     } else {
         (0, 0)
     };
-    let hold = other.checked_add(reserve).ok_or_else(invalid)?;
-    let wseq: i64 = sqlx::query_scalar("SELECT sequence+1 FROM pools WHERE id=$1")
+    let reserve = other.checked_add(further).ok_or_else(invalid)?;
+    let pool_sequence: i64 = sqlx::query_scalar("SELECT sequence+1 FROM pools WHERE id=$1")
         .bind(row.pool_id)
         .fetch_one(&mut *c)
         .await?;
-    posting["sequence"] = json!(wseq);
-    posting["reserve_cents"] = json!(hold);
-    posting["grant"] = json!(grant > 0);
     let valid = (now + VALID_SECONDS).min(berlin_midnight(row.day.next_day().ok_or_else(invalid)?));
     let (valid, grace) = if fresh {
         (valid, valid + GRACE_SECONDS)
     } else {
         (row.valid_until, row.grace_until)
     };
-    Ok(Intent {
-        op: op.into(),
+    Ok(Decision {
+        op,
         request: Value::Null,
         sequence: 0,
         used,
@@ -482,44 +465,34 @@ async fn prepare(
         valid,
         grace,
         now,
-        posting,
+        settled,
+        pool_sequence,
+        reserve,
         holds: rating.entitlement_holds(authorized, grant)?,
-        duration_ms: 0,
+        started: Instant::now(),
     })
 }
-async fn flush(s: &App, c: &mut PgConnection, sub: Uuid) -> Result<bool, Problem> {
-    let pending: Option<(Uuid, Value)> =
-        sqlx::query_as("SELECT session,command FROM intents WHERE subscription=$1 FOR UPDATE")
-            .bind(sub)
-            .fetch_optional(&mut *c)
-            .await?;
-    let Some((id, command)) = pending else {
-        return Ok(false);
-    };
-    let i: Intent = serde_json::from_value(command).map_err(|_| invalid())?;
-    let row: Session = sqlx::query_as("SELECT * FROM sessions WHERE id=$1")
-        .bind(id)
-        .fetch_one(&mut *c)
-        .await?;
-    let at = Instant::now();
-    let receipt: Receipt = match s
-        .remote(
-            reqwest::Method::POST,
-            format!("{}/prepaid/online-postings", s.accounting_url),
-            Some(&i.posting),
-        )
-        .await
-    {
-        Ok(receipt) => receipt,
-        Err(e) if e.code() == "charging.budget" => {
-            sqlx::query("DELETE FROM intents WHERE subscription=$1")
-                .bind(sub)
-                .execute(c)
-                .await?;
-            return Ok(true);
-        }
-        Err(e) => return Err(e),
-    };
+/// Books the decision at the balance and the session, and returns the answer.
+async fn apply(
+    c: &mut PgConnection,
+    today: Date,
+    actor: &str,
+    row: Session,
+    i: Decision,
+) -> Result<Value, Problem> {
+    let id = row.id;
+    let receipt = hold::settle(
+        c,
+        today,
+        &i.settled,
+        hold::Promise {
+            sequence: i.pool_sequence,
+            reserve_cents: i.reserve,
+            grant: i.grant > 0,
+            actor,
+        },
+    )
+    .await?;
     for (target, hold) in &i.holds {
         sqlx::query("UPDATE sessions SET held_cents=$2 WHERE id=$1 AND held_cents<>$2")
             .bind(target)
@@ -527,10 +500,9 @@ async fn flush(s: &App, c: &mut PgConnection, sub: Uuid) -> Result<bool, Problem
             .execute(&mut *c)
             .await?;
     }
-    let serial = i.posting["sequence"].as_i64().ok_or_else(invalid)?;
     sqlx::query("UPDATE pools SET sequence=$2 WHERE id=$1")
         .bind(row.pool_id)
-        .bind(serial)
+        .bind(i.pool_sequence)
         .execute(&mut *c)
         .await?;
     let status = if i.op == "create" && i.grant == 0 {
@@ -561,14 +533,10 @@ async fn flush(s: &App, c: &mut PgConnection, sub: Uuid) -> Result<bool, Problem
         .bind(i.grace)
         .bind(i.used)
         .execute(&mut *c).await?;
-    if i.op != "expiry" {
-        record(c, row, i, receipt, at).await?;
+    if i.op == "expiry" {
+        return Ok(Value::Null);
     }
-    sqlx::query("DELETE FROM intents WHERE subscription=$1")
-        .bind(sub)
-        .execute(c)
-        .await?;
-    Ok(true)
+    record(c, row, i, receipt).await
 }
 async fn deliver_reports(s: &App) -> Result<(), Problem> {
     let rows:Vec<(Uuid,Value)>=sqlx::query_as("SELECT id,jsonb_build_object('day',day,'subscription',subscription,'kind',kind,'quantity',quantity)
@@ -606,28 +574,17 @@ async fn maintain(s: &App, sub: Uuid) -> Result<(), Problem> {
     if !acquired {
         return Ok(());
     }
-    if !flush(s, &mut tx, sub).await? {
-        let row: Option<Session> = sqlx::query_as(
-            "SELECT *
-                FROM sessions
-                WHERE subscription=$1 AND status='open' AND grace_until<=$2
-                ORDER BY grace_until
-                LIMIT 1",
-        )
-        .bind(sub)
-        .bind(s.unix_seconds())
-        .fetch_optional(&mut *tx)
-        .await?;
-        if let Some(row) = row {
-            let i = prepare(s, &mut tx, &row, "expiry", 0, 0).await?;
-            store(&mut tx, &row, &i).await?;
-            tx.commit().await?;
-            let mut delivery = telco_service::provenance::begin(&s.pool).await?;
-            lock(&mut delivery, sub).await?;
-            flush(s, &mut delivery, sub).await?;
-            delivery.commit().await?;
-            return Ok(());
-        }
+    let row: Option<Session> = sqlx::query_as(
+        "SELECT * FROM sessions WHERE subscription=$1 AND status='open' AND grace_until<=$2
+         ORDER BY grace_until LIMIT 1",
+    )
+    .bind(sub)
+    .bind(s.unix_seconds())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(row) = row {
+        let decision = prepare(s, &mut tx, &row, "expiry", 0, 0).await?;
+        apply(&mut tx, s.today(), "chargingd", row, decision).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -635,8 +592,7 @@ async fn maintain(s: &App, sub: Uuid) -> Result<(), Problem> {
 
 pub(crate) async fn sweep(s: &App) -> Result<(), Problem> {
     let subs: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT subscription FROM intents UNION
-         SELECT subscription FROM sessions WHERE status='open' AND grace_until<=$1",
+        "SELECT DISTINCT subscription FROM sessions WHERE status='open' AND grace_until<=$1",
     )
     .bind(s.unix_seconds())
     .fetch_all(&s.pool)
@@ -653,15 +609,14 @@ pub(crate) async fn sweep(s: &App) -> Result<(), Problem> {
 async fn record(
     c: &mut PgConnection,
     row: Session,
-    i: Intent,
-    receipt: Receipt,
-    at: Instant,
-) -> Result<(), Problem> {
+    i: Decision,
+    receipt: hold::Receipt,
+) -> Result<Value, Problem> {
     let id = row.id;
     let seq = i.sequence;
     let sub = row.subscription;
     let request: Request = serde_json::from_value(i.request.clone()).map_err(|_| invalid())?;
-    let (_, want) = request.amounts(&i.op, &row.unit)?;
+    let (_, want) = request.amounts(i.op, &row.unit)?;
     let body = wire::response(
         i.now,
         seq,
@@ -678,23 +633,20 @@ async fn record(
         .ok_or_else(invalid)?
         .1;
     let report = (i.used > 0).then(|| stable(&format!("telco:online:{id}:{seq}")));
-    let latency = i
-        .duration_ms
-        .saturating_add(i64::try_from(at.elapsed().as_millis()).unwrap_or(i64::MAX));
-    sqlx::query("INSERT INTO invocations(session,sequence,operation,request,response,used_units,granted_units,settled_cents,held_cents,funded_cents,excess_cents,journal,report_id,duration_ms)
-                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)")
+    let latency = i64::try_from(i.started.elapsed().as_millis()).unwrap_or(i64::MAX);
+    sqlx::query("INSERT INTO invocations(session,sequence,operation,request,response,used_units,granted_units,settled_cents,held_cents,funded_cents,excess_cents,report_id,duration_ms)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)")
         .bind(id)
         .bind(seq)
         .bind(i.op)
         .bind(i.request)
-        .bind(body)
+        .bind(&body)
         .bind(i.used)
         .bind(i.grant)
-        .bind(i.posting["settle_cents"].as_i64().ok_or_else(invalid)?)
+        .bind(i.settled.settle_cents)
         .bind(hold)
         .bind(receipt.funded_cents)
         .bind(receipt.excess_cents)
-        .bind(receipt.journal)
         .bind(report)
         .bind(latency)
         .execute(&mut *c).await?;
@@ -710,5 +662,5 @@ async fn record(
         .execute(&mut *c)
         .await?;
     }
-    Ok(())
+    Ok(body)
 }

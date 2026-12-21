@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { accountingd, billd, chargingd, contractd, ok, usaged } from "../api/client";
+import { billd, chargingd, contractd, ok, usaged } from "../api/client";
 import type { Clock } from "../api/types";
 import { date, nextMonth, plusDay } from "../lib/format";
-import { Badge, Button, Card, Loading, Page, Problem } from "../ui/bits";
+import { Badge, Button, Card, Loading, Page, Problem, Status } from "../ui/bits";
 
 type ContractdMoved = Clock & {
   passes: { notices: number; renewed: number; ended: number; skipped: boolean };
@@ -11,7 +11,13 @@ type ContractdMoved = Clock & {
   behind: number;
 };
 type BilldMoved = Clock & {
-  passes: { sealed: number; held: number; posted: number; parked: number; skipped: boolean };
+  passes: {
+    sealed: number;
+    held: number;
+    handed_over: number;
+    refused: number;
+    skipped: boolean;
+  };
 };
 type Step = { to: string; contractd: ContractdMoved; billd: BilldMoved };
 
@@ -19,16 +25,15 @@ const SAID: [keyof ContractdMoved["passes"] | keyof BilldMoved["passes"], string
   ["notices", "Verlängerungshinweise"],
   ["renewed", "verlängert"],
   ["ended", "beendet"],
-  ["sealed", "Rechnungen erstellt"],
-  ["held", "Rechnungen angehalten"],
-  ["posted", "gebucht"],
-  ["parked", "Buchungen geparkt"],
+  ["sealed", "Monate abgerechnet"],
+  ["held", "Monate angehalten"],
+  ["handed_over", "Übergaben angenommen"],
+  ["refused", "Übergaben abgelehnt"],
 ];
 
 /** contractd first: it delivers the day's facts to billd before it answers; then billd bills them. */
 export async function travel(to: string): Promise<Step> {
   const c = await ok<ContractdMoved>("contractd", contractd.PUT("/clock", { body: { today: to } }));
-  await ok<Clock>("accountingd", accountingd.PUT("/clock", { body: { today: to } }));
   await ok<Clock>("chargingd", chargingd.PUT("/clock", { body: { today: to } }));
   const b = await ok<BilldMoved>("billd", billd.PUT("/clock", { body: { today: to } }));
   await ok<Clock>("usaged", usaged.PUT("/clock", { body: { today: to } }));
@@ -43,10 +48,9 @@ export function Zeitreise() {
     queryKey: ["clock", "estate"],
     retry: false,
     queryFn: async () => {
-      const [c, b, a, online, usage] = await Promise.allSettled([
+      const [c, b, online, usage] = await Promise.allSettled([
         ok<Clock>("contractd", contractd.GET("/clock")),
         ok<Clock>("billd", billd.GET("/clock")),
-        ok<Clock>("accountingd", accountingd.GET("/clock")),
         ok<Clock>("chargingd", chargingd.GET("/clock")),
         ok<Clock>("usaged", usaged.GET("/clock")),
       ]);
@@ -54,7 +58,6 @@ export function Zeitreise() {
         usaged: usage.status === "fulfilled" ? usage.value : null,
         chargingd: online.status === "fulfilled" ? online.value : null,
         contractd: c.status === "fulfilled" ? c.value : null,
-        accountingd: a.status === "fulfilled" ? a.value : null,
         billd: b.status === "fulfilled" ? b.value : null,
       };
     },
@@ -75,48 +78,39 @@ export function Zeitreise() {
   const c = clocks.data?.contractd;
   const b = clocks.data?.billd;
   const today = c?.today;
-  const a = clocks.data?.accountingd;
   const online = clocks.data?.chargingd;
   const usage = clocks.data?.usaged;
-  if (!c || !b || !a || !online || !usage) {
+  if (!c || !b || !online || !usage) {
     return (
       <Page title="Zeitreise">
         <Card>
           <p>
-            Die Zeitreise benötigt fünf erreichbare Testuhren. Derzeit fehlt die Bestätigung von{" "}
-            {[
-              !c && "contractd",
-              !b && "billd",
-              !a && "accountingd",
-              !online && "chargingd",
-              !usage && "usaged",
-            ]
+            Die Zeitreise benötigt vier erreichbare Testuhren. Derzeit fehlt die Bestätigung von{" "}
+            {[!c && "contractd", !b && "billd", !online && "chargingd", !usage && "usaged"]
               .filter(Boolean)
               .join(", ")}
             .
           </p>
-          <p className="mt-2 text-sm text-muted">
-            Für eine Zeitreise alle fünf Dienste mit{" "}
-            <code className="font-mono">TELCO_CLOCK=test:2026-10-01</code> starten.
+          <p className="mt-2 text-body text-text-2">
+            Für eine Zeitreise alle vier Dienste mit <code>TELCO_CLOCK=test:2026-10-01</code> starten.
           </p>
         </Card>
       </Page>
     );
   }
-  const apart =
-    c.today !== b.today || c.today !== a.today || c.today !== online.today || c.today !== usage.today;
+  const apart = c.today !== b.today || c.today !== online.today || c.today !== usage.today;
   return (
-    <Page title="Zeitreise" lead="Testdatum für Verträge, Buchhaltung und Abrechnung.">
-      <Card tone="accent">
+    <Page title="Zeitreise" lead="Testdatum für Verträge, Nutzung und Abrechnung.">
+      <Card>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm text-muted">Heute ist</p>
-            <p className="text-4xl font-bold tracking-tight tabular-nums">{date(today)}</p>
+            <p className="text-body text-text-2">Heute ist</p>
+            <p className="text-large-title font-semibold tabular-nums">{date(today)}</p>
             {apart && (
-              <p className="mt-1 text-sm text-warn">
-                Gesprächsimporte: {date(usage.today)} · Online-Abrechnung: {date(online.today)} · Buchhaltung:{" "}
-                {date(a.today)} · Abrechnung: {date(b.today)}. Der nächste Schritt gleicht die Uhren ab.
-              </p>
+              <Status tone="critical">
+                Gesprächsimporte: {date(usage.today)} · Online-Abrechnung: {date(online.today)} · Abrechnung:{" "}
+                {date(b.today)}. Der nächste Schritt gleicht die Uhren ab.
+              </Status>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -149,7 +143,7 @@ export function Zeitreise() {
                 value={pick}
                 min={today}
                 onChange={(e) => setPick(e.target.value)}
-                className="rounded-full border border-line bg-raise px-3 py-1 text-sm"
+                className="rounded-control border border-control-edge bg-surface-raised px-3 py-1 text-body"
               />
               <Button type="submit" isDisabled={move.isPending || !pick}>
                 Springen
@@ -169,20 +163,22 @@ export function Zeitreise() {
               return (
                 <li
                   key={`${s.to}-${s.contractd.delivered}-${said.length}`}
-                  className="flex flex-wrap items-baseline gap-2 border-t border-line pt-3 first:border-0 first:pt-0"
+                  className="flex flex-wrap items-baseline gap-2 border-t border-separator pt-3 first:border-0 first:pt-0"
                 >
                   <b className="w-28 tabular-nums">{date(s.to)}</b>
-                  {said.length === 0 && <span className="text-sm text-muted">nichts fällig</span>}
+                  {said.length === 0 && <span className="text-body text-text-2">nichts fällig</span>}
                   {said.map(([k, label]) => (
-                    <Badge key={k} tone={k === "held" || k === "parked" ? "warn" : "accent"}>
+                    <Badge key={k} tone={k === "refused" ? "critical" : k === "held" ? "info" : undefined}>
                       {String(passes[k])} {label}
                     </Badge>
                   ))}
                   {s.contractd.delivered > 0 && (
-                    <span className="text-xs text-muted">{s.contractd.delivered} Ereignisse an billd</span>
+                    <span className="text-callout text-text-2">
+                      {s.contractd.delivered} Ereignisse an billd
+                    </span>
                   )}
                   {s.contractd.behind > 0 && (
-                    <Badge tone="warn">{s.contractd.behind} Zustellungen hängen</Badge>
+                    <Badge tone="critical">{s.contractd.behind} Zustellungen hängen</Badge>
                   )}
                 </li>
               );

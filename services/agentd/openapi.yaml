@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Reply drafter
-  version: 0.4.0
+  version: 0.5.0
   description: >-
     Words one confirmed bill-line briefing from billd as a German reply draft for a person.
     The draft is shown only when every number in it occurs in the briefing; otherwise the

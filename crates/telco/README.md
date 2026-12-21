@@ -1,6 +1,6 @@
 # telco
 
-The `telco` command: check tariffs offline, replay and explain invoices, reconcile finance, dispatch and migration evidence, and inspect a running telco estate.
+The `telco` command: check tariffs offline, replay and explain bills, reconcile dispatch and migration evidence, and inspect a running telco estate.
 
 ```bash
 cargo install telco                  # from crates.io
@@ -23,17 +23,6 @@ telco price schema > pricebooks/schema.json                # completion and hove
 
 A TOML test downloaded from the tariff playground belongs in the book's `tests/` directory. [Golden tests](https://hupe1980.github.io/telco/docs/golden-tests/)
 
-## Finance
-
-```bash
-telco finance batches 2026-11 --journal telco.local/books --adviser 12345 --client 1234 \
-  --url https://accounting.example.org --token-file /run/secrets/finance
-telco finance reconcile samples/finance/receipt.json samples/finance/imported.json
-telco finance review-month register.json evidence > review.json
-```
-
-`batches` lists a month's issued DATEV batches from accountingd in issuance order (or set `TELCO_ACCOUNTING_URL` and `TELCO_FINANCE_TOKEN_FILE`). `review-month` expects original receipts in `evidence/receipts/<uuid>.json` and the adviser's extracts in `evidence/imports/<uuid>.json`. [DATEV export and reconciliation](https://hupe1980.github.io/telco/docs/finance-export/)
-
 ## Assurance, dispatch, complaints and migration
 
 ```bash
@@ -55,7 +44,7 @@ Against `just dev`, or `just demo` with `--edge http://localhost:9400`. The toke
 
 ```bash
 telco demo                      # play a year through the APIs and check every cent adds up
-telco export RE-2026-000002 > invoice.replay.json
+telco export UE-2026-000002 > bill.replay.json
 telco why <bill-id> [line]      # why each line costs what it costs, with evidence
 telco listen [--type bill]      # every event as it happens; --filter, --webhook
 telco events list               # event types and their producers

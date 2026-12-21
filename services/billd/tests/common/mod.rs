@@ -1,9 +1,10 @@
-//! The estate: contractd and billd on loopback ports over one fresh database, each in its
-//! own schema as its own roles. contractd delivers its events to billd's inbox, signed;
+//! The estate: contractd, billd and chargingd on loopback ports over one fresh database,
+//! each in its own schema as its own roles, and a stand-in for the account system. contractd delivers its events to billd's inbox, signed;
 //! billd reads the resources back from contractd. A test calls one `Ctx` as it called the
 //! single daemon: each path goes to the service that serves it, every write to contractd
 //! is followed by a delivery drain, and setting the clock sets contractd's first.
 #![allow(dead_code)]
+pub mod accounts;
 pub mod wallet;
 
 use std::sync::Arc;
@@ -23,7 +24,8 @@ use tower::ServiceExt;
 
 pub const TOKEN: &str = "test-token-0123456789";
 pub const SECRET: &str = "inbox-secret-of-the-estate-0123456789";
-pub const LEDGER: &str = "test.telco.local/books";
+pub const HANDOFF_TOKEN: &str = "test-handoff-token";
+pub const HANDOFF_SECRET: &str = "whsec_MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=";
 
 pub struct Ctx {
     /// billd's router (as the single daemon's `app`).
@@ -42,8 +44,11 @@ pub struct Ctx {
     pub clock: Arc<TestClock>,
     /// contractd's clock.
     pub contract_clock: Arc<TestClock>,
-    pub ledger: Arc<accountingd::ledger::Handle>,
-    pub accounting_url: String,
+    /// The account system.
+    pub accounts: Arc<accounts::Accounts>,
+    /// chargingd, and where it listens.
+    pub charging: chargingd::App,
+    pub charging_url: String,
     pub contractd_state: contractd::AppState,
     pub billd_state: billd::AppState,
     /// `http://127.0.0.1:<port>` of each service.
@@ -53,73 +58,41 @@ pub struct Ctx {
     db: TestDb,
 }
 
-fn issuer() -> telco_core::document::Issuer {
-    let issuer: telco_core::document::Issuer =
-        toml::from_str(include_str!("../../../../deploy/operator.example.toml")).unwrap();
-    issuer.validate().unwrap();
-    issuer
-}
-
 /// The example operator from `deploy/operator.example.toml`.
-pub fn operator() -> telco_core::document::Issuer {
-    issuer()
+fn operator() -> telco_core::document::Operator {
+    let operator: telco_core::document::Operator =
+        toml::from_str(include_str!("../../../../deploy/operator.example.toml")).unwrap();
+    operator.validate().unwrap();
+    operator
 }
 
-pub const PREPARER_TOKEN: &str = "test-accounting-preparer";
-
-fn accounting_keys() -> telco_service::auth::Keys {
-    let mut keys = telco_service::testing::keys(TOKEN);
-    for key in Arc::make_mut(&mut keys.0) {
-        if key.role == telco_service::auth::Role::Finance {
-            key.secret = PREPARER_TOKEN.into();
-        }
-    }
-    keys
-}
-
-async fn finance(
+/// chargingd on a free port.
+async fn charging(
     db: &TestDb,
     clock: Arc<TestClock>,
     billd_url: &str,
-) -> (
-    Arc<accountingd::ledger::Handle>,
-    String,
-    tokio::task::JoinHandle<()>,
-) {
-    let (_finance_owner, finance_pool) = db.service(&accountingd::SCHEMA).await;
-    accountingd::ledger::setup(&db.url("accountingd_owner"), "accountingd_app", LEDGER)
-        .await
-        .unwrap();
-    let ledger = Arc::new(
-        accountingd::ledger::open(&db.url("accountingd_app"), LEDGER)
-            .await
-            .unwrap(),
-    );
-    let accounting = accountingd::router(
-        accountingd::App {
-            datev: Some(Arc::new(
-                serde_json::from_str(include_str!("../../../../deploy/datev.example.json"))
-                    .unwrap(),
-            )),
-            close_peer: Some(Arc::new(accountingd::datev::ClosePeer {
-                origin: billd_url.to_owned(),
-                client: reqwest::Client::new(),
-                token: "test-finance-token".into(),
-            })),
-            clock,
-            pool: finance_pool,
-            journal: ledger.clone(),
-            iban: issuer().iban.replace(' ', ""),
-        },
-        accounting_keys(),
-    );
-    let finance_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let finance_url = format!("http://{}", finance_listener.local_addr().unwrap());
-    let finance_router = accounting;
-    let finance_server = tokio::spawn(async move {
-        let _ = axum::serve(finance_listener, finance_router).await;
+) -> (chargingd::App, String, tokio::task::JoinHandle<()>) {
+    let (_, pool) = db.service(&chargingd::SCHEMA).await;
+    let books = chargingd::load_books(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pricebooks"),
+    )
+    .unwrap();
+    let app = chargingd::App {
+        pool,
+        clock,
+        books: Arc::new(books),
+        client: reqwest::Client::new(),
+        billd_url: billd_url.to_owned(),
+        token: "test-charging-service-token".into(),
+        instant: Arc::new(|| 12 * 3600),
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = chargingd::router(app.clone(), telco_service::testing::keys(TOKEN));
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
     });
-    (ledger, finance_url, finance_server)
+    (app, url, server)
 }
 
 /// A fresh estate, or `None` (and a message) when no test database is configured.
@@ -128,6 +101,10 @@ pub async fn ctx(today: Date) -> Option<Ctx> {
 }
 
 /// [`ctx`] with both services under the tenant's `TELCO_SOURCE`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one estate, wired from top to bottom"
+)]
 pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
     let db = database().await?;
     let (contracts_owner, contracts) = db.service(&contractd::SCHEMA).await;
@@ -137,13 +114,14 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
     let b_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let contractd_url = format!("http://{}", c_listener.local_addr().unwrap());
     let billd_url = format!("http://{}", b_listener.local_addr().unwrap());
-    let (ledger, finance_url, finance_server) = finance(&db, clock.clone(), &billd_url).await;
+    let (charging, charging_url, charging_server) = charging(&db, clock.clone(), &billd_url).await;
+    let (accounts, accounts_url) = accounts::start().await;
     let tokens = || telco_service::testing::keys(TOKEN);
 
     let contract_clock = Arc::new(TestClock::new(today));
     let contractd_state = contractd::AppState {
-        accounting: Some(contractd::config::AccountingPeer {
-            url: finance_url.clone(),
+        billing: Some(contractd::config::BillingPeer {
+            url: billd_url.clone(),
             token: "test-outage-receipt-token".into(),
             client: telco_service::delivery::client(),
         }),
@@ -151,7 +129,7 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
         pool: contracts.clone(),
         clock: contract_clock.clone(),
         lead_days: 30,
-        issuer: Arc::new(issuer()),
+        operator: Arc::new(operator()),
         hub: telco_service::testing::hub_at(
             contractd::api::SOURCE,
             vec![Subscriber::configured(
@@ -171,11 +149,15 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
         pool: pool.clone(),
         clock: clock.clone(),
         books: Arc::new(books),
-        ledger: Some(Arc::new(billd::ledger::Handle::new(
-            &finance_url,
+        chargingd: Some(Arc::new(billd::chargingd::Handle::new(
+            &charging_url,
             "test-booking-token".into(),
         ))),
-        issuer: Arc::new(issuer()),
+        receiver: Some(Arc::new(billd::handoff::Receiver::new(
+            &accounts_url,
+            Secret::parse(HANDOFF_SECRET).unwrap(),
+            HANDOFF_TOKEN.to_owned(),
+        ))),
         source: Arc::new(billd::source::Source::new(
             &contractd_url,
             Some("test-billing-source-token".into()),
@@ -191,7 +173,7 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
     let app = billd::router(billd_state.clone(), tokens(), Some(mcp));
     let c_router = contractd::router(contractd_state.clone(), tokens(), None);
     let servers = vec![
-        finance_server,
+        charging_server,
         tokio::spawn({
             let r = c_router.clone();
             async move {
@@ -214,8 +196,9 @@ pub async fn ctx_at(today: Date, tenant: Option<&str>) -> Option<Ctx> {
         contracts_owner,
         clock,
         contract_clock,
-        ledger,
-        accounting_url: finance_url,
+        accounts,
+        charging,
+        charging_url,
         contractd_state,
         billd_state,
         contractd_url,
@@ -270,6 +253,16 @@ async fn send(
 }
 
 impl Ctx {
+    /// Restarts billd without an account system, as in development.
+    pub fn disconnect(&mut self) {
+        self.billd_state.receiver = None;
+        self.app = billd::router(
+            self.billd_state.clone(),
+            telco_service::testing::keys(TOKEN),
+            None,
+        );
+    }
+
     pub fn database(&self) -> &TestDb {
         &self.db
     }
@@ -279,17 +272,13 @@ impl Ctx {
             .await
     }
 
-    pub async fn assert_pending_finance(&self, period: &str, pending: i64) {
-        let (status, body) = self
-            .raw(
-                "GET",
-                &format!("/finance-close/{period}"),
-                None,
-                Some("test-finance-token"),
-            )
-            .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body, json!({"period":period,"pending":pending}));
+    /// The handovers of lines nobody accepted yet.
+    pub async fn waiting(&self) -> Vec<Value> {
+        let (status, page) = self.call("GET", "/handoffs", None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let mut items = page["items"].as_array().unwrap().clone();
+        items.retain(|h| h["kind"] != "holder");
+        items
     }
 
     /// Delivers contractd's pending events to billd now.
@@ -430,20 +419,6 @@ impl Ctx {
             .await;
         assert!(s.is_success(), "{v}");
         (account, sub)
-    }
-
-    pub async fn settlement(&self, id: &str) -> Value {
-        reqwest::Client::new()
-            .get(format!("{}/settlements/{id}", self.accounting_url))
-            .bearer_auth(TOKEN)
-            .send()
-            .await
-            .unwrap()
-            .error_for_status()
-            .unwrap()
-            .json()
-            .await
-            .unwrap()
     }
 
     pub async fn finish(self) {

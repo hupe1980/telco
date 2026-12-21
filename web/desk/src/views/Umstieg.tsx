@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { month } from "../lib/format";
-import { Badge, Button, Card, Empty, Page } from "../ui/bits";
+import { Badge, Button, Card, Empty, Page, Status } from "../ui/bits";
 import { JsonFilePicker } from "./umstieg/JsonFilePicker";
 import { RegisterControl } from "./umstieg/RegisterControl";
 import {
@@ -20,7 +20,7 @@ const amounts: [keyof Totals, string][] = [
   ["gross", "Brutto"],
 ];
 const pageSize = 25;
-const field = "min-w-0 rounded-lg border border-line bg-raise px-3 py-2 text-sm";
+const field = "min-w-0 rounded-control border border-control-edge bg-surface-raised px-3 py-2 text-body";
 
 function InvoiceDetails({ row }: { row: Comparison }) {
   const [all, setAll] = useState(false);
@@ -28,11 +28,11 @@ function InvoiceDetails({ row }: { row: Comparison }) {
   const changed = row.lines.filter(lineChanged);
   const lines = all ? row.lines : changed;
   return (
-    <div className="grid gap-4 border-t border-line p-4">
-      <table className="w-full text-right text-sm">
+    <div className="grid gap-4 border-t border-separator p-4">
+      <table className="w-full text-right text-body">
         <caption className="sr-only">Summen der Rechnung in Euro</caption>
         <thead>
-          <tr className="text-muted">
+          <tr className="text-text-2">
             <th scope="col" className="text-left">
               Betrag
             </th>
@@ -52,7 +52,7 @@ function InvoiceDetails({ row }: { row: Comparison }) {
           ))}
         </tbody>
       </table>
-      <p className="text-sm">
+      <p className="text-body">
         {row.residual === null ? (
           "Ohne Altrechnung ist kein Restbetrag berechenbar."
         ) : (
@@ -63,7 +63,7 @@ function InvoiceDetails({ row }: { row: Comparison }) {
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Positionen</h3>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-body">
           <input
             type="checkbox"
             checked={all}
@@ -76,39 +76,39 @@ function InvoiceDetails({ row }: { row: Comparison }) {
         </label>
       </div>
       {lines.length ? (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-separator">
           {lines.slice(0, limit).map((l) => (
-            <li className="grid gap-2 py-3 text-sm" key={l.key}>
+            <li className="grid gap-2 py-3 text-body" key={l.key}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <strong className="break-all">{l.key}</strong>
-                <Badge tone={l.status === "unmapped" ? "warn" : "muted"}>{categories[l.status]}</Badge>
+                <Badge tone={l.status === "unmapped" ? "critical" : undefined}>{categories[l.status]}</Badge>
               </div>
-              <p className="break-all text-xs text-muted">
+              <p className="break-all text-callout text-text-2">
                 {l.item ?? "Tarifposition unbekannt"} · {l.rate.replace(".", ",")} % USt.
                 {l.charge_id && <> · Entgelt-ID: {l.charge_id}</>}
               </p>
               <dl className="grid grid-cols-3 gap-2">
                 <div>
-                  <dt className="text-muted">Alt</dt>
+                  <dt className="text-text-2">Alt</dt>
                   <dd>{l.legacy === null ? "—" : euros(l.legacy)}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted">telco</dt>
+                  <dt className="text-text-2">telco</dt>
                   <dd>{l.calculated === null ? "—" : euros(l.calculated)}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Differenz</dt>
+                  <dt className="text-text-2">Differenz</dt>
                   <dd>{euros(l.delta)}</dd>
                 </div>
               </dl>
               {!!l.evidence.length && (
-                <p className="break-all text-xs text-muted">Tarifregeln: {l.evidence.join(", ")}</p>
+                <p className="break-all text-callout text-text-2">Tarifregeln: {l.evidence.join(", ")}</p>
               )}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">
+        <p className="text-body text-text-2">
           {all ? "Keine Positionen im Bericht." : "Es gibt keine geänderten Positionen."}
         </p>
       )}
@@ -139,25 +139,25 @@ function ReportView({ report, clear }: { report: OpenedReport; clear: () => void
       <Card title="Laufergebnis" aside={<Button onPress={clear}>Bericht schließen</Button>}>
         <dl className="flex flex-wrap gap-x-10 gap-y-2">
           <div>
-            <dt className="text-sm text-muted">Rechnungsvergleiche</dt>
-            <dd className="text-2xl font-semibold">{entries.length}</dd>
+            <dt className="text-body text-text-2">Rechnungsvergleiche</dt>
+            <dd className="text-title1 font-semibold">{entries.length}</dd>
           </div>
           <div>
-            <dt className="text-sm text-muted">Zu prüfen</dt>
-            <dd className="text-2xl font-semibold">{changed}</dd>
+            <dt className="text-body text-text-2">Zu prüfen</dt>
+            <dd className="text-title1 font-semibold">{changed}</dd>
           </div>
         </dl>
-        <details className="mt-4 text-sm">
+        <details className="mt-4 text-body">
           <summary className="cursor-pointer text-accent">Datenstand und Tarifversionen</summary>
           <dl className="mt-2 grid gap-2">
             <div>
               <dt>Datenstand (SHA-256)</dt>
-              <dd className="break-all font-mono text-xs">{report.snapshot_digest}</dd>
+              <dd className="break-all num text-callout">{report.snapshot_digest}</dd>
             </div>
             {Object.entries(report.tariffs).map(([ref, hash]) => (
               <div key={ref}>
                 <dt className="break-all">{ref}</dt>
-                <dd className="break-all font-mono text-xs">{hash}</dd>
+                <dd className="break-all num text-callout">{hash}</dd>
               </div>
             ))}
           </dl>
@@ -166,7 +166,7 @@ function ReportView({ report, clear }: { report: OpenedReport; clear: () => void
       <RegisterControl report={report} />
       <Card title="Rechnungsvergleich">
         <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto]">
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1 text-body">
             Konto, Rechnung oder Monat
             <input
               type="search"
@@ -178,7 +178,7 @@ function ReportView({ report, clear }: { report: OpenedReport; clear: () => void
               }}
             />
           </label>
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1 text-body">
             Ansicht
             <select
               className={field}
@@ -200,9 +200,12 @@ function ReportView({ report, clear }: { report: OpenedReport; clear: () => void
         ) : (
           <ul className="grid gap-2">
             {visible.slice(0, limit).map(({ row, status }) => (
-              <li key={`${row.account}:${row.period}`} className="min-w-0 rounded-xl border border-line">
+              <li
+                key={`${row.account}:${row.period}`}
+                className="min-w-0 rounded-control border border-separator"
+              >
                 <button
-                  className="flex w-full flex-wrap items-center justify-between gap-3 p-3 text-left hover:bg-soft"
+                  className="flex w-full flex-wrap items-center justify-between gap-3 p-3 text-left hover:bg-fill"
                   type="button"
                   aria-expanded={selected === row}
                   onClick={() => setSelected(selected === row ? null : row)}
@@ -211,11 +214,11 @@ function ReportView({ report, clear }: { report: OpenedReport; clear: () => void
                     <strong className="break-all">
                       {row.invoice ?? "Altrechnung fehlt"} · {month(row.period)}
                     </strong>
-                    <span className="break-all text-sm text-muted">Konto {row.account}</span>
+                    <span className="break-all text-body text-text-2">Konto {row.account}</span>
                   </span>
                   <span className="grid justify-items-start gap-1 sm:justify-items-end">
-                    <Badge tone={status === "Gleich" ? "ok" : "warn"}>{status}</Badge>
-                    {row.delta !== null && <span className="text-sm">Differenz {euros(row.delta)}</span>}
+                    <Badge tone={status === "Gleich" ? "done" : "critical"}>{status}</Badge>
+                    {row.delta !== null && <span className="text-body">Differenz {euros(row.delta)}</span>}
                   </span>
                 </button>
                 {selected === row && <InvoiceDetails row={row} />}
@@ -262,16 +265,16 @@ export function Umstieg() {
           label={report ? "Anderen Schattenlaufbericht öffnen" : "Lokalen JSON-Bericht öffnen (bis 16 MiB)"}
           onFile={load}
         />
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-2 text-body text-text-2">
           Der Bericht bleibt im Arbeitsspeicher dieses Tabs. Erzeugen Sie ihn mit{" "}
           <code>telco migration shadow</code>. Prüfen Sie ihn gegen die Quelldatei mit{" "}
           <code>telco migration verify</code>.
         </p>
         {loading && <p role="status">Bericht wird gelesen …</p>}
         {error && (
-          <p role="alert" className="mt-2 text-sm font-semibold text-warn">
+          <Status tone="critical" role="alert">
             {error}
-          </p>
+          </Status>
         )}
       </Card>
       {report && (

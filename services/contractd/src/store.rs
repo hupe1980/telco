@@ -127,7 +127,8 @@ pub async fn customer(pool: &PgPool, id: Uuid) -> Result<Customer, Problem> {
 
 // ---------------------------------------------------------------- billing accounts
 
-/// A billing account, the sub-ledger key. Answers carry the IBAN masked.
+/// A billing account: whom the account system invoices, and where the invoices go. How
+/// it pays, and any mandate, is the account system's.
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct BillingAccount {
     pub id: Uuid,
@@ -135,17 +136,10 @@ pub struct BillingAccount {
     pub number: i64,
     pub customer_id: Uuid,
     pub parent_id: Option<Uuid>,
-    pub payment_terms_days: i32,
     pub vat_id: Option<String>,
     pub buyer_reference: Option<String>,
     pub peppol_id: Option<String>,
     pub invoice_email: Option<String>,
-    pub payment_method: String,
-    pub mandate_reference: Option<String>,
-    #[serde(with = "telco_core::period::opt_date_str")]
-    pub mandate_signed_on: Option<Date>,
-    #[serde(serialize_with = "masked")]
-    pub iban: Option<String>,
     #[serde(with = "date_str")]
     pub created_on: Date,
 }
@@ -163,131 +157,49 @@ fn customer_number<S: serde::Serializer>(n: &i64, s: S) -> Result<S::Ok, S::Erro
     s.serialize_str(&customer_number_of(*n))
 }
 
-#[allow(
-    clippy::ref_option,
-    reason = "serde's serialize_with passes a reference"
-)]
-fn masked<S: serde::Serializer>(iban: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
-    match iban {
-        Some(i) => s.serialize_str(&telco_core::document::mask_iban(i)),
-        None => s.serialize_none(),
-    }
-}
-
-impl BillingAccount {
-    /// How the account pays, as the document builder takes it.
-    pub fn payment(&self) -> telco_core::document::PaymentMethod {
-        match (
-            self.payment_method.as_str(),
-            &self.mandate_reference,
-            self.mandate_signed_on,
-            &self.iban,
-        ) {
-            ("direct-debit", Some(mandate), Some(signed_on), Some(iban)) => {
-                telco_core::document::PaymentMethod::DirectDebit {
-                    mandate: mandate.clone(),
-                    signed_on,
-                    iban: iban.clone(),
-                }
-            }
-            _ => telco_core::document::PaymentMethod::Transfer,
-        }
-    }
-}
-
-/// How a new account pays.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum NewPaymentMethod {
-    /// Transfer, the default.
-    #[default]
-    Transfer,
-    /// SEPA direct debit: needs mandate reference, signature date and IBAN.
-    DirectDebit,
-}
-
 /// A new billing account.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewAccount {
     pub customer: Uuid,
-    pub payment_terms_days: Option<i32>,
     pub vat_id: Option<String>,
     pub buyer_reference: Option<String>,
     pub peppol_id: Option<String>,
     pub parent: Option<Uuid>,
     pub invoice_email: Option<String>,
-    #[serde(default)]
-    pub payment_method: NewPaymentMethod,
-    pub mandate_reference: Option<String>,
-    #[serde(default, with = "telco_core::period::opt_date_str")]
-    pub mandate_signed_on: Option<Date>,
-    pub iban: Option<String>,
 }
 
 impl NewAccount {
-    /// Checks the payment fields and returns the IBAN in its compact form.
-    pub(crate) fn check_payment(
-        &self,
-        issuer: &telco_core::document::Issuer,
-    ) -> Result<Option<String>, Problem> {
-        let iban = self.iban.as_deref().map(|i| {
-            i.chars()
-                .filter(|c| !c.is_whitespace())
-                .collect::<String>()
-                .to_uppercase()
-        });
-        if let Some(i) = &iban
-            && telco_core::document::check_iban(i).is_err()
-        {
-            return Err(Problem::invalid(
-                "account.invalid-iban",
-                "the IBAN fails its check digits or national format",
-            ));
-        }
-        if self.payment_method == NewPaymentMethod::DirectDebit {
-            let (Some(mandate), Some(signed_on), Some(iban)) =
-                (&self.mandate_reference, self.mandate_signed_on, &iban)
-            else {
-                return Err(Problem::invalid(
-                    "account.mandate-incomplete",
-                    "a direct debit needs mandate_reference, mandate_signed_on and iban",
-                ));
-            };
-            telco_core::document::PaymentMethod::DirectDebit {
-                mandate: mandate.clone(),
-                signed_on,
-                iban: iban.clone(),
-            }
-            .validate()
-            .map_err(|r| Problem::invalid("account.mandate-incomplete", r.message))?;
-            if issuer.creditor_id.is_none() {
-                return Err(Problem::conflict(
-                    "account.no-creditor-id",
-                    "the operator has no SEPA creditor identifier, so it cannot collect by direct debit",
-                ));
-            }
-        }
-        if let Some(e) = &self.invoice_email
-            && (!e.contains('@') || e.chars().any(char::is_whitespace))
-        {
+    pub(crate) fn check(&self) -> Result<(), Problem> {
+        if self.invoice_email.as_ref().is_some_and(|e| !is_email(e)) {
             return Err(Problem::invalid(
                 "request.invalid",
                 "invoice_email is not an email address",
-            ));
+            )
+            .pointer("/invoice_email"));
         }
-        Ok(iban)
+        Ok(())
     }
+}
+
+fn is_email(e: &str) -> bool {
+    !e.chars().any(char::is_whitespace)
+        && e.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && !domain.contains('@')
+                && domain
+                    .split_once('.')
+                    .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+        })
 }
 
 pub async fn create_account(
     pool: &PgPool,
     today: Date,
-    issuer: &telco_core::document::Issuer,
     n: NewAccount,
 ) -> Result<BillingAccount, Problem> {
     let mut tx = telco_service::provenance::begin(pool).await?;
-    let out = create_account_in(&mut tx, today, "api", issuer, n).await?;
+    let out = create_account_in(&mut tx, today, "api", n).await?;
     tx.commit().await?;
     Ok(out)
 }
@@ -297,10 +209,9 @@ pub async fn create_account_in(
     tx: &mut PgConnection,
     today: Date,
     actor: &'static str,
-    issuer: &telco_core::document::Issuer,
     n: NewAccount,
 ) -> Result<BillingAccount, Problem> {
-    let iban = n.check_payment(issuer)?;
+    n.check()?;
     customer_exists(&mut *tx, n.customer).await?;
     if let Some(parent) = n.parent {
         let owner: Option<Uuid> =
@@ -316,26 +227,17 @@ pub async fn create_account_in(
         }
     }
     let a: BillingAccount = sqlx::query_as(
-        "INSERT INTO billing_accounts (id, customer_id, parent_id, payment_terms_days, vat_id, buyer_reference, peppol_id, created_on,
-                                             invoice_email, payment_method, mandate_reference, mandate_signed_on, iban)
-         VALUES ($1, $2, $3, COALESCE($4, 14), $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *",
+        "INSERT INTO billing_accounts (id, customer_id, parent_id, vat_id, buyer_reference, peppol_id, created_on, invoice_email)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(n.customer)
     .bind(n.parent)
-    .bind(n.payment_terms_days)
     .bind(&n.vat_id)
     .bind(&n.buyer_reference)
     .bind(&n.peppol_id)
     .bind(today)
     .bind(&n.invoice_email)
-    .bind(match n.payment_method {
-        NewPaymentMethod::Transfer => "transfer",
-        NewPaymentMethod::DirectDebit => "direct-debit",
-    })
-    .bind(&n.mandate_reference)
-    .bind(n.mandate_signed_on)
-    .bind(&iban)
     .fetch_one(&mut *tx)
     .await?;
     record(
@@ -1436,84 +1338,6 @@ pub async fn move_customer(
     Ok(c)
 }
 
-/// How an account pays from a date.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PaymentChange {
-    #[serde(default)]
-    pub payment_method: NewPaymentMethod,
-    pub mandate_reference: Option<String>,
-    #[serde(default, with = "telco_core::period::opt_date_str")]
-    pub mandate_signed_on: Option<Date>,
-    pub iban: Option<String>,
-    #[serde(with = "date_str")]
-    pub from: Date,
-}
-
-/// Switches an account to transfer or direct debit, validated as at creation.
-pub async fn change_payment(
-    pool: &PgPool,
-    today: Date,
-    issuer: &telco_core::document::Issuer,
-    id: Uuid,
-    c: PaymentChange,
-) -> Result<BillingAccount, Problem> {
-    not_future(c.from, today)?;
-    let check = NewAccount {
-        customer: Uuid::nil(),
-        payment_terms_days: None,
-        vat_id: None,
-        buyer_reference: None,
-        peppol_id: None,
-        parent: None,
-        invoice_email: None,
-        payment_method: c.payment_method,
-        mandate_reference: c.mandate_reference.clone(),
-        mandate_signed_on: c.mandate_signed_on,
-        iban: c.iban.clone(),
-    };
-    let iban = check.check_payment(issuer)?;
-    let (method, mandate, signed, iban) = match c.payment_method {
-        NewPaymentMethod::Transfer => ("transfer", None, None, None),
-        NewPaymentMethod::DirectDebit => (
-            "direct-debit",
-            c.mandate_reference,
-            c.mandate_signed_on,
-            iban,
-        ),
-    };
-    let mut tx = telco_service::provenance::begin(pool).await?;
-    let a: BillingAccount = sqlx::query_as(
-        "UPDATE billing_accounts SET payment_method = $2, mandate_reference = $3, mandate_signed_on = $4, iban = $5
-         WHERE id = $1 RETURNING *",
-    )
-    .bind(id)
-    .bind(method)
-    .bind(&mandate)
-    .bind(signed)
-    .bind(&iban)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| Problem::not_found("billing account"))?;
-    record(
-        &mut tx,
-        changed(
-            format!("billing-account/{id}"),
-            "billing-account-changed",
-            today,
-            c.from,
-            Payload::of(&billing_account::Changed {
-                id,
-                field: "payment_method".into(),
-                from: c.from,
-            }),
-        ),
-    )
-    .await?;
-    tx.commit().await?;
-    Ok(a)
-}
-
 /// Where an account's invoices go (`null` removes it).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1534,9 +1358,7 @@ pub async fn change_invoice_email(
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
     if let Some(m) = &email
-        && (!m.contains('@')
-            || m.chars().any(char::is_whitespace)
-            || !m.rsplit('@').next().is_some_and(|d| d.contains('.')))
+        && !is_email(m)
     {
         return Err(Problem::invalid(
             "request.invalid",

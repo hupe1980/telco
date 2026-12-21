@@ -1,10 +1,12 @@
 use super::{
     Action, AppState, Body, Caller, Extension, Id, Json, Params, Problem, Role, State, evidence,
-    forbidden, invalid, missing, payment, request, row, valid_text,
+    forbidden, invalid, missing, request, row, valid_text,
 };
+use crate::chargingd::Refused;
+use crate::handoff::alone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use telco_service::remedy::{Credit, Switch};
+use telco_service::remedy::Switch;
 use uuid::Uuid;
 
 pub async fn deliver(s: &AppState) -> Result<(), Problem> {
@@ -22,30 +24,33 @@ pub(super) async fn attempt(s: &AppState, id: Option<Uuid>) -> Result<(), Proble
     let Some(v):Option<Value>=sqlx::query_scalar("SELECT to_jsonb(p) FROM agent_proposals p WHERE status='approved' AND action->>'kind'!='dispute-answer' AND ($1::uuid IS NULL OR id=$1) AND retry_at<=clock_timestamp() ORDER BY retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED").bind(id).fetch_optional(&mut *tx).await? else{return Ok(());};
     let req = request(&v)?;
     let reviewer = v["decider"].as_str().ok_or_else(invalid)?.to_owned();
-    let h = payment(s)?;
     let result = match req.action {
         Action::Credit {
             bill,
             line,
             amount_cents,
         } => {
+            alone::lock(&mut tx, req.account).await?;
             let facts = &v["evidence"];
-            let command = Credit {
-                id: req.id,
-                account: req.account,
-                bill,
-                line,
-                amount_cents,
-                reviewer,
-                line_cents: facts["line_cents"].as_i64().ok_or_else(invalid)?,
-                due_cents: facts["due_cents"].as_i64().ok_or_else(invalid)?,
-                remaining_line_cents: facts["remaining_line_cents"].as_i64().ok_or_else(invalid)?,
-                approved_on: telco_core::period::parse_date(
-                    v["decided_on"].as_str().ok_or_else(invalid)?,
-                )
-                .map_err(|_| invalid())?,
-            };
-            crate::ledger::remedy(h, h.credit_url(), &command).await
+            match alone::creditable(&mut tx, req.account, bill, line).await? {
+                Some(on) if json!(on.cents()) == facts["remaining_line_cents"] => {
+                    let credit = alone::Credit {
+                        id: req.id,
+                        account: req.account,
+                        cents: amount_cents,
+                        evidence: &crate::billing::sha256_hex(facts),
+                    };
+                    let source = &s.hub.source;
+                    let reference = alone::credit(&mut tx, source, &credit, &on, s.today()).await?;
+                    Ok(json!({"id":req.id,"reference":reference}))
+                }
+                _ => Err(Refused {
+                    transient: false,
+                    conflict: false,
+                    message: "Die Position wurde inzwischen anders berechnet oder gutgeschrieben."
+                        .into(),
+                }),
+            }
         }
         Action::PlanSwitch {
             subscription,
@@ -75,7 +80,7 @@ pub(super) async fn attempt(s: &AppState, id: Option<Uuid>) -> Result<(), Proble
                     .ok_or_else(invalid)?
                     .to_owned(),
             };
-            crate::ledger::remedy(h, s.source.plan_change_url(), &cmd).await
+            s.source.change_plan(&cmd).await
         }
         Action::DisputeAnswer { .. } => return Ok(()),
     };

@@ -75,7 +75,7 @@ it("requires consent for a plan change and distinguishes approval from execution
   ]);
 });
 
-it("opens a retained reply directly and traces its figure to the sealed invoice", async () => {
+it("opens a retained reply directly and traces its figure to the sealed bill", async () => {
   const text = "Die Rechnung beträgt 21,00 €.";
   const id = "review-3005";
   const seen = serve({
@@ -95,7 +95,7 @@ it("opens a retained reply directly and traces its figure to the sealed invoice"
         recipient: "demo@example.test",
         answer: {
           text,
-          source: { kind: "bill", system: "billd", bill: "b", number: "RE-42", sha256: "abc" },
+          source: { kind: "bill", system: "billd", bill: "b", number: "UE-2026-000042", sha256: "abc" },
           sentences: [{ text, evidence: "e", fact: { field: "total", value: "21.00", unit: "eur" } }],
         },
       },
@@ -105,9 +105,9 @@ it("opens a retained reply directly and traces its figure to the sealed invoice"
   open(`/vorschlaege/${id}`);
   expect(await screen.findByText("mail-42", { selector: "code" })).toBeVisible();
   await userEvent.click(screen.getByText("Quellen und geprüfte Angaben"));
-  expect(screen.getByRole("link", { name: "Rechnung RE-42 öffnen" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Abrechnung UE-2026-000042 öffnen" })).toHaveAttribute(
     "href",
-    "/rechnungen/b",
+    "/abrechnungen/b",
   );
   expect(screen.getByText("21.00 eur")).toBeVisible();
   expect(screen.queryByRole("button", { name: /freigeben/i })).toBeNull();

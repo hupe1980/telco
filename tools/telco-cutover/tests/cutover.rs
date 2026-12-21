@@ -1,4 +1,4 @@
-//! A real operator command interrupted after the financial import resumes on the same target.
+//! A real operator command interrupted after the contracts were imported resumes on the same target.
 #[path = "../../../services/billd/tests/common/mod.rs"]
 mod common;
 
@@ -20,7 +20,6 @@ fn tool() -> Command {
         .env("TELCO_CLOCK", "test:2027-01-01")
         .env_remove("TELCO_CUTOVER_CONTRACTD_URL")
         .env_remove("TELCO_CUTOVER_BILLD_URL")
-        .env_remove("TELCO_CUTOVER_ACCOUNTINGD_URL")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     cmd
@@ -30,8 +29,7 @@ fn connected(c: &common::Ctx) -> Command {
     let db = c.database();
     let mut cmd = tool();
     cmd.env("TELCO_CUTOVER_CONTRACTD_URL", db.url("contractd_app"))
-        .env("TELCO_CUTOVER_BILLD_URL", db.url("billd_app"))
-        .env("TELCO_CUTOVER_ACCOUNTINGD_URL", db.url("accountingd_app"));
+        .env("TELCO_CUTOVER_BILLD_URL", db.url("billd_app"));
     cmd
 }
 
@@ -51,8 +49,6 @@ fn review(c: &common::Ctx, register: &Path) -> Value {
             PACKAGE,
             "--target-database",
             &c.database().name,
-            "--ledger-id",
-            common::LEDGER,
             "--approved-by",
             "billd_app",
             "--register",
@@ -92,13 +88,7 @@ fn apply(c: &common::Ctx, sheet: &JsonFile, register: &Path) -> Child {
     connected(c)
         .args(["apply", PACKAGE])
         .arg(&sheet.0)
-        .args([
-            "--operator",
-            "deploy/operator.example.toml",
-            "--books",
-            "pricebooks",
-            "--register",
-        ])
+        .args(["--books", "pricebooks", "--register"])
         .arg(register)
         .spawn()
         .unwrap()
@@ -124,8 +114,6 @@ fn both_commands_refuse_an_incomplete_register_before_connecting() {
         PACKAGE,
         "--target-database",
         "telco",
-        "--ledger-id",
-        "local",
         "--approved-by",
         "operator",
     ];
@@ -133,8 +121,6 @@ fn both_commands_refuse_an_incomplete_register_before_connecting() {
         "apply",
         PACKAGE,
         "absent-approval.json",
-        "--operator",
-        "absent.toml",
         "--books",
         "absent",
     ];
@@ -164,14 +150,7 @@ fn an_oversized_approval_is_refused_before_connecting() {
     let refused = tool()
         .args(["apply", PACKAGE])
         .arg(&sheet.0)
-        .args([
-            "--register",
-            REGISTER,
-            "--operator",
-            "absent.toml",
-            "--books",
-            "absent",
-        ])
+        .args(["--register", REGISTER, "--books", "absent"])
         .output()
         .unwrap();
     assert!(!refused.status.success());
@@ -179,7 +158,9 @@ fn an_oversized_approval_is_refused_before_connecting() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("16 MiB"));
 }
 
-async fn interrupt_after_posting(c: &common::Ctx, mut process: Child) -> Uuid {
+/// Kills the command once contractd has the contracts, while it waits for billd to read
+/// them.
+async fn interrupt_after_import(c: &common::Ctx, mut process: Child) -> Uuid {
     let started = Instant::now();
     loop {
         if process.try_wait().unwrap().is_some() {
@@ -193,19 +174,14 @@ async fn interrupt_after_posting(c: &common::Ctx, mut process: Child) -> Uuid {
             .fetch_optional(&c.contracts)
             .await
             .unwrap();
-        if let Some(account) = installed
-            && accountingd::ledger::balance(&c.ledger, account)
-                .await
-                .unwrap()
-                == telco_core::Decimal::new(3035, 2)
-        {
+        if let Some(account) = installed {
             process.kill().unwrap();
             process.wait().unwrap();
             return account;
         }
         assert!(
             started.elapsed() < Duration::from_secs(25),
-            "missing financial opening entry"
+            "nothing was imported"
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -234,14 +210,14 @@ fn assert_register_pinned_after_interruption(c: &common::Ctx, sheet: &JsonFile, 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn approved_snapshot_survives_process_loss_and_produces_its_first_invoice() {
+async fn approved_snapshot_survives_process_loss_and_closes_its_first_month() {
     let Some(c) = common::ctx(date!(2027 - 01 - 01)).await else {
         return;
     };
     let sheet = JsonFile::new();
     let register = Path::new(REGISTER);
     let mut approval = review(&c, register);
-    assert_eq!(approval["format"], "telco.cutover-approval.v2");
+    assert_eq!(approval["format"], "telco.cutover-approval.v3");
     assert!(
         approval["register_digest"]
             .as_str()
@@ -257,7 +233,7 @@ async fn approved_snapshot_survives_process_loss_and_produces_its_first_invoice(
         variance["reason"] = "Mit der genehmigten Altabrechnung abgeglichen.".into();
     }
     let mut legacy = approval.clone();
-    legacy["format"] = "telco.cutover-approval.v1".into();
+    legacy["format"] = "telco.cutover-approval.v2".into();
     legacy
         .as_object_mut()
         .unwrap()
@@ -280,7 +256,7 @@ async fn approved_snapshot_survives_process_loss_and_produces_its_first_invoice(
     assert!(!refused.status.success());
     assert!(status(&c).is_null());
     sheet.write(&approval);
-    let account = interrupt_after_posting(&c, apply(&c, &sheet, register)).await;
+    let account = interrupt_after_import(&c, apply(&c, &sheet, register)).await;
     assert_register_pinned_after_interruption(&c, &sheet, &approval);
     let mut restarted = apply(&c, &sheet, register);
     let until = Instant::now() + Duration::from_secs(25);
@@ -296,19 +272,13 @@ async fn approved_snapshot_survives_process_loss_and_produces_its_first_invoice(
     let accepted = status(&c);
     assert_eq!(accepted["ready"], true);
     assert_eq!(accepted["approved_by"], "billd_app");
-    assert!(accepted["first_invoice"].is_null());
+    assert!(accepted["first_month"].is_null());
     succeeded(apply(&c, &sheet, register).wait_with_output().unwrap());
     assert_eq!(accepted, status(&c));
-    assert_eq!(
-        accountingd::ledger::balance(&c.ledger, account)
-            .await
-            .unwrap(),
-        telco_core::Decimal::new(3035, 2)
-    );
     let seal = billd::billing::seal(
         &c.pool,
         &c.billd_state.books,
-        &c.billd_state.issuer,
+        &c.billd_state.hub.source,
         account,
         "2027-01".parse().unwrap(),
         date!(2027 - 01 - 01),
@@ -316,17 +286,17 @@ async fn approved_snapshot_survives_process_loss_and_produces_its_first_invoice(
     .await
     .unwrap();
     let billd::billing::Sealed::Bill { number, id, .. } = seal else {
-        panic!("first live invoice missing")
+        panic!("first live month missing")
     };
-    assert_eq!(number, "RE-2027-000280");
+    assert_eq!(number, "UE-2027-000001");
     assert_eq!(
         billd::billing::bill(&c.pool, id).await.unwrap().gross,
         telco_core::Decimal::new(6035, 2)
     );
     let final_receipt = status(&c);
-    assert_eq!(final_receipt["first_invoice"], number);
+    assert_eq!(final_receipt["first_month"], number);
     assert!(
-        final_receipt["seconds_to_first_invoice"]
+        final_receipt["seconds_to_first_month"]
             .as_i64()
             .is_some_and(|t| t >= 0)
     );

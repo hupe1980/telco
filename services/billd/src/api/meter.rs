@@ -12,6 +12,7 @@ use sqlx::PgConnection;
 use telco_core::Period;
 use telco_core::document::VolumeStatement;
 use telco_core::units::Measure;
+use telco_render::view::data_volume;
 use telco_service::auth::{Caller, Role};
 use time::Date;
 use uuid::Uuid;
@@ -188,8 +189,10 @@ pub(crate) async fn observe(
                 kind: "allowance",
                 rule: telco_core::rules::TKTV_9_VOLUME.id,
                 message: format!(
-                    "Mindestens 80 % des vereinbarten Datenvolumens sind verbraucht: {} von {} Byte ({}).",
-                    v.used_bytes, v.agreed_bytes, v.label
+                    "Mindestens 80 % des vereinbarten Datenvolumens sind verbraucht: {} von {} ({}).",
+                    data_volume(&v.used_bytes),
+                    data_volume(&v.agreed_bytes),
+                    v.label
                 ),
                 enabled,
             });
@@ -311,8 +314,8 @@ async fn snapshot(s: &AppState, id: Uuid, caller: &Caller, q: Query) -> Result<M
     let owner = account(&mut tx, id, caller.role).await?;
     let current = readings(&mut tx, &s.books, id, period, today).await?;
     let sealed: Option<serde_json::Value> = sqlx::query_scalar(
-        "SELECT COALESCE(content->'document'->'data_volumes','[]'::jsonb) FROM bills
-         WHERE billing_account_id=$1 AND period=$2 AND kind <> 'credit-note'",
+        "SELECT content->'data_volumes' FROM bills
+         WHERE billing_account_id=$1 AND period=$2",
     )
     .bind(owner)
     .bind(period.next().first_day())

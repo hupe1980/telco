@@ -1,4 +1,5 @@
-//! billd's scheduled passes: sealing every due month, then posting booking drafts.
+//! billd's scheduled passes: closing every due month, taking over what prepaid balances
+//! paid, and sending the handovers.
 //!
 //! Each pass holds a session-level advisory lock, so a second instance skips instead of
 //! waiting. Sealing is idempotent per account and month; every condition is "due on or
@@ -12,36 +13,43 @@ use uuid::Uuid;
 use telco_service::problem::Problem;
 
 const LOCK_SEAL: i64 = 0x7e1c_0003;
-const LOCK_POSTING: i64 = 0x7e1c_0004;
+const LOCK_HANDOFF: i64 = 0x7e1c_0014;
 
 /// What a pass did.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Report {
     /// Whether the lock was held by another instance.
     pub skipped: bool,
-    /// Bills sealed.
+    /// Months closed.
     pub sealed: u32,
-    /// Bills held (composition refused).
+    /// Months that wait.
     pub held: u32,
-    /// Booking drafts posted.
-    pub posted: u32,
-    /// Booking drafts parked (refused by the ledger).
-    pub parked: u32,
+    /// Handovers the account system accepted, not counting recipients.
+    pub handed_over: u32,
+    /// Handovers it refused.
+    pub refused: u32,
 }
 
-/// Runs billd's passes for `today`: sealing, then posting.
+/// Runs billd's passes for `today`.
 pub async fn run_all(state: &crate::AppState, today: Date) -> Result<Report, Problem> {
-    let c = seal(&state.pool, &state.books, &state.issuer, today).await?;
-    let d = match &state.ledger {
-        Some(l) => post(&state.pool, l).await?,
-        None => Report::default(),
-    };
+    // Before the first month of an account closes, the receiver must know who it is for.
+    crate::handoff::holder::state(&mut *state.pool.acquire().await?, today, None).await?;
+    let c = seal(state, today).await?;
+    if let (Some(chargingd), Some(receiver)) = (&state.chargingd, &state.receiver) {
+        crate::handoff::payments::receive(&state.pool, receiver, today).await?;
+        crate::prepaid::deliver(&state.pool, chargingd).await?;
+    }
+    if let Some(chargingd) = &state.chargingd {
+        let source = &state.hub.source;
+        crate::prepaid::settle(&state.pool, &state.books, source, chargingd, today).await?;
+    }
+    let h = hand_over(state, today).await?;
     Ok(Report {
-        skipped: c.skipped || d.skipped,
+        skipped: c.skipped || h.skipped,
         sealed: c.sealed,
         held: c.held,
-        posted: d.posted,
-        parked: d.parked,
+        handed_over: h.handed_over,
+        refused: h.refused,
     })
 }
 
@@ -70,13 +78,30 @@ async fn release(
     Ok(())
 }
 
-/// Seals every due month of every billing account, in order, one transaction each.
-pub async fn seal(
-    pool: &PgPool,
-    books: &crate::books::Registry,
-    issuer: &telco_core::document::Issuer,
-    today: Date,
-) -> Result<Report, Problem> {
+/// Sends the waiting handovers.
+pub(crate) async fn hand_over(state: &crate::AppState, today: Date) -> Result<Report, Problem> {
+    let Some(receiver) = &state.receiver else {
+        return Ok(Report::default());
+    };
+    let Some(lock) = session_lock(&state.pool, LOCK_HANDOFF).await? else {
+        return Ok(Report {
+            skipped: true,
+            ..Report::default()
+        });
+    };
+    let outcome = crate::handoff::deliver(&state.pool, receiver, today).await;
+    release(lock, LOCK_HANDOFF).await?;
+    let done = outcome?;
+    Ok(Report {
+        handed_over: done.accepted,
+        refused: done.refused,
+        ..Report::default()
+    })
+}
+
+/// Closes every due month of every billing account, in order, one transaction each.
+async fn seal(state: &crate::AppState, today: Date) -> Result<Report, Problem> {
+    let (pool, books, source) = (&state.pool, &state.books, &state.hub.source);
     let Some(lock) = session_lock(pool, LOCK_SEAL).await? else {
         return Ok(Report {
             skipped: true,
@@ -95,7 +120,7 @@ pub async fn seal(
     let mut outcome = Ok(());
     'accounts: for account in accounts {
         for period in crate::billing::due_periods(pool, account, today).await? {
-            match crate::billing::seal(pool, books, issuer, account, period, today).await {
+            match crate::billing::seal(pool, books, source, account, period, today).await {
                 Ok(crate::billing::Sealed::Bill { last, .. }) => {
                     report.sealed += 1;
                     if last {
@@ -117,69 +142,4 @@ pub async fn seal(
     }
     release(lock, LOCK_SEAL).await?;
     outcome.map(|()| report)
-}
-
-/// Books open drafts into the ledger: idempotently by document number, parking refusals.
-pub async fn post(pool: &PgPool, ledger: &crate::ledger::Handle) -> Result<Report, Problem> {
-    let Some(lock) = session_lock(pool, LOCK_POSTING).await? else {
-        return Ok(Report {
-            skipped: true,
-            ..Report::default()
-        });
-    };
-    let drafts: Vec<(Uuid, serde_json::Value, Uuid, Uuid, Option<Uuid>, String)> =
-        sqlx::query_as("SELECT d.id,d.entry,b.id,b.billing_account_id,b.cites,b.gross::text FROM booking_drafts d JOIN bills b ON b.id=d.bill_id WHERE d.state = 'open' ORDER BY d.created_on,d.id LIMIT 500")
-            .fetch_all(pool)
-            .await?;
-    let mut report = Report::default();
-    for (id, entry, bill, account, cites, gross) in drafts {
-        let parsed: Result<crate::ledger::Draft, _> = serde_json::from_value(entry);
-        let result = match parsed {
-            Ok(d) => {
-                crate::ledger::post(
-                    ledger,
-                    &crate::ledger::Booking {
-                        bill,
-                        account,
-                        cites,
-                        gross,
-                        draft: d,
-                    },
-                )
-                .await
-            }
-            Err(e) => Err(crate::ledger::PostError {
-                transient: false,
-                message: e.to_string(),
-            }),
-        };
-        match result {
-            Ok(()) => {
-                sqlx::query("UPDATE booking_drafts SET state = 'posted', attempts = attempts + 1, reason = NULL WHERE id = $1")
-                    .bind(id)
-                    .execute(pool)
-                    .await?;
-                report.posted += 1;
-            }
-            Err(e) if e.transient => {
-                sqlx::query(
-                    "UPDATE booking_drafts SET attempts = attempts + 1, reason = $2 WHERE id = $1",
-                )
-                .bind(id)
-                .bind(&e.message)
-                .execute(pool)
-                .await?;
-            }
-            Err(e) => {
-                sqlx::query("UPDATE booking_drafts SET state = 'parked', attempts = attempts + 1, reason = $2 WHERE id = $1")
-                    .bind(id)
-                    .bind(&e.message)
-                    .execute(pool)
-                    .await?;
-                report.parked += 1;
-            }
-        }
-    }
-    release(lock, LOCK_POSTING).await?;
-    Ok(report)
 }

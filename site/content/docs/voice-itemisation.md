@@ -1,13 +1,13 @@
 +++
-title = "Fixed-line itemisation"
-description = "Issue a private Einzelverbindungsnachweis for a sealed voice bill and expire call details after dispatch."
+title = "Itemised fixed-line calls (EVN)"
+description = "Record the customer's itemisation choice, serve a private Einzelverbindungsnachweis for a closed month and delete call details after dispatch."
 weight = 95
 
 [extra]
 topic = "Connect systems"
 +++
 
-An Einzelverbindungsnachweis (EVN) lets a customer check individual calls against a bill. For each eligible outbound call, usaged combines the elected destination display, start time and actual seconds with the billed seconds, EUR amount and invoice positions frozen by billd. Customers can read the statement online or download a separate PDF. [TKG § 65](https://www.gesetze-im-internet.de/tkg_2021/__65.html)
+An Einzelverbindungsnachweis (EVN) lets a customer check individual calls against a bill. For each eligible outbound call, usaged combines the elected destination display, start time and actual seconds with the billed seconds, EUR amount and bill line positions frozen by billd. Customers can read the statement online or download a separate PDF. [TKG § 65](https://www.gesetze-im-internet.de/tkg_2021/__65.html)
 
 ## Record the customer's choice
 
@@ -45,7 +45,7 @@ A listed call can still generate a charge. Its destination and call details are 
 
 ## Read the statement
 
-For a signed-in customer, request `GET /api/v1/portal/bills/{bill}/itemisation`. Append `?format=pdf` to download the statement. The JSON uses zero-based invoice line indexes. The PDF displays numbered positions starting at one. An invoice without viewable call details returns 404. Keep these responses out of shared caches, analytics and application logs. [Portal integration](@/docs/portal-api.md)
+For a signed-in customer, request `GET /api/v1/portal/bills/{bill}/itemisation`. Append `?format=pdf` to download the statement. The JSON uses zero-based bill line indexes. The PDF displays numbered positions starting at one. A month without viewable call details returns 404. Keep these responses out of shared caches, analytics and application logs. [Portal integration](@/docs/portal-api.md)
 
 ## Dispatch, objections and deletion
 

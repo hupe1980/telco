@@ -1,6 +1,6 @@
 [package]
 name         = "telco"
-description  = "Telecom billing CLI: price-book tests, invoice replay and line-by-line explanations, event listening, DATEV reconciliation, billing assurance and migration checks."
+description  = "Telecom billing CLI: test and compare price books, explain each line of a closed month, follow signed events, and check billing assurance and migrations offline."
 readme       = "README.md"
 include      = ["/src", "/README.md", "/LICENSE-*"]
 keywords     = ["telecom", "billing", "cli", "tariff", "cloudevents"]

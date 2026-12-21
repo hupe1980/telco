@@ -6,22 +6,6 @@ use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Credit {
-    pub id: Uuid,
-    pub account: Uuid,
-    pub bill: Uuid,
-    pub line: i32,
-    pub amount_cents: i64,
-    pub line_cents: i64,
-    pub due_cents: i64,
-    pub remaining_line_cents: i64,
-    pub reviewer: String,
-    #[serde(with = "date_str")]
-    pub approved_on: Date,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Switch {
     pub id: Uuid,
     pub account: Uuid,

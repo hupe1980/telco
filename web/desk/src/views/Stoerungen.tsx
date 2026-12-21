@@ -48,7 +48,7 @@ export function Stoerungen() {
         <Empty>Es liegen keine Störungsfälle vor.</Empty>
       ) : (
         <Card title="Fallliste">
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-separator">
             {list.data.pages
               .flatMap((page) => page.cases)
               .map((item) => (
@@ -56,21 +56,21 @@ export function Stoerungen() {
                   <Link
                     to="/stoerungen/$id"
                     params={{ id: item.id }}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-1 py-3 hover:bg-soft"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-control px-1 py-3 hover:bg-fill"
                   >
                     <div className="grid gap-1">
                       <strong>Ausfall vom {date(item.reported_on)}</strong>
-                      <span className="break-all font-mono text-xs text-muted">
+                      <span className="break-all num text-callout text-text-2">
                         Anschluss {item.subscription}
                       </span>
                       {item.owner && (
-                        <span className="text-sm">
+                        <span className="text-body">
                           {item.owner}
                           {item.reason && ` · ${item.reason}`}
                         </span>
                       )}
                     </div>
-                    <Badge tone={item.state === "review" || item.state === "external" ? "warn" : "muted"}>
+                    <Badge tone={item.state === "review" || item.state === "external" ? "info" : undefined}>
                       {stateLabel(item)}
                     </Badge>
                   </Link>
@@ -125,7 +125,7 @@ export function Stoerungsfall() {
         </Link>
       }
     >
-      <p role="status" className="text-sm">
+      <p role="status" className="text-body">
         {notice}
       </p>
       {query.error && <Problem error={query.error} />}
@@ -139,7 +139,7 @@ export function Stoerungsfall() {
                 Gemeldet am {date(item.reported_on)} ·{" "}
                 {item.repaired_on ? `Behoben am ${date(item.repaired_on)}` : "Entstörung läuft"}
               </p>
-              <p className="break-all text-sm">
+              <p className="break-all text-body">
                 Konto{" "}
                 <Link
                   to="/konten/$account"
@@ -171,13 +171,13 @@ export function Stoerungsfall() {
             <ClaimForm key={id} id={id} hasClaim={Boolean(item.claim)} />
             {item.estimate_cents != null && (
               <Card title="Laufende Schätzung">
-                <p className="text-2xl font-semibold">{money(item.estimate_cents)}</p>
+                <p className="text-title1 font-semibold">{money(item.estimate_cents)}</p>
                 {item.through && <p>Bewertung bis einschließlich {date(item.through)}</p>}
               </Card>
             )}
             {item.assessment_cents != null && (
-              <Card title="Berechnete Entschädigung" tone="accent">
-                <p className="text-2xl font-semibold">{money(item.assessment_cents)}</p>
+              <Card title="Berechnete Entschädigung">
+                <p className="text-title1 font-semibold">{money(item.assessment_cents)}</p>
                 {item.through && <p>Bewertung bis einschließlich {date(item.through)}</p>}
                 {item.breakdown?.gross_cents != null && item.breakdown.reduction_applied_cents != null && (
                   <>
@@ -191,7 +191,7 @@ export function Stoerungsfall() {
                     </p>
                   </>
                 )}
-                {item.rule && <p className="text-sm text-muted">{item.rule}</p>}
+                {item.rule && <p className="text-body text-text-2">{item.rule}</p>}
                 {item.state === "proposed" && item.claim && (
                   <div className="mt-3">
                     <Button
@@ -207,7 +207,7 @@ export function Stoerungsfall() {
               </Card>
             )}
             {item.correction_required && (
-              <Card title="Korrektur prüfen" tone="warn">
+              <Card title="Korrektur prüfen" tone="info">
                 Nach der Freigabe sind weitere Nachweise eingegangen. Die ursprüngliche Gutschrift bleibt
                 belegt.
               </Card>
@@ -249,15 +249,15 @@ export function Stoerungsfall() {
                     <p className="break-words">{item.frozen_review.evidence.reason}</p>
                   </details>
                 )}
-                {item.booked_cents != null && item.journal ? (
+                {item.booked_cents != null && item.reference ? (
                   <p>
-                    {money(item.booked_cents)} gebucht · Journalbeleg {item.journal}
+                    {money(item.booked_cents)} an das Kontosystem übergeben · {item.reference}
                   </p>
                 ) : (
                   <p>
                     {item.booking_status === "unavailable"
-                      ? "Buchungsstand derzeit nicht abrufbar."
-                      : "Die Buchungsbestätigung steht aus."}
+                      ? "Der Stand im Kontosystem ist derzeit nicht abrufbar."
+                      : "Das Kontosystem hat die Gutschrift noch nicht angenommen."}
                   </p>
                 )}
               </Card>

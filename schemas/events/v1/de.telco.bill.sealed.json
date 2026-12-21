@@ -2,7 +2,7 @@
   "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.sealed.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "de.telco.bill.sealed",
-  "description": "A bill was sealed: id, number, kind, billing account.",
+  "description": "A month was closed and handed over to be invoiced: id, number, kind, billing account.",
   "type": "object",
   "properties": {
     "billing_account": {
@@ -11,7 +11,7 @@
       "format": "uuid"
     },
     "id": {
-      "description": "The bill.",
+      "description": "The month.",
       "type": "string",
       "format": "uuid"
     },
@@ -20,7 +20,7 @@
       "type": "string"
     },
     "number": {
-      "description": "Its number (`RE-2026-000042`).",
+      "description": "The number of its handover (`UE-2026-000042`), never an invoice number.",
       "type": "string"
     }
   },

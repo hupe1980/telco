@@ -1,14 +1,16 @@
 [package]
 name = "chargingd"
-description = "Online quota authorization and charging sessions"
+description = "The prepaid balance and the grants sessions take from it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
+sepa = { workspace = true }
 axum.workspace = true
 jiff.workspace = true
+maud.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

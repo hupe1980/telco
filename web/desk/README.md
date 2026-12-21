@@ -1,8 +1,8 @@
 # 🖥️ The Desk
 
-The operator console (React) over contractd, billd, usaged, accountingd, chargingd and the optional agentd. Each service calculates its own figures and authorizes writes.
+The operator console (React) over contractd, billd, usaged, chargingd and the optional agentd. Each service calculates its own figures and authorizes writes.
 
-The sidebar groups work into **Arbeitsplatz**, **Abrechnung** and **Betrieb**; on phones, open **Bereiche**. Ctrl+K (⌘K on macOS) searches for a customer.
+The sidebar groups work into **Arbeitsplatz**, **Abrechnung** and **Betrieb**; on phones, open **Bereiche**. Ctrl+K (⌘K on macOS) opens every area and customer by name, `/` searches, `g` and a letter goes to an area, `?` lists the keys.
 
 | View | Route |
 |---|---|
@@ -14,15 +14,15 @@ The sidebar groups work into **Arbeitsplatz**, **Abrechnung** and **Betrieb**; o
 | Online-Abrechnung — quota sessions and settlement | `/online-abrechnung` |
 | Mobilfunk — [held rating groups, tariff mappings and documented exclusions](../../site/content/docs/mobile-usage.md) | `/mobilfunk` |
 | Störungsfälle — record the original receipt in Berlin time, recover a claim by its **Eingangsbeleg**, and review or approve the credit | `/stoerungen`, `/stoerungen/$id` |
-| Terminfälle — appointment evidence, responsibility, approval and journal reference | `/terminfaelle`, `/terminfaelle/neu`, `/terminfaelle/$id` |
+| Terminfälle — appointment evidence, responsibility, approval and reference at the account system | `/terminfaelle`, `/terminfaelle/neu`, `/terminfaelle/$id` |
 | Umstieg — review a shadow run and compare its legacy invoices with an independent register | `/umstieg` |
-| Zahlungen — bank statement import and unapplied receipts | `/zahlungen` |
 | Netz — carrier reference, confirmed appointment and billing start | `/netz` |
 | Webhooks — subscriptions, delivery attempts and replay | `/webhooks` |
-| Konto — customer, contracts, invoices, timeline, [prepaid wallet](../../site/content/docs/prepaid.md) and **Kunde löschen** ([erasure](../../site/content/docs/erasure.md)) | `/konten/$account` |
-| Anschlussnutzung — measured units by source record and month, with invoice links | `/anschluesse/$subscription/nutzung?monat=YYYY-MM` |
-| Rechnung — the bill, its account and PDF; **Tarifprüffall (JSON)** and **TMF-Rechnungsdaten (JSON)** downloads, reversal under **Weitere Aktionen**, each line with **Warum?**, the change since the previous bill, and an optional [reply draft](../../services/agentd) | `/rechnungen/$bill` |
+| Konto — customer, contracts, closed months, timeline, [prepaid wallet](../../site/content/docs/prepaid.md) and **Kunde löschen** ([erasure](../../site/content/docs/erasure.md)) | `/konten/$account` |
+| Anschlussnutzung — measured units by source record and month, with links to the months | `/anschluesse/$subscription/nutzung?monat=YYYY-MM` |
+| Abrechnung — a closed month: each line with **Warum?**, the change since the previous one, what was handed to the account system, **Tarifprüffall (JSON)**, and an optional [reply draft](../../services/agentd) | `/abrechnungen/$bill` |
 | Zeitreise — service test clocks in delivery and billing order | `/zeitreise` |
+| Bausteine — every shared component in every state, on invented data | `/dev/gallery` |
 | Preisbuch — books, plans, golden tests, two versions compared | `/preisbuch`, `/preisbuch/$ref?gegen=` |
 
 ## Run
@@ -39,7 +39,7 @@ The page calls `/api/<service>/*` on its own origin. The edge — the Vite serve
 ```sh
 npm ci && npm run build
 TELCO_TOKEN=… CONTRACTD_URL=http://contractd:9401 BILLD_URL=http://billd:9402 USAGED_URL=http://usaged:9403 \
-  ACCOUNTINGD_URL=http://accountingd:9404 CHARGINGD_URL=http://chargingd:9405 caddy run
+  CHARGINGD_URL=http://chargingd:9405 caddy run
 ```
 
 Put your sign-in in front of Caddy. For reply drafts, also set `AGENTD_URL` and `AGENTD_TOKEN`.
@@ -51,12 +51,13 @@ npm run check         # fresh API types, tsc, Biome, Vitest, build, guards
 npm run check:layout  # run against just dev with Chrome or Chromium
 ```
 
-`check:layout` opens every workspace at phone and desktop widths, runs axe in light and dark mode and exercises keyboard navigation; add `-- --seeded` after `just seed` to follow the mobile journey. Set `TELCO_DESK` for another Desk URL or `CHROME_PATH` for a browser. `npm run guards` fails if a token reaches the bundle, if the two edges disagree on content security policy or routes, if the dev edge leaves 127.0.0.1, or if the bundle exceeds 300 KB gzipped. `npm run gen:api` regenerates `src/api/*.gen.ts` from `services/*/openapi.yaml`.
+`check:layout` opens every workspace and the gallery at phone and desktop widths, runs axe in light, dark and more contrast and exercises keyboard navigation; add `-- --seeded` after `just seed` to follow the mobile journey. Set `TELCO_DESK` for another Desk URL or `CHROME_PATH` for a browser. `npm run guards` fails if a token reaches the bundle, if the two edges disagree on content security policy or routes, if the dev edge leaves 127.0.0.1, or if the bundle exceeds 300 KB gzipped. `npm run gen:api` regenerates `src/api/*.gen.ts` from `services/*/openapi.yaml`.
 
 | Path | What |
 |---|---|
 | `src/api/` | The typed clients, the problem type, what the Desk reads |
-| `src/ui/` | Shell (navigation, business date, search), bits, dialogs |
+| `src/design/` | `stack.css` and `Icon.tsx`, copied unchanged from the Open Utility Stack (`just design`); `tokens.css`, the Desk's own additions |
+| `src/ui/` | Shell (navigation, business date, search), palette and keys, areas, accessible names, bits, dialogs |
 | `src/views/` | Views and their forms |
 | `src/test/` | Vitest with Testing Library, against a stubbed edge |
 

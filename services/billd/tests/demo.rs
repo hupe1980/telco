@@ -1,7 +1,5 @@
 //! `telco demo` against the reference services: a year, and the proof it adds up.
 
-#[path = "common/charging.rs"]
-mod charging;
 mod common;
 
 use std::sync::Arc;
@@ -19,36 +17,53 @@ async fn a_year_adds_up_to_the_cent() {
         return;
     };
     // A year in under a minute.
-    let (charging_url, _, server) = charging::start(&c).await;
-    let out = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        run(Target {
-            contractd: c.contractd_url.clone(),
-            billd: c.billd_url.clone(),
-            accountingd: c.accounting_url.clone(),
-            usaged: None,
-            chargingd: charging_url,
-            token: common::TOKEN.into(),
-        }),
-    )
-    .await
-    .expect("the demo finishes within a minute")
-    .expect("the demo runs");
+    let out = tokio::time::timeout(std::time::Duration::from_secs(60), run(target(&c)))
+        .await
+        .expect("the demo finishes within a minute")
+        .expect("the demo runs");
     assert!(out.findings.is_empty(), "{:#?}", out.findings);
-    assert_eq!(out.credit_notes, 1);
-    assert!(out.bills >= 25, "three accounts over a year: {}", out.bills);
-    assert_eq!(
-        out.held, 1,
-        "the public authority's first bill waits for an e-mail"
-    );
+    assert!(out.bills >= 25, "four accounts over a year: {}", out.bills);
+    assert_eq!(out.waiting, 0);
     assert!(
+        out.sentence().contains("0 Cent Differenz."),
+        "{}",
         out.sentence()
-            .contains("0 Cent Differenz. 1 Rechnung wartet auf eine E-Mail-Adresse"),
+    );
+    c.finish().await;
+}
+
+/// Without an account system the year closes just the same, and says what waits.
+#[tokio::test]
+async fn a_year_without_an_account_system_waits() {
+    let Some(mut c) = common::ctx(date!(2026 - 10 - 01)).await else {
+        return;
+    };
+    c.disconnect();
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut target = target(&c);
+    target.billd = format!("http://{}", socket.local_addr().unwrap());
+    let app = c.app.clone();
+    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    let out = run(target).await.expect("the demo runs");
+    assert!(out.findings.is_empty(), "{:#?}", out.findings);
+    assert_eq!(out.waiting, out.bills);
+    assert!(
+        out.sentence().ends_with("warten auf das Kontosystem."),
         "{}",
         out.sentence()
     );
     server.abort();
     c.finish().await;
+}
+
+fn target(c: &common::Ctx) -> Target {
+    Target {
+        contractd: c.contractd_url.clone(),
+        billd: c.billd_url.clone(),
+        usaged: None,
+        chargingd: c.charging_url.clone(),
+        token: common::TOKEN.into(),
+    }
 }
 
 #[tokio::test]
@@ -73,7 +88,6 @@ async fn it_refuses_a_system_clock_before_writing_anything() {
     });
     let err = run(Target {
         contractd: url.clone(),
-        accountingd: url.clone(),
         usaged: None,
         chargingd: url.clone(),
         billd: url,
@@ -91,17 +105,7 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
     let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
         return;
     };
-    let (charging_url, _, server) = charging::start(&c).await;
-    let out = run(Target {
-        contractd: c.contractd_url.clone(),
-        billd: c.billd_url.clone(),
-        accountingd: c.accounting_url.clone(),
-        usaged: None,
-        chargingd: charging_url,
-        token: common::TOKEN.into(),
-    })
-    .await
-    .unwrap();
+    let out = run(target(&c)).await.unwrap();
     assert!(out.findings.is_empty());
     // Every line of every bill the year sealed is explained, recomputed and cited.
     let sealed: Vec<String> = sqlx::query_scalar(
@@ -115,7 +119,7 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
         let e = telco::why::explanation(&c.billd_url, common::TOKEN, bill)
             .await
             .unwrap();
-        assert!(e.number.starts_with("RE-"));
+        assert!(e.number.starts_with("UE-"));
         for line in &e.lines {
             assert_eq!(
                 line.verdict,
@@ -136,7 +140,6 @@ async fn why_explains_a_sealed_line_and_never_prints_the_token() {
         .await
         .unwrap_err();
     assert!(!err.contains(common::TOKEN), "{err}");
-    server.abort();
     c.finish().await;
 }
 
@@ -146,33 +149,17 @@ async fn sealed_rating_cases_replay_after_a_year_of_estate_changes() {
     let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
         return;
     };
-    let (charging_url, _, server) = charging::start(&c).await;
-    let demo = run(Target {
-        contractd: c.contractd_url.clone(),
-        billd: c.billd_url.clone(),
-        accountingd: c.accounting_url.clone(),
-        usaged: None,
-        chargingd: charging_url,
-        token: common::TOKEN.into(),
-    })
-    .await
-    .unwrap();
+    let demo = run(target(&c)).await.unwrap();
     assert!(demo.findings.is_empty());
-    let bills: Vec<(uuid::Uuid, String, String)> =
-        sqlx::query_as("SELECT id, number, kind FROM bills ORDER BY number")
+    let bills: Vec<(uuid::Uuid, String)> =
+        sqlx::query_as("SELECT id, number FROM bills ORDER BY number")
             .fetch_all(&c.pool)
             .await
             .unwrap();
     let mut saw_usage = false;
-    let mut saw_credit = false;
-    for (id, number, kind) in bills {
+    for (id, number) in bills {
         let path = format!("/bill-replays/{number}");
         let (status, case) = c.call("GET", &path, None).await;
-        if kind == "credit-note" {
-            assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
-            saw_credit = true;
-            continue;
-        }
         assert_eq!(status, axum::http::StatusCode::OK, "{case}");
         assert!(case.get("document").is_none());
         assert!(case["expected"].get("document").is_none());
@@ -189,7 +176,7 @@ async fn sealed_rating_cases_replay_after_a_year_of_estate_changes() {
         assert_eq!(fixture.number, number);
         saw_usage |= !fixture.facts.usage.is_empty();
     }
-    assert!(saw_usage && saw_credit);
+    assert!(saw_usage);
     for (token, expected) in [
         (None, axum::http::StatusCode::UNAUTHORIZED),
         (
@@ -202,7 +189,7 @@ async fn sealed_rating_cases_replay_after_a_year_of_estate_changes() {
         ),
     ] {
         assert_eq!(
-            c.raw("GET", "/bill-replays/RE-2026-000001", None, token)
+            c.raw("GET", "/bill-replays/UE-2026-000001", None, token)
                 .await
                 .0,
             expected
@@ -220,6 +207,5 @@ async fn sealed_rating_cases_replay_after_a_year_of_estate_changes() {
             .await
             .is_err()
     );
-    server.abort();
     c.finish().await;
 }

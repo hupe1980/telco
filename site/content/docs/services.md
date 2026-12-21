@@ -1,25 +1,26 @@
 +++
 title = "Run the operator services"
-description = "Start the services, configure credentials, and look up their APIs, passes and error codes."
+description = "Run contractd, billd, usaged, chargingd, portald and agentd: ports, configuration, keys and roles, passes, delivery guarantees and every problem code."
 weight = 95
 
 [extra]
 topic = "Operate the services"
 +++
 
-Each domain service owns a PostgreSQL schema and an HTTP API. Commands and queries are REST; facts cross as signed [CloudEvents](@/docs/events.md).
+telco runs as replaceable services on PostgreSQL: each owns its schema and an HTTP API, commands and queries are REST, and facts cross as signed [CloudEvents](@/docs/events.md).
 
 | Service | Port | Owns | Replace it with |
 |---|---|---|---|
 | **contractd** | 9401 | Customers, billing accounts, contracts, subscriptions, identifiers; renewal and ending passes | Your CRM or order system |
-| **billd** | 9402 | Price books, usage, open and sealed bills, their documents, Stornorechnungen, staged bookings | Another billing engine |
+| **billd** | 9402 | Price books, usage, open and closed months, their explanations and the handover to the account system | Another billing engine |
 | **usaged** | 9403 | Outbound voice classification, switch receipts, itemisation and its retention | Your mediation platform |
-| **accountingd** | 9404 | Invoice balances, bank receipts, journal, prepaid wallets | Your ERP |
-| **chargingd** | 9405 | Network quota, settlement and session evidence | Your charging function |
+| **chargingd** | 9405 | Network quota, sessions and the prepaid balance | Your charging function |
 | **portald** | 9406 | Customer API, overview and mailbox; stateless | A compatible customer gateway |
 | **agentd** (optional) | 9408 | Reply drafts and their run journal | Wording a checked bill explanation for a customer reply |
 
-contractd delivers each event, signed and in order, to billd's `/inbox`; billd reads the resource's current state from contractd and bills from its own copy. A late fact is corrected by the next bill, never by re-opening a sealed one.
+contractd delivers each event, signed and in order, to billd's `/inbox`; billd reads the resource's current state from contractd and bills from its own copy. A late fact is corrected in the next month, never by re-opening a closed one.
+
+telco issues no invoice and keeps no accounts receivable: [the account system](@/docs/account-system.md) does. `just dev` and `just demo` start konto for it.
 
 ## Run them
 
@@ -27,11 +28,12 @@ contractd delivers each event, signed and in order, to billd's `/inbox`; billd r
 just demo         # Docker Compose: the estate, a year of bills, the Desk on :9400
 just dev          # local services and the Desk on :5179, PostgreSQL in Docker
 just seed         # a year of bills into just dev
+just invoices     # let konto issue the invoices of that year
 just listen       # every event as it happens
 just conformance contractd http://127.0.0.1:9401
 ```
 
-Compose binds the [Desk](@/docs/desk.md) to loopback port 9400 and the customer API to 9406.
+Compose binds the [Desk](@/docs/desk.md) to loopback port 9400, the customer API to 9406 and konto to 9409.
 
 ### Probes and metrics
 
@@ -60,7 +62,6 @@ Metrics: `telco_http_server_requests_total{service,route,method,status}`, `telco
 | `TELCO_CLOCK` | `system` (the Europe/Berlin date) or `test:YYYY-MM-DD` |
 | `TELCO_ENVIRONMENT` | `production` (default; refuses a test clock and plain-http links), `development` or `test` |
 | `TELCO_PASS_INTERVAL_SECS` | Default 3600 |
-| `TELCO_OPERATOR` | **Required.** TOML file with the operator every document names ([example](../../examples/operator.example.toml)); a field § 62 TKG or § 14 UStG requires that is missing stops the start |
 | `TELCO_PUBLIC_PLANS` | Pinned tariffs for billd's anonymous `/mcp/public`, comma-separated. Default empty |
 | `TELCO_MCP` | `on` enables the [MCP tools](#mcp). Default off |
 | `RUST_LOG` | What is logged, as a `tracing` filter. Default `info,sqlx::postgres::notice=warn` |
@@ -70,6 +71,8 @@ contractd:
 
 | Variable | Meaning |
 |---|---|
+| `TELCO_OPERATOR` | **Required.** TOML file with [who writes to the customers](@/docs/letters.md#who-writes) ([example](../../examples/operator.example.toml)) |
+| `TELCO_BILLD_URL`, `TELCO_BILLD_TOKEN` (or `…_FILE`) | billd and an `outage-receipt` key there: whether an approved compensation has reached the account system |
 | `TELCO_RENEWAL_NOTICE_LEAD_DAYS` | Default 30 |
 | `TELCO_SUBSCRIBERS` | Where events go: `billd=https://billd.example/inbox,crm=…` |
 | `TELCO_SUBSCRIBER_<NAME>_SECRET` (or `…_SECRET_FILE`) | Signing secret per subscriber: `whsec_` + base64, or at least 32 bytes |
@@ -84,10 +87,12 @@ billd:
 | `TELCO_SOURCE_TOKEN` (or `…_FILE`) | billd's token for those reads |
 | `TELCO_INBOX_SECRETS` (or `…_FILE`) | Secrets a delivery may be signed with, comma-separated (rotation: list old and new) |
 | `TELCO_PRICEBOOKS` | A directory of price-book directories; a plan assignment pins `id@version` |
-| `TELCO_ACCOUNTING_URL` | accountingd or ERP base URL |
-| `TELCO_BOOKING_TOKEN` (or `…_FILE`) | Booking credential for that service |
+| `TELCO_HANDOFF_URL` | The base address of [the account system's](@/docs/account-system.md) API. Required outside development, with the next two |
+| `TELCO_HANDOFF_SECRET` (or `…_FILE`) | What signs event batches, `whsec_` + base64 |
+| `TELCO_HANDOFF_TOKEN` (or `…_FILE`) | telco's bearer token at the account system: recipients, payments and its event feed |
+| `TELCO_CHARGING_URL`, `TELCO_BOOKING_TOKEN` (or `…_FILE`) | chargingd and a `booking` key there, for [prepaid accounts](@/docs/prepaid.md); set both or neither |
 
-accountingd reads `TELCO_LEDGER_ID` (default `telco.local/books`; the ledger lives in schema `ledger`); see [Reconcile bank payments](@/docs/payments.md). usaged: [Voice imports](@/docs/voice-imports.md) · [Itemisation](@/docs/voice-itemisation.md). chargingd: [Online charging](@/docs/online-charging.md). portald: [Customer portal API](@/docs/portal-api.md) · [Host the customer portal](@/docs/selfcare.md).
+usaged: [Voice imports](@/docs/voice-imports.md) · [Itemisation](@/docs/voice-itemisation.md). chargingd: [Online charging](@/docs/online-charging.md). portald: [Customer portal API](@/docs/portal-api.md) · [Host the customer portal](@/docs/selfcare.md).
 
 Outside development every URL must be `https` (loopback excepted). Each service checks its configuration before starting and lists every problem at once, never a secret.
 
@@ -95,9 +100,9 @@ Outside development every URL must be `https` (loopback excepted). Each service 
 
 - **Each service owns its data.** One schema and role pair per service; a cross-service query is a permission error.
 - **One transaction per change.** A state change commits with its append-only fact and its event (the outbox), or not at all.
-- **Append-only history.** Facts, events, bills, their charges and files, and the inbox refuse UPDATE and DELETE, even to the owner.
+- **Append-only history.** Facts, events, closed months, their charges and handovers, and the inbox refuse UPDATE and DELETE, even to the owner.
 - **Nothing lost, nothing applied twice.** A subscriber's cursor moves only after a 2xx; billd takes each event id once, in the transaction of its effect.
-- **No full IBAN in billd.** contractd serves it masked; billd stores and prints only `DE…3000`.
+- **No payment data.** Bank accounts and mandates live in the account system; telco has no field for them.
 - **No overlaps.** The database refuses overlapping plan assignments and an identifier held twice, also under races.
 - **One clock.** Business dates come from the injected clock; a guard refuses `now()`/`current_date` in service SQL.
 
@@ -106,7 +111,7 @@ Outside development every URL must be `https` (loopback excepted). Each service 
 To stand where contractd stands, a CRM:
 
 1. sends `de.telco.customer.*`, `billing-account.*`, `contract.*` and `subscription.*` as signed CloudEvents to billd's `/inbox`, subject `contract/{id}` and so on;
-2. serves the four reads billd calls with its own token: `GET /customers/{id}`, `/billing-accounts/{id}` (IBAN masked), `/contracts/{id}`, `/subscriptions/{id}` (with plan assignments).
+2. serves the four reads billd calls with its own token: `GET /customers/{id}`, `/billing-accounts/{id}`, `/contracts/{id}`, `/subscriptions/{id}` (with plan assignments).
 
 Check it against the boundary:
 
@@ -138,13 +143,14 @@ Every `TELCO_PASS_INTERVAL_SECS`, and whenever the test clock is set:
 - **contractd — renewals**: the renewal notice once on its due date (§ 56 Abs. 3 TKG); the renewal once the initial term ends without a termination.
 - **contractd — endings**: ends contracts whose termination took effect, and non-renewing contracts after their term, with their subscriptions.
 - **billd — seal**: seals every due month of every billing account, in order ([Bills](@/docs/billing.md)).
-- **billd — posting**: sends staged documents to accountingd, idempotently.
+- **billd — handover**: takes the settled prepaid use from chargingd and sends recipients, closed months, credits and compensation to [the account system](@/docs/account-system.md), in order per account.
+- **billd — payments**: reads the account system's payment feed (also every ten seconds) and sends each prepaid top-up and each payment it took back to chargingd ([Prepaid](@/docs/prepaid.md)).
 
 Each pass runs behind an advisory lock (a second instance skips) and with dedup keys, so a re-run inserts nothing; due dates are "on or before today", so a missed day is caught up.
 
 ### The test clock
 
-Set the clocks with `PUT /clock` in this order: contractd (it delivers the day's events and lists subscribers still behind), accountingd (prepaid month boundaries), chargingd (expires grants), billd (seals), usaged (retention). The Desk's **Zeitreise**, `telco demo` and `just demo-signup` do this for all five.
+Set the clocks with `PUT /clock` in this order: contractd (it delivers the day's events and lists subscribers still behind), chargingd (prepaid month boundaries, expires grants), billd (seals), usaged (retention). The Desk's **Zeitreise**, `telco demo` and `just demo-signup` do this for all four.
 
 ## API
 
@@ -160,27 +166,25 @@ TELCO_API_KEYS="desk operator $DESK_KEY; crm integration $CRM_KEY contract,custo
 
 | Role | May |
 |---|---|
-| `operator` | The Desk, carrier order oversight, every webhook, the test clock, credit notes, rating case exports |
-| `integration` | Read, and the business operations an integration performs (signup, approval, termination, usage, its own webhooks); not `PUT /clock`, not credit notes |
+| `operator` | The Desk, carrier order oversight, every webhook, the test clock, rating case exports |
+| `integration` | Read, and the business operations an integration performs (signup, approval, termination, usage, its own webhooks); not `PUT /clock` |
 | `read` | Read APIs and the read-only MCP tools |
 | `field` | Submit field evidence on assigned appointment cases |
-| `booking` | Accounting bookings, statutory credits, prepaid enrollments and charge revisions; read receivables and credit basis; execute approved goodwill and tariff changes |
+| `booking` | billd at chargingd (prepaid enrollments, rated use, top-ups, returned payments, settlements) and at contractd (approved tariff changes) |
 | `fault-desk` | Timestamped outage and repair observations, bound to the original sender |
 | `drafter` | Read bill explanations from billd, for agentd |
 | `billing-source` | billd reading contract resources and approved awards from contractd |
-| `outage-receipt` | contractd reading posted outage receipts from accountingd |
-| `finance` | DATEV batches on accountingd; the pending booking count on billd. [Finance export](@/docs/finance-export.md) |
+| `outage-receipt` | contractd reading from billd whether a compensation was handed over |
 | `mediation` | Deliver classified fixed-line batches to billd; read invoice facts for itemisation and deletion |
 | `switch` | Import mobile batches at billd or voice CSV/JSON at usaged as the named source; read its receipts. [Mobile usage](@/docs/mobile-usage.md) · [Voice imports](@/docs/voice-imports.md) |
-| `charging` | chargingd calling the entitlement and wallet owners. [Online charging](@/docs/online-charging.md) |
+| `charging` | chargingd calling the entitlement owner billd. [Online charging](@/docs/online-charging.md) |
 | `charging-client` | A named network function or API consumer requesting grants at chargingd |
-| `bill-reader:<account-uuid>` | TMF678 bills of one account. [Partner bills](@/docs/tmf-bills.md) |
 | `usage-reader:<account-uuid>` | TMF635 traffic records of one account. [Mobile usage](@/docs/mobile-usage.md) |
 | `reviewer` | Inspect the proposal queue and decide under a personal identity |
 | `proposer:<account-uuid>` | Capture evidence, draft answers and propose remedies for one account |
 | `reply-delivery` | Poll approved customer replies and acknowledge delivery |
 | `prepaid-oss` | Poll prepaid network proposals and acknowledge a revision. [Prepaid](@/docs/prepaid.md) |
-| `customer:<account-uuid>` | One account's portal, invoices, itemisation, prepaid wallet and meters; held by the customer portal |
+| `customer:<account-uuid>` | One account's portal, closed months, itemisation, prepaid wallet and meters; held by the customer portal |
 | `carrier` | Its own orders and S/PRI messages. [Open-access provisioning](@/docs/open-access.md) |
 
 A missing or wrong token is `401 auth.missing` with a Bearer challenge; a role that may not call the route is `403 auth.forbidden`, naming the key, its role and the route. An optional scope limits the events a key reads on `GET /events` and on its webhooks: comma-separated full types (`de.telco.customer.moved`) or prefixes ending in `.` (`de.telco.contract.`); none grants all. Keys are compared in constant time and never logged.
@@ -214,7 +218,7 @@ With `TELCO_MCP=on`, contractd and billd serve read tools at `/mcp`, each callin
 
 ## Problems
 
-Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and where they apply `rule`, `fix` and `pointer` (a JSON pointer into the request, such as `/account/iban`). Each problem's `type` links to its row here. No problem echoes personal data from the request.
+Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and where they apply `rule`, `fix` and `pointer` (a JSON pointer into the request, such as `/account/invoice_email`). Each problem's `type` links to its row here. No problem echoes personal data from the request.
 
 | Code | Status | Meaning |
 |---|---|---|
@@ -249,17 +253,18 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="identifier.taken"></a>`identifier.taken` | 409 | Another subscription holds this identifier in that period |
 | <a id="account.parent-mismatch"></a>`account.parent-mismatch` | 422 | The parent account must belong to the same customer |
 | <a id="account.customer-mismatch"></a>`account.customer-mismatch` | 422 | The billing account must belong to the customer |
-| <a id="account.invalid-iban"></a>`account.invalid-iban` | 422 | The IBAN fails its check digits or national format |
-| <a id="account.mandate-incomplete"></a>`account.mandate-incomplete` | 422 | A direct debit without mandate reference, signature date or IBAN |
-| <a id="account.no-creditor-id"></a>`account.no-creditor-id` | 409 | The operator has no creditor id, so it cannot collect by direct debit |
 | <a id="letter.not-applicable"></a>`letter.not-applicable` | 409 | No renewal notice: business, non-renewing or terminated contract, or past the last day to cancel |
+| <a id="operator.invalid"></a>`operator.invalid` | 422 | The `TELCO_OPERATOR` file lacks a field a letter must show, or a field is invalid |
 | <a id="voice.delivery-pending"></a>`voice.delivery-pending` | 503 | billd is unavailable; retry the same batch and bytes |
 | <a id="evn.preference"></a>`evn.preference` | 422 | Record the subscriber’s choice and required declaration evidence. |
 | <a id="evn.timestamp"></a>`evn.timestamp` | 422 | Supply an offset-aware answer time. |
-| <a id="evn.billing-unavailable"></a>`evn.billing-unavailable` | 503 | billd's sealed invoice facts are unreachable; retry |
+| <a id="evn.billing-unavailable"></a>`evn.billing-unavailable` | 503 | billd's sealed bill facts are unreachable; retry |
 | <a id="evn.protection-unavailable"></a>`evn.protection-unavailable` | 503 | Load the confidential current-quarter list in usaged, then retry |
 | <a id="evn.render"></a>`evn.render` | 500 | The itemisation PDF failed; retry, then check the logs |
-| <a id="bill.replay-expired"></a>`bill.replay-expired` | 410 | The fixed-line call evidence has expired; use the sealed invoice and its line explanations |
+| <a id="bill.replay-expired"></a>`bill.replay-expired` | 410 | The fixed-line call evidence has expired; use the closed month and its line explanations |
+| <a id="dispatch.month-open"></a>`dispatch.month-open` | 422 | The month is not over yet; review its dispatch afterwards |
+| <a id="dispatch.scope-limit"></a>`dispatch.scope-limit` | 422 | The month has more than 10,000 bills; split the review |
+| <a id="explanation.busy"></a>`explanation.busy` | 429 | Many bills are being explained; retry |
 | <a id="bill.dispatch-conflict"></a>`bill.dispatch-conflict` | 409 | A different dispatch receipt already exists |
 | <a id="voice.batch-conflict"></a>`voice.batch-conflict` | 409 | Retry with the original batch UUID, credential and bytes; a corrected export takes a new UUID |
 | <a id="online.source-unavailable"></a>`online.source-unavailable` | 503 | The contract service is unreachable; retry the grant |
@@ -272,34 +277,14 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="rate.unknown-plan"></a>`rate.unknown-plan` | 422 | The book has no such plan |
 | <a id="bill.unknown-book"></a>`bill.unknown-book` | 422 | The open bill needs a price-book version that is not loaded |
 | <a id="bill.mixed-prices"></a>`bill.mixed-prices` | 422 | Gross and net books on one account |
-| <a id="bill.already-credited"></a>`bill.already-credited` | 409 | The bill already has a credit note |
-| <a id="bill.not-creditable"></a>`bill.not-creditable` | 409 | A credit note cannot be credited |
-| <a id="bill.no-einvoice"></a>`bill.no-einvoice` | 409 | A consumer bill has no e-invoice |
-| <a id="bill.einvoice-invalid"></a>`bill.einvoice-invalid` | 422 | A credit note's e-invoice would not validate (a seal is held instead) |
-| <a id="document.issuer-invalid"></a><a id="document.payment-invalid"></a>`document.issuer-invalid`, `document.payment-invalid` | 422 | The document could not be built |
+| <a id="handoff.accepted"></a>`handoff.accepted` | 409 | The account system already accepted this handover |
+| <a id="handoff.vat-unsupported"></a>`handoff.vat-unsupported` | 422 | A line without VAT cannot be handed over; the month is held |
+| <a id="handoff.too-large"></a>`handoff.too-large` | 422 | The month has more than 1,000 lines and sections; the month is held |
+| <a id="handoff.incomplete"></a>`handoff.incomplete` | 422 | A line has no contract, or the handover could not be built; the month is held |
 | <a id="quote.busy"></a>`quote.busy` | 503 | Both anonymous calculation slots are busy; retry |
 | <a id="render.busy"></a>`render.busy` | 503 | Every typesetting slot is busy; retry |
 | <a id="render.failed"></a>`render.failed` | 500 | Typesetting failed |
 | <a id="agent.evidence-stale"></a>`agent.evidence-stale` | 409 | The wallet snapshot changed; capture fresh evidence before approval or dispatch |
-| <a id="datev.selection"></a>`datev.selection` | 422 | Supply the booking month, journal, adviser and client. Use a page size between 1 and 100. |
-| <a id="datev.cursor"></a>`datev.cursor` | 422 | Continue with the cursor and fiscal scope from the preceding page, or restart the list. |
-| <a id="datev.month"></a>`datev.month` | 422 | Select the current or a past month in YYYY-MM format. |
-| <a id="datev.unconfigured"></a>`datev.unconfigured` | 503 | Install an approved fiscal profile and configure the billing-close peer. |
-| <a id="datev.peer-unavailable"></a>`datev.peer-unavailable` | 503 | Check billing readiness, its origin and the finance read credential. |
-| <a id="datev.reconciliation"></a>`datev.reconciliation` | 409 | Check the currency, precision and source entries against the EUR journal. |
-| <a id="datev.stale"></a>`datev.stale` | 409 | Journal or profile changed. Review a fresh preview. |
-| <a id="datev.not-found"></a>`datev.not-found` | 404 | Check the issued batch UUID and one-based file number. |
-| <a id="datev.pending"></a>`datev.pending` | 409 | Resolve pending bookings or finish opening-balance reconciliation. |
-| <a id="datev.limit"></a>`datev.limit` | 422 | The journal exceeds the supported position limit |
-| <a id="datev.busy"></a>`datev.busy` | 409 | A close operation is running. Retry the preview. |
-| <a id="datev.digest"></a>`datev.digest` | 422 | Use the SHA-256 digest returned by the preview. |
-| <a id="datev.conflict"></a>`datev.conflict` | 409 | Retrieve the receipt for this UUID or issue a new reviewed command. |
-| <a id="datev.empty"></a>`datev.empty` | 409 | All eligible entries are already issued or the month has no postings. |
-| <a id="datev.tax"></a>`datev.tax` | 422 | Obtain adviser approval for the gross prepaid tax treatment. |
-| <a id="datev.mapping"></a>`datev.mapping` | 422 | Check the journal entry against the client’s approved account mappings. |
-| <a id="datev.control"></a>`datev.control` | 409 | Reconcile the mapped rows against both sides of the original posting. |
-| <a id="datev.format"></a>`datev.format` | 422 | A posted entry or date cannot be represented by the selected DATEV format. |
-| <a id="ledger.unavailable"></a>`ledger.unavailable` | 503 | The ledger cannot be read |
 | <a id="inbox.unauthenticated"></a>`inbox.unauthenticated` | 401 | A delivery whose signature, headers or timestamp do not verify |
 | <a id="inbox.source-unavailable"></a>`inbox.source-unavailable` | 503 | billd cannot read the source; deliver again later |
 | <a id="inbox.conflict"></a>`inbox.conflict` | 409 | Another sender already delivered an event with this `source` and `id` |
@@ -323,27 +308,13 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="mobile.usage-held"></a>`mobile.usage-held` | Billing held | Review the affected account’s held mobile measurements before sealing the usage period. |
 | <a id="mobile.warning-conflict"></a>`mobile.warning-conflict` | 409 | Compare the delivery reference and outcome with the warning’s recorded attempts before retrying. |
 
-### Accounting refusals
+### Outages
 
 | Code | HTTP | Operator action |
 |---|---|---|
-| `bank.body` | 400 or 413 | Send readable UTF-8 XML within the 2 MiB limit. |
-| `bank.invalid` | 422 | Check the message version, individual EUR amount, booking date and bank reference. |
-| `bank.account` | 422 | Select the statement for the configured receiving IBAN. |
-| `bank.conflict` | 409 | Compare both bank records for the same account-servicer reference. The import rolled back. |
-| `booking.invalid` | 422 | Inspect the staged invoice booking, including balanced legs and document identity. |
-| `booking.conflict` | 409 | Reconcile the conflicting document identity with the producer. |
-| `booking.original-pending` | 503 | billd retries the credit after accounting receives its original invoice. |
-| <a id="outage.asserted-money"></a>`outage.asserted-money` | 422 | Submit timing and service evidence for the managed incident. Finance supplies the posting. |
+| <a id="outage.asserted-money"></a>`outage.asserted-money` | 422 | Submit timing and service evidence only. The award follows from the reviewed case. |
 | <a id="outage.invalid"></a>`outage.invalid` | 422 | Check the report and repair timestamps, review evidence and settlement basis. |
 | <a id="outage.conflict"></a>`outage.conflict` | 409 | Reopen the case and inspect the current evidence revision or original request. |
-| <a id="outage.invalid-credit"></a>`outage.invalid-credit` | 422 | Verify the positive award, approval date and outage rule. |
-| <a id="outage.credit-refused"></a>`outage.credit-refused` | 409 | Compare the frozen award with the retained accounting record before retrying. |
-| <a id="outage.credit-conflict"></a>`outage.credit-conflict` | 409 | A different booking exists for this incident |
-| <a id="appointment.invalid-credit"></a>`appointment.invalid-credit` | 422 | Check the approved amount, date and rule in the case record. |
-| <a id="appointment.credit-conflict"></a>`appointment.credit-conflict` | 409 | Compare the existing journal receipt with the approved case. A case can fund one credit. |
-| <a id="migration.pending"></a>`migration.pending` | 503 | The opening journal is being reconciled; resume the approved cutover first |
-| <a id="appointment.credit-refused"></a>`appointment.credit-refused` | 409 | accountingd refused the approval; reconcile the case with its journal receipt |
 
 ### Proposals and prepaid
 
@@ -359,10 +330,8 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="agent.proposal-conflict"></a>`agent.proposal-conflict` | 409 | Reuse a proposal ID only for the original request. |
 | <a id="agent.already-decided"></a>`agent.already-decided` | 409 | Read the recorded decision and receipt. |
 | <a id="agent.command-conflict"></a>`agent.command-conflict` | 409 | Reconcile the command with the retained execution. |
-| <a id="agent.credit-stale"></a>`agent.credit-stale` | 409 | Check the remaining invoice and line amounts. |
 | <a id="agent.switch-stale"></a>`agent.switch-stale` | 409 | Refresh the subscription and quote before review. |
 | <a id="prepaid.online-budget"></a>`prepaid.online-budget` | 409 | Recheck available funds, monthly headroom and outstanding holds. |
-| <a id="prepaid.online-conflict"></a>`prepaid.online-conflict` | 409 | Compare the posting identity, revisions and original receipt. |
 | <a id="prepaid.invalid"></a>`prepaid.invalid` | 422 | Check identifiers, EUR cents, service month, effective date and required reason. |
 | <a id="prepaid.not-found"></a>`prepaid.not-found` | 404 | Check the wallet account and the portal credential mapped to it. |
 | <a id="prepaid.conflict"></a>`prepaid.conflict` | 409 | The command differs from its receipt or enrollment; verify the settlement reference |
@@ -371,6 +340,7 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="prepaid.future"></a>`prepaid.future` | 422 | Verify the service date against the configured business date. |
 | <a id="prepaid.amount"></a>`prepaid.amount` | 422 | Review the cumulative rated charge and its EUR cent range. |
 | <a id="prepaid.pending"></a>`prepaid.pending` | Billing held | Resolve pending enrollment or charge delivery and repeat the billing pass. |
+| <a id="prepaid.unavailable"></a>`prepaid.unavailable` | 503 | chargingd does not answer or is not configured; retry |
 | <a id="prepaid.stale-proposal"></a>`prepaid.stale-proposal` | 409 | Poll again and apply the latest revision for the account. |
 | <a id="prepaid.confirmed-proposal"></a>`prepaid.confirmed-proposal` | 409 | The network already confirmed this revision |
 | <a id="prepaid.dispute-conflict"></a>`prepaid.dispute-conflict` | 409 | Reconcile the dispute identifier with the account that first reported it. |
@@ -398,7 +368,6 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="charging.sequence"></a>`charging.sequence` | 409 | Compare the sequence and body with the retained invocation. |
 | <a id="charging.tariff"></a>`charging.tariff` | 409 | Check the pinned price book and effective service period. |
 | <a id="charging.ineligible"></a>`charging.ineligible` | 409 | Check enrollment, current subscription status and ownership of the service month. |
-| <a id="charging.budget"></a>`charging.budget` | 409 | Refresh wallet headroom and outstanding holds. |
 | <a id="charging.quota"></a>`charging.quota` | 403 | Honor the refusal and inspect the wallet or session discrepancy. |
 | <a id="charging.unavailable"></a>`charging.unavailable` | 503 | Retry the original invocation when the peer is available. |
 

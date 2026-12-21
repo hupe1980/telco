@@ -84,10 +84,11 @@ async fn a_failing_event_rolls_back_the_change_and_its_fact() {
     let bad = Change {
         subject: "customer/x".into(),
         kind: "customer-created",
-        event: telco_events::Payload::of(&telco_events::bill::Credited {
+        event: telco_events::Payload::of(&telco_events::bill::Sealed {
             id: uuid::Uuid::nil(),
-            number: "ST-2026-000001".into(),
-            cites: "RE-2026-000001".into(),
+            billing_account: uuid::Uuid::nil(),
+            number: "UE-2026-000001".into(),
+            kind: "invoice".into(),
         }),
         business_date: date!(2026 - 10 - 01),
         effective_on: None,

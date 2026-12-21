@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: chargingd
   version: 0.1.0
-  description: Session-based consumer-initiated charging profile of 3GPP TS 32.291
+  description: The prepaid balance and the session-based consumer-initiated charging profile of 3GPP TS 32.291
     V18.10.0 Annex A.2 Nchf v3.2.2. The authenticated gateway supplies its named binding.
     One rating group and one used-unit container per invocation. CHF validity and
     grace timestamps in Desk responses are Unix seconds.
@@ -16,7 +16,81 @@ components:
     bearer:
       type: http
       scheme: bearer
+  parameters:
+    id: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
   schemas:
+    PrepaidWallet:
+      type: object
+      required: [account, business_date, enrolled_on, available_cents, reserved_cents, balance_cents, shortfall_cents, spent_cents, cap_cents, rf, subscriptions, restriction, movements, last_processed_at, last_rated_at]
+      properties:
+        account: {type: string, format: uuid}
+        business_date: {type: string, format: date}
+        enrolled_on: {type: string, format: date}
+        available_cents: {type: integer, minimum: 0, description: Spendable balance after outstanding online reservations}
+        reserved_cents: {type: integer, minimum: 0, description: Active monetary holds across all months}
+        balance_cents: {type: integer, minimum: 0, description: Money on the balance before holds}
+        shortfall_review: {type: [string, 'null'], format: uuid, description: The open review of a shortfall}
+        shortfall_cents: {type: integer, minimum: 0}
+        spent_cents: {type: integer, minimum: 0}
+        cap_cents: {type: integer, minimum: 0}
+        rf: {type: string, description: Structured creditor reference for funding}
+        subscriptions: {type: array, items: {type: string, format: uuid}}
+        restriction:
+          oneOf: [{$ref: '#/components/schemas/PrepaidProposal'}, {type: 'null'}]
+        last_processed_at: {type: [string, 'null'], format: date-time}
+        last_rated_at: {type: [string, 'null'], format: date-time}
+        movements:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [kind, date, delta_cents, recorded_at]
+            properties:
+              rating_evidence: {type: [string, 'null'], description: Rating revision visible to support and finance}
+              actor: {type: string, description: Visible to finance}
+              service_month: {type: [string, 'null'], format: date}
+              exposure_cents: {type: integer, description: Signed change in operator coverage}
+              input:
+                type: object
+                properties:
+                  payment: {type: string}
+                  evidence: {type: string}
+                  month: {type: string, format: date}
+              kind: {enum: [fund, reversal, charge, cap, resolution, online]}
+              date: {type: string, format: date}
+              recorded_at: {type: string, format: date-time}
+              delta_cents: {type: integer, description: Signed change in available credit}
+    PrepaidProposal:
+      type: object
+      required: [id, account, revision, action, reason, scope, status, emergency_exempt, last_confirmed_action, last_confirmed_at, ready_at, acknowledged_at]
+      properties:
+        id: {type: string, format: uuid}
+        account: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        action: {enum: [restrict, release]}
+        reason: {enum: [empty, cap, shortfall, cleared]}
+        scope: {type: array, items: {type: string, format: uuid}}
+        status: {enum: [pending, failed, confirmed]}
+        emergency_exempt: {type: boolean, const: true}
+        last_confirmed_at: {type: [string, 'null'], format: date-time}
+        last_confirmed_action: {enum: [restrict, release, null]}
+        ready_at: {type: string, format: date-time}
+        acknowledged_at: {type: [string, 'null'], format: date-time}
+    PrepaidMetrics:
+      type: object
+      required: [month, pending, failed, oldest_unconfirmed_seconds, p95_ack_seconds, rated_updates, p95_decision_seconds, disputes, active_wallets, disputes_per_1000, exposure_cents]
+      properties:
+        month: {type: string, format: date}
+        pending: {type: integer}
+        failed: {type: integer}
+        oldest_unconfirmed_seconds: {type: [number, 'null']}
+        rated_updates: {type: integer}
+        p95_decision_seconds: {type: [number, 'null']}
+        p95_ack_seconds: {type: [number, 'null']}
+        disputes: {type: integer}
+        active_wallets: {type: integer}
+        disputes_per_1000: {type: [number, 'null']}
+        exposure_cents: {type: integer}
     ChargingBinding:
       type: object
       required:
@@ -311,7 +385,6 @@ components:
       - held_cents
       - funded_cents
       - excess_cents
-      - journal
       - report_id
       - duration_ms
       - correlation
@@ -350,10 +423,6 @@ components:
           type: integer
           minimum: 0
           format: int64
-        journal:
-          type:
-          - string
-          - 'null'
         report_id:
           type:
           - string
@@ -762,3 +831,247 @@ paths:
       schema:
         type: string
         format: uuid
+  /prepaid/wallets/{id}/agent-evidence:
+    get:
+      summary: Booking credential only. Return the wallet figures billd can attest.
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses:
+        '200':
+          description: One committed snapshot of available credit, current month spending and last booked top-up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account, as_of, available_cents, spent_cents, last_topup_cents, last_topup_date]
+                properties:
+                  account: {type: string, format: uuid}
+                  as_of: {type: string, format: date}
+                  available_cents: {type: integer, minimum: 0}
+                  spent_cents: {type: integer, minimum: 0}
+                  last_topup_cents: {type: [integer, 'null'], minimum: 0}
+                  last_topup_date: {type: [string, 'null'], format: date}
+        '403': {description: Booking credential required}
+        '404': {description: Wallet absent}
+  /prepaid/wallets/{id}/html:
+    get:
+      description: German wallet statement for the authenticated account or authorized support.
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses:
+        '200': {description: Private customer page, content: {text/html: {schema: {type: string}}}}
+        '404': {description: Wallet unavailable to caller}
+  /prepaid/proposals:
+    get:
+      description: Poll the latest pending or failed command per account. Apply increasing revisions per account, only to the prepaid gate on enrolled chargeable services in scope, leaving all independent bars in force and always preserving emergency access. Retry with the same id. Restart polling from the beginning after the last page.
+      parameters:
+        - {in: query, name: after, schema: {type: string, format: uuid}, description: Last account UUID returned}
+      responses:
+        '200':
+          description: Up to 100 commands ordered by account
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/PrepaidProposal'}}}}
+  /prepaid/proposals/{id}/ack:
+    put:
+      description: Requires the dedicated prepaid-oss credential. A repeated confirmation returns the original acknowledgement time.
+      parameters: [{$ref: '#/components/parameters/id'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, required: [outcome], properties: {outcome: {enum: [confirmed, failed]}}}}}
+      responses:
+        '200': {description: Current acknowledgement, content: {application/json: {schema: {$ref: '#/components/schemas/PrepaidProposal'}}}}
+        '409': {description: Superseded proposal or attempt to retract a confirmation}
+  /prepaid/metrics:
+    get:
+      description: Current delivery backlog and monthly dispute, exposure and network confirmation measures. Dispute denominator counts accounts enrolled by month end. An empty cohort yields a null rate.
+      parameters:
+        - {in: query, name: month, schema: {type: string, format: date}, description: First day of a Berlin business month; defaults to current month}
+      responses:
+        '200': {description: Monthly measures and current backlog, content: {application/json: {schema: {$ref: '#/components/schemas/PrepaidMetrics'}}}}
+  /prepaid/wallets/{id}/disputes/{case_id}:
+    put:
+      description: Register a unique bill-shock dispute on its first reporting date.
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+        - {in: path, name: case_id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Registered or already attributed to this account}
+        '409': {description: Case already attributed to another account}
+  /prepaid/wallets:
+    post:
+      summary: Enroll a verified set of subscriptions through billd
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account, subscriptions, date, cap_cents]
+              properties:
+                account: {type: string, format: uuid}
+                subscriptions: {type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
+                date: {type: string, format: date}
+                cap_cents: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: The balance, new or known, and the reference it is topped up under
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account, rf]
+                properties:
+                  account: {type: string, format: uuid}
+                  rf: {type: string, description: RF creditor reference (ISO 11649)}
+        '409': {description: Conflicting reference or revision}
+        '422': {description: Invalid request}
+  /prepaid/top-ups:
+    post:
+      summary: Add one payment the account system received; the same payment counts once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account, payment, amount_cents, date]
+              properties:
+                account: {type: string, format: uuid}
+                payment: {type: string, minLength: 1, maxLength: 128, description: The payment as the account system names it}
+                amount_cents: {type: integer, format: int64, minimum: 1}
+                date: {type: string, format: date, description: Day the money arrived}
+      responses:
+        '200': {description: Accepted command or matching replay}
+        '409': {description: Conflicting reference or revision}
+        '422': {description: Invalid request}
+  /prepaid/reversals:
+    post:
+      summary: Take back a returned payment; what is already spent waits for review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account, payment, date, reason]
+              properties:
+                account: {type: string, format: uuid}
+                payment: {type: string, description: The payment of the top-up}
+                date: {type: string, format: date, description: "Day the payment was taken back: not after today, and booked no earlier than its top-up"}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: Accepted command or matching replay}
+        '409': {description: Conflicting reference or revision}
+        '422': {description: Invalid request}
+  /prepaid/charges:
+    post:
+      summary: Apply the next cumulative rating revision for the subscription and service month
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [account, subscription, revision, rated_cents, evidence, month, date]
+              properties:
+                account: {type: string, format: uuid}
+                subscription: {type: string, format: uuid}
+                revision: {type: integer, format: int64, minimum: 1}
+                rated_cents: {type: integer, format: int64, minimum: 0, description: Cumulative gross EUR cents}
+                evidence: {type: string, format: uuid, description: Immutable billd rating evidence}
+                month: {type: string, format: date, description: First day of the service month}
+                date: {type: string, format: date}
+      responses:
+        '200': {description: Accepted command or matching replay}
+        '409': {description: Conflicting reference or revision}
+        '422': {description: Invalid request}
+  /prepaid/caps:
+    post:
+      summary: Set the current and future gross monthly cap, retaining the reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, account, cap_cents, date, reason]
+              properties:
+                id: {type: string, format: uuid}
+                account: {type: string, format: uuid}
+                cap_cents: {type: integer, format: int64, minimum: 0}
+                date: {type: string, format: date}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: Accepted command or matching replay}
+        '409': {description: Conflicting reference or revision}
+        '422': {description: Invalid request}
+  /prepaid/wallets/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      summary: Read the account balance, funding reference, last 100 movements and network status
+      responses:
+        '200':
+          description: Current EUR wallet statement in integer cents
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrepaidWallet'}
+        '404': {description: Wallet unavailable to this caller}
+  /prepaid/shortfall-resolutions:
+    post:
+      summary: Conclude the review of a shortfall
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, account, date, shortfall_cents, reason]
+              properties:
+                id: {type: string, format: uuid, description: Current shortfall_review from the operator wallet}
+                account: {type: string, format: uuid}
+                date: {type: string, format: date}
+                shortfall_cents: {type: integer, format: int64, minimum: 1}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: Review recorded or replayed}
+        '409': {description: Stale review or conflicting approval}
+        '422': {description: Invalid reason or business date}
+  /prepaid/settlements:
+    get:
+      summary: Finished months whose paid use billd has not yet handed to the account system
+      responses:
+        '200':
+          description: Up to 500 months, oldest first; a month returns when a late rating changes it
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 500
+                items:
+                  type: object
+                  required: [account, month, cents]
+                  properties:
+                    account: {type: string, format: uuid}
+                    month: {type: string, format: date}
+                    cents: {type: integer, format: int64, minimum: 0, description: All the balance paid for the month including VAT}
+  /prepaid/settlements/{id}:
+    put:
+      summary: Record what billd has taken over for the account in this month
+      parameters: [{$ref: '#/components/parameters/id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [month, cents]
+              properties:
+                month: {type: string, format: date}
+                cents: {type: integer, format: int64, minimum: 0}
+      responses:
+        '204': {description: Recorded}
+        '404': {description: No use in this month}

@@ -15,7 +15,7 @@ const receiptDate = new Intl.DateTimeFormat("de-DE", {
 export function ClaimReceipt({ claim }: { claim: components["schemas"]["OutageClaimReceipt"] }) {
   return (
     <>
-      <p className="break-all font-mono text-sm">{claim.id}</p>
+      <p className="break-all num text-body">{claim.id}</p>
       <p>
         {channels[claim.channel] ?? claim.channel} ·{" "}
         <time dateTime={claim.received_at}>{receiptDate.format(new Date(claim.received_at))}</time>

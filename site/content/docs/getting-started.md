@@ -1,13 +1,13 @@
 +++
 title = "Getting started"
-description = "Install the crate, compile a price book, rate a month and print the bill lines with their explanations."
+description = "Add telco-core to a Rust project, compile a price book, rate a month and print the bill lines with their explanations, or run the services with sample data."
 weight = 10
 
 [extra]
 topic = "Build and test tariffs"
 +++
 
-To run the operator Desk with sample data, follow [Run the services](@/docs/services.md#run-them). To use the rating library in an application, supply the book files, subscription dates and measured usage. The caller controls storage and time.
+To rate in your own application, add `telco-core`, compile a price book and rate a month: you supply the book files, subscription dates and measured usage, and keep storage and time. To run the operator Desk with sample data instead, follow [Run the services](@/docs/services.md#run-them).
 
 Add the rating crate and `time` to your Rust project:
 

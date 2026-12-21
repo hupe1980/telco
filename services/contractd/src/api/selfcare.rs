@@ -122,7 +122,7 @@ enum Fact {
         #[serde(default)]
         booked_cents: Option<i64>,
         #[serde(default)]
-        journal: Option<String>,
+        reference: Option<String>,
     },
 }
 #[derive(Deserialize)]
@@ -148,7 +148,7 @@ impl Fact {
                     reduction_cents: None,
                     approved_cents: None,
                     booked_cents: None,
-                    journal: None,
+                    reference: None,
                     ..
                 }
             )
@@ -205,7 +205,7 @@ impl Fact {
                 claimed_cents,
                 approved_cents,
                 booked_cents,
-                journal,
+                reference,
                 ..
             } => {
                 matches!(status.as_str(), "reported" | "fixed")
@@ -221,7 +221,7 @@ impl Fact {
                     .all(|v| v.is_none_or(|n| (0..=99_999_999_999).contains(&n)))
                     && booked_cents.is_none_or(|n| {
                         approved_cents.is_some_and(|a| n <= a)
-                            && journal
+                            && reference
                                 .as_ref()
                                 .is_some_and(|j| !j.trim().is_empty() && j.len() <= 128)
                     })
@@ -270,7 +270,7 @@ async fn fact(
         claimed_cents,
         approved_cents,
         booked_cents,
-        journal,
+        reference,
         ..
     } = &r.fact
     {
@@ -283,7 +283,7 @@ async fn fact(
             claimed_cents.is_some()
                 || approved_cents.is_some()
                 || booked_cents.is_some()
-                || journal.is_some(),
+                || reference.is_some(),
         )
         .await?;
         if let Some(stamp) = observed_at {
@@ -394,7 +394,7 @@ async fn service(
         .bind(a).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"account":a,"as_of":today.to_string(),"subscriptions":rows,"receipts":receipts,"support":{"email":s.issuer.email,"phone":s.issuer.phone}}),
+        json!({"account":a,"as_of":today.to_string(),"subscriptions":rows,"receipts":receipts,"support":{"email":s.operator.email,"phone":s.operator.phone}}),
     ))
 }
 #[derive(Deserialize)]

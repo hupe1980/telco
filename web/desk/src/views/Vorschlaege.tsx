@@ -5,6 +5,7 @@ import type { components } from "../api/billd.gen";
 import { billd, ok } from "../api/client";
 import { date, eur, month } from "../lib/format";
 import { Badge, Button, Card, Empty, Field, Loading, Page, Problem } from "../ui/bits";
+import { names } from "../ui/names";
 
 type Proposal = components["schemas"]["AgentReview"];
 
@@ -17,6 +18,14 @@ const states = {
   failed: "Ausführung fehlgeschlagen",
   stale: "Grundlage geändert",
 };
+const proposalTone = (s: Proposal["status"]) =>
+  s === "completed"
+    ? "done"
+    : s === "failed"
+      ? "critical"
+      : s === "pending" || s === "approved"
+        ? "info"
+        : undefined;
 const titles = {
   credit: "Gutschrift",
   "plan-switch": "Tarifwechsel",
@@ -28,14 +37,14 @@ function Effect({ p }: { p: Proposal }) {
   if (a.kind === "credit")
     return (
       <>
-        <p className="text-lg font-semibold">{eur(a.amount_cents / 100)} gutschreiben</p>
+        <p className="text-title2 font-semibold">{eur(a.amount_cents / 100)} gutschreiben</p>
         <p>
           {p.evidence.label} · Position {a.line + 1} ·{" "}
-          <Link className="text-accent underline" to="/rechnungen/$bill" params={{ bill: a.bill }}>
-            Rechnung öffnen
+          <Link className="text-accent underline" to="/abrechnungen/$bill" params={{ bill: a.bill }}>
+            Abrechnung öffnen
           </Link>
         </p>
-        <dl className="grid gap-1 rounded-lg bg-soft p-3 text-sm">
+        <dl className="grid gap-1 rounded-control bg-fill p-3 text-body">
           <div className="flex flex-wrap justify-between gap-x-3">
             <dt>Offene Forderung</dt>
             <dd>{eur(p.evidence.due_cents == null ? null : p.evidence.due_cents / 100)}</dd>
@@ -52,7 +61,7 @@ function Effect({ p }: { p: Proposal }) {
   if (a.kind === "plan-switch")
     return (
       <>
-        <p className="text-lg font-semibold">
+        <p className="text-title2 font-semibold">
           {p.evidence.current?.plan} → {a.plan}
         </p>
         <p>
@@ -64,7 +73,7 @@ function Effect({ p }: { p: Proposal }) {
   return (
     <>
       <p className="font-semibold">Nachricht an {p.evidence.recipient}</p>
-      <blockquote className="whitespace-pre-wrap border-l-2 border-line pl-3">
+      <blockquote className="whitespace-pre-wrap border-l-2 border-separator pl-3">
         {p.evidence.answer?.text}
       </blockquote>
     </>
@@ -104,12 +113,12 @@ function Review({ p: item }: { p: Proposal }) {
   const pending = item.status === "pending";
   const locked = !reason.trim() || decide.isPending;
   return (
-    <article className="grid gap-3 break-words rounded-xl border border-line bg-raise p-4">
+    <article className="grid gap-3 break-words rounded-control border border-separator bg-surface-raised p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{titles[item.action.kind]}</h2>
-        <Badge tone={pending ? "warn" : "muted"}>{states[item.status]}</Badge>
+        <h2 className="text-title2 font-semibold">{titles[item.action.kind]}</h2>
+        <Badge tone={proposalTone(item.status)}>{states[item.status]}</Badge>
       </header>
-      <p className="text-sm text-muted">
+      <p className="text-body text-text-2">
         <Link to="/konten/$account" params={{ account: item.account }} className="text-accent underline">
           Konto öffnen
         </Link>
@@ -118,19 +127,19 @@ function Review({ p: item }: { p: Proposal }) {
       <p>
         <strong>Begründung</strong> {item.reason}
       </p>
-      <p className="text-sm">
+      <p className="text-body">
         Eingereicht von {item.proposer} am {date(item.created_on)} · Frist {date(item.expires_on)}
       </p>
       <details>
-        <summary className="cursor-pointer font-medium">Quellen und geprüfte Angaben</summary>
+        <summary className="cursor-pointer font-semibold">Quellen und geprüfte Angaben</summary>
         <div className="mt-3 grid gap-2">
-          <p className="text-sm">
+          <p className="text-body">
             Kontakt <code>{item.contact_id}</code> · Vorschlag <code>{item.id}</code>
           </p>
           {source?.kind === "bill" && (
             <p>
-              <Link to="/rechnungen/$bill" params={{ bill: source.bill }} className="text-accent underline">
-                Rechnung {source.number} öffnen
+              <Link to="/abrechnungen/$bill" params={{ bill: source.bill }} className="text-accent underline">
+                Abrechnung {source.number} öffnen
               </Link>{" "}
               · {source.system}
             </p>
@@ -158,7 +167,7 @@ function Review({ p: item }: { p: Proposal }) {
           )}
           {item.evidence.sha256 && (
             <p>
-              Versiegelte Rechnung · Prüfsumme <code className="break-all">{item.evidence.sha256}</code>
+              Versiegelte Abrechnung · Prüfsumme <code className="break-all">{item.evidence.sha256}</code>
             </p>
           )}
           {item.evidence.book_hash && (
@@ -168,14 +177,14 @@ function Review({ p: item }: { p: Proposal }) {
           )}
           <details>
             <summary>Vollständige Quelldaten</summary>
-            <pre className="mt-2 whitespace-pre-wrap break-all rounded bg-soft p-3 text-xs">
+            <pre className="mt-2 whitespace-pre-wrap break-all rounded bg-fill p-3 text-callout">
               {JSON.stringify(item.evidence, null, 2)}
             </pre>
           </details>
         </div>
       </details>
       {pending && (
-        <div className="grid gap-3 border-t border-line pt-3">
+        <div className="grid gap-3 border-t border-separator pt-3">
           <Field label="Entscheidungsgrund" value={reason} onChange={setReason} />
           {item.action.kind === "plan-switch" && (
             <Field label="Nachweis der Kundenzustimmung" value={consent} onChange={setConsent} />
@@ -208,11 +217,11 @@ function Review({ p: item }: { p: Proposal }) {
         </p>
       )}
       {typeof item.receipt?.reference === "string" && (
-        <p className="text-sm">
+        <p className="text-body">
           Belegreferenz <code>{item.receipt.reference}</code>
         </p>
       )}
-      {typeof item.receipt?.detail === "string" && <p className="text-sm">{item.receipt.detail}</p>}
+      {typeof item.receipt?.detail === "string" && <p className="text-body">{item.receipt.detail}</p>}
       {item.receipt != null && (
         <details>
           <summary>Ausführungsbeleg</summary>
@@ -316,7 +325,7 @@ export function Vorschlaege() {
           </Button>
         }
       >
-        <nav aria-label="Vorschlagsansicht" className="mb-3 flex flex-wrap gap-2">
+        <nav aria-label={names.proposalView} className="mb-3 flex flex-wrap gap-2">
           {(
             [
               ["Offen", undefined],
@@ -328,8 +337,8 @@ export function Vorschlaege() {
               to="/vorschlaege"
               search={{ ansicht: view }}
               activeOptions={{ exact: true }}
-              className="rounded-full border border-line px-3 py-1.5 text-sm"
-              activeProps={{ className: "bg-accent-soft font-semibold text-accent" }}
+              className="rounded-control border border-separator px-3 py-1.5 text-body"
+              activeProps={{ className: "bg-fill-strong font-semibold text-accent" }}
             >
               {name}
             </Link>
@@ -343,24 +352,24 @@ export function Vorschlaege() {
           </Empty>
         )}
         {rows.length > 0 && (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-separator">
             {rows.map((p) => (
               <li key={p.id}>
                 <Link
                   to="/vorschlaege/$id"
                   params={{ id: p.id }}
                   search={{ ansicht }}
-                  className="grid gap-1 rounded-lg px-2 py-3 hover:bg-soft"
+                  className="grid gap-1 rounded-control px-2 py-3 hover:bg-fill"
                 >
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-accent underline">
                       {titles[p.action.kind]}
                       {p.action.kind === "credit" && ` · ${eur(p.action.amount_cents / 100)}`}
                     </span>
-                    <Badge tone={p.status === "pending" ? "warn" : "muted"}>{states[p.status]}</Badge>
+                    <Badge tone={proposalTone(p.status)}>{states[p.status]}</Badge>
                   </span>
                   <span>{p.reason}</span>
-                  <span className="text-sm text-muted">
+                  <span className="text-body text-text-2">
                     {p.proposer} ·{" "}
                     {p.status === "pending"
                       ? `Frist ${date(p.expires_on)}`

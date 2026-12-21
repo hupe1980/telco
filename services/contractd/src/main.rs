@@ -75,12 +75,12 @@ async fn run(cfg: config::Config) -> Result<(), Box<dyn std::error::Error + Send
         .with_source(c.source.as_deref()),
     );
     let state = AppState {
-        accounting: cfg.accounting.clone(),
+        billing: cfg.billing.clone(),
         inbox: Arc::new(cfg.inbox.clone()),
         pool: pool.clone(),
         clock: clock.clone(),
         lead_days: cfg.renewal_lead_days,
-        issuer: Arc::new(c.operator.clone()),
+        operator: Arc::new(cfg.operator.clone()),
         hub: hub.clone(),
     };
     let shutdown = CancellationToken::new();

@@ -1,13 +1,13 @@
 +++
 title = "Rate roaming and verify spending controls"
-description = "Classify mobile service at the event date, assess roaming fair use and commission the serving network’s data spending limit."
+description = "How billd rates EU roaming and intra-EU calls under Roam Like at Home, checks roaming fair use and verifies the network’s data spending limit."
 weight = 96
 
 [extra]
 topic = "Connect systems"
 +++
 
-A German subscriber calling an ordinary French number from Germany uses the regulated intra-EU call tariff. The same subscriber calling that number from France uses the domestic call tariff under Roam Like at Home. For ordinary outbound voice and SMS, send `communication: "ordinary-outbound"`, the serving territory and the called territory. Unknown, incoming and value-added traffic goes to review. For data, send the serving territory and the rated containers.
+billd classifies each mobile record on its service date as domestic, regulated intra-EU communication or roaming, from where it was used and where it went. A German subscriber calling an ordinary French number from Germany uses the regulated intra-EU call tariff. The same subscriber calling that number from France uses the domestic call tariff under Roam Like at Home. For ordinary outbound voice and SMS, send `communication: "ordinary-outbound"`, the serving territory and the called territory. Unknown, incoming and value-added traffic goes to review. For data, send the serving territory and the rated containers.
 
 | Mobile record | billd decision |
 |---|---|

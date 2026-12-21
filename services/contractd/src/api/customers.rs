@@ -27,7 +27,7 @@ pub async fn create_account(
 ) -> Result<(StatusCode, Json<BillingAccount>), Problem> {
     Ok((
         StatusCode::CREATED,
-        Json(store::create_account(&s.pool, s.today(), &s.issuer, n).await?),
+        Json(store::create_account(&s.pool, s.today(), n).await?),
     ))
 }
 
@@ -45,17 +45,6 @@ pub async fn address(
     Body(n): Body<store::NewAddress>,
 ) -> Result<Json<Customer>, Problem> {
     Ok(Json(store::move_customer(&s.pool, s.today(), id, n).await?))
-}
-
-/// The account pays differently from a date, validated as at creation.
-pub async fn payment(
-    State(s): State<AppState>,
-    Id(id): Id,
-    Body(c): Body<store::PaymentChange>,
-) -> Result<Json<BillingAccount>, Problem> {
-    Ok(Json(
-        store::change_payment(&s.pool, s.today(), &s.issuer, id, c).await?,
-    ))
 }
 
 /// Sets or removes where the account's invoices go.

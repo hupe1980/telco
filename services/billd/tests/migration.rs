@@ -1,4 +1,4 @@
-//! A fresh estate resumes its cutover before existing seal paths can spend a number.
+//! A fresh estate resumes its cutover before a month can close.
 mod common;
 use billd::{
     billing::{self, Sealed},
@@ -22,7 +22,7 @@ fn approval_for(source: &telco::migration::Prepared) -> Value {
     let control = telco::migration::reconcile_register(source, &register).unwrap();
     assert!(control.complete);
     json!({
-        "format": "telco.cutover-approval.v2", "snapshot_digest": source.digest(),
+        "format": "telco.cutover-approval.v3", "snapshot_digest": source.digest(),
         "register_digest": control.register_digest, "approved_by":"pilot"
     })
 }
@@ -56,7 +56,7 @@ async fn projected(c: &common::Ctx) -> (Uuid, Uuid, Uuid) {
 }
 
 #[tokio::test]
-async fn sealing_waits_for_projection_and_resumes_the_legacy_number_and_cycle() {
+async fn sealing_waits_for_projection_and_resumes_the_legacy_cycle() {
     let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
         return;
     };
@@ -72,14 +72,8 @@ async fn sealing_waits_for_projection_and_resumes_the_legacy_number_and_cycle() 
     let subscriptions = BTreeMap::from([("demo-line".into(), sub)]);
     let period = "2027-01".parse().unwrap();
     let seal = |p| {
-        billing::seal(
-            &c.pool,
-            books,
-            &c.billd_state.issuer,
-            acct,
-            p,
-            source.cutover_on(),
-        )
+        let from = &c.billd_state.hub.source;
+        billing::seal(&c.pool, books, from, acct, p, source.cutover_on())
     };
     assert!(matches!(
         seal(period).await.unwrap(),
@@ -134,9 +128,9 @@ async fn sealing_waits_for_projection_and_resumes_the_legacy_number_and_cycle() 
     ));
     rejects_repriced_running_registry(&c, &source, acct).await;
     let Sealed::Bill { number, id, .. } = seal(period).await.unwrap() else {
-        panic!("expected first live invoice")
+        panic!("expected the first live month")
     };
-    assert_eq!(number, "RE-2027-000280");
+    assert_eq!(number, "UE-2027-000001");
     let row = billing::bill(&c.pool, id).await.unwrap();
     assert_eq!(row.gross.to_string(), "60.35");
     assert_eq!(
@@ -160,7 +154,7 @@ async fn sealing_waits_for_projection_and_resumes_the_legacy_number_and_cycle() 
 }
 
 #[tokio::test]
-async fn a_number_rewind_or_different_installed_tariff_cannot_start_a_cutover() {
+async fn an_incomplete_approval_or_different_installed_tariff_cannot_start_a_cutover() {
     let Some(c) = common::ctx(date!(2026 - 10 - 01)).await else {
         return;
     };
@@ -189,21 +183,6 @@ async fn a_number_rewind_or_different_installed_tariff_cannot_start_a_cutover() 
             &c.pool,
             &c.billd_state.books,
             &changed,
-            source.digest(),
-            &approval
-        )
-        .await
-        .is_err()
-    );
-    sqlx::query("INSERT INTO number_series(series,last) VALUES('RE-2027',280)")
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    assert!(
-        migration::begin(
-            &c.pool,
-            &c.billd_state.books,
-            source.package(),
             source.digest(),
             &approval
         )
@@ -250,7 +229,7 @@ async fn rejects_repriced_running_registry(
     let sealed = billing::seal(
         &c.pool,
         &repriced,
-        &c.billd_state.issuer,
+        &c.billd_state.hub.source,
         account,
         period,
         source.cutover_on(),

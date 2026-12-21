@@ -1,11 +1,10 @@
 /**
- * Accessibility: axe over every Desk view and over the sample bill page, zero violations.
+ * Accessibility: axe over every Desk view and over the sample letter, zero violations.
  * jsdom has no layout, so colour contrast is checked in the browser screenshots, not here.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { visit } from "./appointments";
@@ -14,14 +13,13 @@ import { open, serve } from "./edge";
 const A = "01a1f9e3-0000-7000-8000-000000000001";
 const C = "01a1f9e3-0000-7000-8000-000000000002";
 const B = "01a1f9e3-0000-7000-8000-000000000003";
+const X = "01a1f9e3-0000-7000-8000-000000000004";
 const bill = {
   id: B,
   billing_account_id: A,
   period: "2026-10",
-  number: "RE-2026-000001",
+  number: "UE-2026-000001",
   kind: "invoice",
-  cites: null,
-  reason: null,
   sealed_on: "2026-11-02",
   prices: "gross",
   net: "80.76",
@@ -31,6 +29,39 @@ const bill = {
   content: {
     charges: Array.from({ length: 2 }, () => ({ kind: "usage", subscription: "s1", month: "2026-09" })),
   },
+};
+const handoff = {
+  id: "h1",
+  billing_account: A,
+  customer_number: "K-10001",
+  kind: "month",
+  reference: "UE-2026-000001",
+  bill: B,
+  state: "refused",
+  blocked: false,
+  attempts: 1,
+  reason: "Antwort 422: Das Konto hat keinen Empfänger.",
+  created_on: "2026-11-02",
+  accepted_on: null,
+  net: "80.76",
+  vat: "15.34",
+  gross: "96.10",
+  difference: "0.00",
+  lines: [
+    {
+      reference: "UE-2026-000001/01",
+      corrects: null,
+      subscription: "s1",
+      kind: "advance",
+      key: "base",
+      label: "Glasfaser 1000",
+      from: "2026-10-05",
+      to: "2026-10-31",
+      rate: "19",
+      prices: "gross",
+      amount: "96.10",
+    },
+  ],
 };
 const fibre = "example-fibre@2026-11";
 const HOOKS = [
@@ -85,13 +116,31 @@ const EDGE = {
   },
   "/api/contractd/appointment-cases": [visit],
   [`/api/contractd/appointment-cases/${visit.id}`]: visit,
-  "/api/accountingd/payment-review": { items: [], next: null },
-  [`/api/accountingd/settlements/${B}`]: {
-    gross: "96.10",
-    open: "76.10",
-    credits: "0.00",
-    paid: "20.00",
-    payments: [],
+  [`/api/chargingd/prepaid/wallets/${A}`]: {
+    account: A,
+    business_date: "2026-11-02",
+    enrolled_on: "2026-10-01",
+    available_cents: 1480,
+    reserved_cents: 200,
+    balance_cents: 1680,
+    shortfall_cents: 100,
+    shortfall_review: X,
+    spent_cents: 320,
+    cap_cents: 500,
+    rf: "RF11",
+    subscriptions: ["s1"],
+    restriction: null,
+    last_processed_at: null,
+    last_rated_at: null,
+    movements: [
+      {
+        kind: "fund",
+        date: "2026-11-01",
+        delta_cents: 2000,
+        recorded_at: "2026-11-01T09:00:00Z",
+        input: { payment: "za-1" },
+      },
+    ],
   },
   "/api/billd/subscriptions/s1/usage": {
     period: "2026-10",
@@ -152,8 +201,13 @@ const EDGE = {
   "/api/billd/clock": { today: "2026-11-02", kind: "test" },
   "/api/usaged/clock": { today: "2026-11-02", kind: "test" },
   "/api/chargingd/clock": { today: "2026-11-02", kind: "test" },
-  "/api/accountingd/clock": { today: "2026-11-02", kind: "test" },
   "/api/contractd/clock": { today: "2026-11-02", kind: "test" },
+  "/api/billd/handoffs": {
+    connected: false,
+    items: [handoff, { ...handoff, id: "h2", kind: "prepaid", bill: null }],
+    next: null,
+  },
+  [`/api/billd/bills/${B}/handoff`]: handoff,
   "/api/billd/holds": {
     items: [
       {
@@ -161,9 +215,9 @@ const EDGE = {
         customer_number: "KD-000004",
         name: "Stadtverwaltung Musterstadt",
         period: "2026-10",
-        code: "bill.einvoice-invalid",
-        rules: ["PEPPOL-EN16931-R010"],
-        fix: { field: "invoice_email", operation: "POST /billing-accounts/…/invoice-email (contractd)" },
+        code: "bill.unknown-book",
+        rules: ["DE-TKG-62-1-content"],
+        fix: { field: "book_version", operation: "TELCO_PRICEBOOKS" },
         since: "2026-11-02",
       },
     ],
@@ -192,13 +246,9 @@ const EDGE = {
     id: A,
     number: "KD-000001",
     customer_id: C,
-    payment_terms_days: 14,
     vat_id: null,
     buyer_reference: null,
     invoice_email: null,
-    payment_method: "transfer",
-    mandate_reference: null,
-    iban: null,
   },
   [`/api/contractd/customers/${C}`]: {
     id: C,
@@ -233,9 +283,6 @@ const EDGE = {
   "/api/contractd/events": { events: [], next: 0 },
   "/api/billd/events": { events: [], next: 0 },
   [`/api/billd/bills/${B}`]: bill,
-  [`/api/billd/bills/${B}/html`]: {
-    text: "<!DOCTYPE html><html lang=de><title>Rechnung</title><h1>96,10 €</h1>",
-  },
   "/api/billd/price-books": [
     { reference: fibre, id: "example-fibre", version: "2026-11", hash: "sha256:f262", prices: "gross" },
     {
@@ -276,9 +323,7 @@ const EDGE = {
 
 /** axe over `node`; every violation named with its targets. */
 async function violations(node: Element | Document) {
-  // The bill frame's own page is checked below; axe cannot enter a jsdom frame.
   const result = await axe.run(node as Element, {
-    iframes: false,
     rules: { "color-contrast": { enabled: false } },
   });
   return result.violations.map(
@@ -292,14 +337,13 @@ describe("every Desk view has no axe violation", () => {
   const views: [string, string, RegExp][] = [
     ["Eingang", "/", /Stadtverwaltung Musterstadt/],
     ["Konten", "/konten?q=Anna", /Anna Demo/],
-    ["Konto", `/konten/${A}`, /RE-2026-000001/],
-    ["Rechnung", `/rechnungen/${B}`, /Fakten/],
+    ["Konto", `/konten/${A}`, /14,80.*/],
+    ["Abrechnung", `/abrechnungen/${B}`, /Dort zu zahlen/],
     ["Zeitreise", "/zeitreise", /Heute ist/],
     ["Anschlussnutzung", "/anschluesse/s1/nutzung", /source-42/],
     ["Mobilfunk", "/mobilfunk", /Keine offenen Zuordnungen/],
     ["Gesprächsimporte", "/nutzung", /switch-east/],
     ["Umstieg", "/umstieg", /Lokalen JSON-Bericht/],
-    ["Zahlungen", "/zahlungen", /Alle Zahlungseingänge sind zugeordnet/],
     ["Störungsfälle", "/stoerungen", /Ausfall vom/],
     ["Störungsfall", `/stoerungen/${B}`, /Prüfung speichern/],
     ["Terminfälle", "/terminfaelle", /Vertragsauskunft Glasfaser 60/],
@@ -307,6 +351,9 @@ describe("every Desk view has no axe violation", () => {
     ["Terminfall", `/terminfaelle/${visit.id}`, /Entscheidung festhalten/],
     ["Netz", "/netz", /22.03.2027.*ERLM/],
     ["Webhooks", "/webhooks", /crm\.example/],
+    ["Vorschläge", "/vorschlaege", /Prüfliste/],
+    ["Online-Abrechnung", "/online-abrechnung", /Online-Abrechnung/],
+    ["Bausteine", "/dev/gallery", /Nachgerechnet/],
     ["Neukunde", "/neukunde", /danach 59,97 €/],
     ["Preisbücher", "/preisbuch", /example-fibre/],
     ["Preisbuch", `/preisbuch/${fibre}?gegen=example-fibre@2027-04`, /ändern sich|Keine Rechnung/],
@@ -321,41 +368,23 @@ describe("every Desk view has no axe violation", () => {
   }
 });
 
-describe("the bill page", () => {
-  it("downloads the partner representation for the selected sealed bill", async () => {
+describe("the closed month", () => {
+  it("offers the replay and the usage behind it", async () => {
     serve(EDGE);
-    open(`/rechnungen/${B}`);
-    const actions = await screen.findByText("Weitere Aktionen");
-    expect(actions.closest("details")).not.toHaveAttribute("open");
-    expect(screen.getByRole("link", { name: "PDF herunterladen" })).toBeVisible();
-    await userEvent.click(actions);
-    const link = await screen.findByRole("link", { name: "TMF-Rechnungsdaten (JSON)" });
-    expect(link).toHaveAttribute("href", `/api/billd/tmf-api/customerBillManagement/v5/customerBill/${B}`);
-    expect(link).toHaveAttribute("download", "RE-2026-000001.tmf.json");
-    const replay = screen.getByRole("link", { name: "Tarifprüffall (JSON)" });
+    open(`/abrechnungen/${B}`);
+    const replay = await screen.findByRole("link", { name: "Tarifprüffall (JSON)" });
     expect(replay).toHaveAttribute("href", `/api/billd/bill-replays/${B}`);
-    expect(replay).toHaveAttribute("download", "RE-2026-000001.replay.json");
+    expect(replay).toHaveAttribute("download", "UE-2026-000001.replay.json");
     expect(screen.getByRole("link", { name: /September 2026.*Anschluss s1/ })).toHaveAttribute(
       "href",
       "/anschluesse/s1/nutzung?monat=2026-09",
     );
   });
+});
 
-  it("requires a known cancellation status before offering a reversal", async () => {
-    const answers: Record<string, unknown> = { ...EDGE };
-    delete answers[`/api/billd/billing-accounts/${A}/bills`];
-    serve(answers);
-    open(`/rechnungen/${B}`);
-    await userEvent.click(await screen.findByText("Weitere Aktionen"));
-    expect(await screen.findByRole("button", { name: "Stornostatus erneut prüfen" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
-    serve(EDGE);
-    await userEvent.click(screen.getByRole("button", { name: "Stornostatus erneut prüfen" }));
-    expect(await screen.findByRole("button", { name: "Stornieren" })).toBeVisible();
-  });
-
-  it("as billd serves it has no axe violation", async () => {
-    const html = readFileSync(resolve(process.cwd(), "../../samples/consumer.html"), "utf8");
+describe("the letter", () => {
+  it("contractd serves has no axe violation", async () => {
+    const html = readFileSync(resolve(process.cwd(), "../../samples/letter.html"), "utf8");
     document.open();
     document.write(html);
     document.close();

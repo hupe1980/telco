@@ -28,7 +28,15 @@ export const CSP = [
 ].join("; ");
 
 /** Paths no edge forwards: the inbox is authenticated by its signature, MCP is for agents. */
-export const NEVER = /^\/api\/(contractd|billd|accountingd)\/(inbox|mcp|bookings)(\/|\?|$)/;
+export const NEVER = /^\/api\/(contractd|billd)\/(inbox|mcp)(\/|\?|$)/;
+
+/** All the Desk may ask chargingd: sessions, and a clerk's work on one prepaid balance. */
+const CHARGING: [string, RegExp][] = [
+  ["GET", /^\/api\/chargingd\/(?:charging-metrics|charging-sessions(?:\/[0-9a-f-]+)?|clock)(?:\?|$)/i],
+  ["GET", /^\/api\/chargingd\/prepaid\/wallets\/[0-9a-f-]+(?:\/html)?(?:\?|$)/i],
+  ["POST", /^\/api\/chargingd\/prepaid\/(?:top-ups|reversals|shortfall-resolutions|caps)(?:\?|$)/],
+  ["PUT", /^\/api\/chargingd\/clock(?:\?|$)/],
+];
 
 function isClaimLookup(method: string | undefined, path: string): boolean {
   return method === "GET" && /^\/outage-claims\/[^/?]+(?:\?|$)/.test(path);
@@ -64,15 +72,8 @@ function service(name: string, target: string): ProxyOptions {
             )) ||
           (req.method === "PUT" && /^\/api\/usaged\/clock(?:\?|$)/.test(req.url ?? ""))
         )) ||
-        (name === "chargingd" &&
-          !(
-            (req.method === "GET" &&
-              /^\/api\/chargingd\/(?:charging-metrics|charging-sessions(?:\/[0-9a-f-]+)?|clock)(?:\?|$)/i.test(
-                req.url ?? "",
-              )) ||
-            (req.method === "PUT" && /^\/api\/chargingd\/clock(?:\?|$)/.test(req.url ?? ""))
-          )) ||
-        /^\/api\/(?:accountingd\/prepaid\/online-(?:budget|postings)|billd\/online-charging\/(?:entitlements|reports))(?:[/?]|$)/.test(
+        (name === "chargingd" && !CHARGING.some(([m, route]) => m === req.method && route.test(path))) ||
+        /^\/api\/billd\/(?:online-charging\/(?:entitlements|reports)|compensations)(?:[/?]|$)/.test(
           req.url ?? "",
         ) ||
         /^\/api\/(?:billd\/(?:selfcare|nachrechnen)|contractd\/(?:kuendigen|selfcare\/(?:service|mailbox|subscriptions\/[^/?]+\/(?:blocks|outages))))(?:[/?]|$)/.test(
@@ -81,17 +82,9 @@ function service(name: string, target: string): ProxyOptions {
         /^\/api\/billd\/(?:classified-voice-batches|voice-invoice-facts|invoice-dispatches)(?:[/?]|$)/.test(
           req.url ?? "",
         ) ||
-        /^\/api\/(?:accountingd\/outage-credits|contractd\/outage-cases\/[^/?]+\/award)(?:[/?]|$)/.test(
-          req.url ?? "",
-        ) ||
+        /^\/api\/contractd\/(?:outage|appointment)-cases\/[^/?]+\/award(?:[/?]|$)/.test(req.url ?? "") ||
         NEVER.test(req.url ?? "") ||
-        /^\/api\/(?:accountingd\/finance|billd\/finance-close)(?:[/?]|$)/.test(req.url ?? "") ||
-        /^\/api\/(?:billd\/agent\/(?:mcp|dispatches)|(?:contractd|accountingd)\/agent-[^/?]*|accountingd\/prepaid\/wallets\/[^/]+\/agent-evidence)(?:[/?]|$)/.test(
-          req.url ?? "",
-        ) ||
-        /^\/api\/accountingd\/(?:appointment-credits|prepaid\/(?:wallets|charges|proposals(?:\/[^?]*)?))\/?(?:\?|$)/.test(
-          req.url ?? "",
-        )
+        /^\/api\/(?:billd\/agent\/(?:mcp|dispatches)|contractd\/agent-[^/?]*)(?:[/?]|$)/.test(req.url ?? "")
         ? false
         : undefined;
     },
@@ -127,7 +120,6 @@ const proxy = {
   "/api/agentd": service("agentd", process.env.AGENTD_URL ?? "http://127.0.0.1:9408"),
   "/api/usaged": service("usaged", process.env.TELCO_USAGED_URL ?? "http://127.0.0.1:9403"),
   "/api/chargingd": service("chargingd", process.env.TELCO_CHARGING_URL ?? "http://127.0.0.1:9405"),
-  "/api/accountingd": service("accountingd", process.env.TELCO_ACCOUNTING_URL ?? "http://127.0.0.1:9404"),
   "/api/contractd": service("contractd", CONTRACTD),
   "/api/billd": service("billd", BILLD),
 };

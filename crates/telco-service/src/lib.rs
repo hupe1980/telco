@@ -36,7 +36,7 @@ pub mod webhooks;
 
 pub use problem::Problem;
 
-pub mod finance;
+pub mod compensation;
 pub mod remedy;
 
 pub mod books;

@@ -1,18 +1,28 @@
+/* The self-care kit on the shared tokens. One accent per operator: set `--accent` (a
+   light-dark() pair, and `--text-on-accent` with it) after this file. The kit follows the
+   page: a page that is only light sets data-theme="light" on its html element. */
+@import url("stack.css");
+
 :root {
-  --sc-ink: #152d2c;
-  --sc-accent: #006c59;
-  --sc-tint: #e3eee6;
-  --sc-paper: #faf9f5;
-  --sc-card: #fff;
-  --sc-edge: #ccd5cd;
-  --sc-muted: #4e635d;
-  --sc-focus: #a34104;
+  --page-text: 1rem;
+  --page-lead: 1.125rem;
+  --page-title: 1.625rem;
+  --page-section: 1.375rem;
+  --page-amount: 2rem;
+  --control-edge: light-dark(#86868b, #7c7c80);
+}
+/* The shared base sets a desk's type on the page; the operator's page keeps its own. */
+:where(html) {
+  font: revert;
+  color: revert;
+  background: revert;
 }
 .sc-page {
   margin: 0;
-  background: var(--sc-paper);
-  color: var(--sc-ink);
-  font-family: "DM Sans", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--page-text);
   line-height: 1.5;
 }
 :where(.sc-page, .sc-kit) * {
@@ -29,13 +39,13 @@
 }
 .sc-page a,
 .sc-link {
-  color: var(--sc-accent);
+  color: var(--accent);
   text-decoration-thickness: 0.09em;
   text-underline-offset: 0.2em;
 }
 .sc-page :focus-visible,
 .sc-kit :focus-visible {
-  outline: 3px solid var(--sc-focus);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 .sc-skip {
@@ -43,7 +53,7 @@
   top: 0.5rem;
   left: 0.5rem;
   z-index: 2;
-  background: white;
+  background: var(--surface-raised);
   padding: 0.65rem;
   transform: translateY(-160%);
 }
@@ -51,8 +61,8 @@
   transform: none;
 }
 .sc-header {
-  border-bottom: 1px solid var(--sc-edge);
-  background: var(--sc-card);
+  border-bottom: 1px solid var(--separator);
+  background: var(--surface);
 }
 .sc-header-row,
 .sc-row {
@@ -70,17 +80,9 @@
   display: inline-flex;
   gap: 0.65rem;
   align-items: center;
-  color: var(--sc-ink);
-  font-weight: 720;
-  letter-spacing: -0.03em;
+  color: var(--text);
+  font-weight: 600;
   text-decoration: none;
-}
-.sc-mark {
-  background: var(--sc-accent);
-  display: inline-block;
-  width: 1.3rem;
-  height: 1.3rem;
-  border-radius: 50% 50% 50% 0;
 }
 .sc-page h1,
 .sc-page h2,
@@ -90,26 +92,20 @@
   margin: 0;
 }
 .sc-page h1 {
-  font:
-    500 clamp(3rem, 7vw, 5.5rem) / 1.02 "Instrument Serif",
-    Georgia,
-    serif;
-  letter-spacing: -0.055em;
-  margin: clamp(1.8rem, 5vw, 4.25rem) 0 1.4rem;
-}
-.sc-page h1 span {
-  color: var(--sc-accent);
+  font-size: var(--page-title);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 2rem 0 1rem;
 }
 .sc-nav {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 1.45rem;
-  border-bottom: 1px solid var(--sc-edge);
+  border-bottom: 1px solid var(--separator);
   padding-bottom: 0.7rem;
 }
 .sc-nav a,
 .sc-header .sc-link {
-  font-size: 0.95rem;
   font-weight: 600;
 }
 .sc-page main > section {
@@ -117,26 +113,24 @@
   scroll-margin-top: 1rem;
 }
 .sc-page h2 {
-  font:
-    500 clamp(1.7rem, 3.5vw, 2.35rem) / 1.2 "Instrument Serif",
-    Georgia,
-    serif;
-  letter-spacing: -0.035em;
-  margin-bottom: 1rem;
+  font-size: var(--page-section);
+  font-weight: 600;
+  line-height: 1.3;
+  margin-bottom: 0.9rem;
 }
 .sc-kit {
   display: block;
   min-width: 0;
-  color: var(--sc-ink);
+  color: var(--text);
   font: inherit;
   overflow-wrap: anywhere;
 }
 .sc-kit h3 {
-  font-size: 1.13rem;
+  font-size: var(--page-lead);
   line-height: 1.35;
 }
 .sc-kit h4 {
-  font-size: 1rem;
+  font-size: var(--page-text);
 }
 .sc-grid {
   display: grid;
@@ -146,35 +140,21 @@
 }
 .sc-card,
 .sc-hero {
-  padding: clamp(1.15rem, 2.6vw, 2rem);
-  border-radius: 0.85rem;
-  border: 1px solid var(--sc-edge);
-  background: var(--sc-card);
-}
-.sc-hero {
-  background: var(--sc-ink);
-  color: white;
-  border-color: var(--sc-ink);
-}
-.sc-hero .sc-link {
-  color: white;
+  padding: clamp(1.15rem, 2.6vw, 1.75rem);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--separator);
+  background: var(--surface);
 }
 .sc-amount {
   display: block;
-  font:
-    500 clamp(2.5rem, 5.5vw, 4rem) / 1.15 "Instrument Serif",
-    Georgia,
-    serif;
-  letter-spacing: -0.05em;
-  font-variant-numeric: lining-nums tabular-nums;
-  margin: 0.7rem 0;
+  font-size: var(--page-amount);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  margin: 0.4rem 0;
 }
 .sc-muted {
-  color: var(--sc-muted);
-  font-size: 0.94rem;
-}
-.sc-hero .sc-muted {
-  color: #d0e0d9;
+  color: var(--text-2);
 }
 .sc-stack {
   display: grid;
@@ -195,31 +175,28 @@
 .sc-kit button,
 .sc-button {
   cursor: pointer;
-  border: 1px solid var(--sc-accent);
-  border-radius: 0.5rem;
-  background: var(--sc-accent);
-  color: white;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--text-on-accent);
   padding: 0.58rem 0.95rem;
-  font-weight: 620;
+  font-weight: 600;
   min-height: 2.65rem;
 }
 .sc-kit button.sc-secondary,
 .sc-secondary {
-  border-color: var(--sc-edge);
-  background: white;
-  color: var(--sc-ink);
+  border-color: var(--control-edge);
+  background: var(--surface-raised);
+  color: var(--text);
 }
 .sc-kit button.sc-link {
   background: transparent;
   border: none;
   padding: 0.35rem 0;
-  color: var(--sc-accent);
+  color: var(--accent);
   text-decoration: underline;
   font-weight: 600;
   min-height: 2.5rem;
-}
-.sc-hero button.sc-link {
-  color: white;
 }
 .sc-kit button:disabled {
   opacity: 0.65;
@@ -228,16 +205,16 @@
 .sc-kit label {
   display: grid;
   gap: 0.3rem;
-  font-weight: 620;
+  font-weight: 600;
   max-width: 37rem;
 }
 .sc-kit :is(select, input, textarea) {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  background: #fff;
-  border: 1px solid #82928b;
-  border-radius: 0.4rem;
+  background: var(--surface-raised);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
   padding: 0.6rem 0.7rem;
   line-height: 1.4;
 }
@@ -255,20 +232,17 @@
   list-style: none;
 }
 .sc-kit li + li {
-  border-top: 1px solid var(--sc-edge);
+  border-top: 1px solid var(--separator);
   padding-top: 0.75rem;
   margin-top: 0.75rem;
 }
 .sc-kit details {
-  border-top: 1px solid var(--sc-edge);
+  border-top: 1px solid var(--separator);
   padding-top: 0.7rem;
-}
-.sc-hero details {
-  border-color: #57716a;
 }
 .sc-kit summary {
   cursor: pointer;
-  font-weight: 620;
+  font-weight: 600;
   padding: 0.35rem 0;
 }
 .sc-kit details[open] > summary {
@@ -287,23 +261,36 @@
 }
 .sc-badge {
   display: inline-block;
-  background: var(--sc-tint);
-  color: #214a3c;
-  border-radius: 2rem;
+  background: var(--fill);
+  color: var(--text-2);
+  border-radius: var(--radius-control);
   padding: 0.12rem 0.6rem;
-  font-size: 0.86rem;
-  font-weight: 650;
+  font-weight: 600;
 }
-.sc-alert {
-  border-left: 3px solid #9c4a16;
-  padding: 0.65rem 0.85rem;
-  background: #fff4e7;
-  color: #42280f;
+.sc-status {
+  display: flex;
+  gap: 0.5rem;
+  align-items: start;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-control);
 }
-.sc-receipt {
-  border-left: 3px solid var(--sc-accent);
-  padding: 0.65rem 0.85rem;
-  background: var(--sc-tint);
+.sc-status svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+}
+.sc-status[data-status="critical"] {
+  background: var(--critical-fill);
+  color: var(--critical);
+}
+.sc-status[data-status="done"] {
+  background: var(--done-fill);
+  color: var(--done);
+}
+.sc-status[data-status="info"] {
+  background: var(--info-fill);
+  color: var(--info);
 }
 .sc-kit .sc-panel {
   margin-top: 0.95rem;
@@ -322,7 +309,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sc-footer {
-  border-top: 1px solid var(--sc-edge);
+  border-top: 1px solid var(--separator);
   padding-block: 1.5rem;
   margin-top: 3rem;
 }
@@ -357,7 +344,5 @@
   .sc-card,
   .sc-hero {
     break-inside: avoid;
-    color: #000;
-    background: #fff;
   }
 }

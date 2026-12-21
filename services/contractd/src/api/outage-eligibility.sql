@@ -21,7 +21,7 @@ SELECT report,repair,COALESCE((end_at AT TIME ZONE 'Europe/Berlin')::time='00:00
               AND (sf.data->>'incident'=d.id::text OR (
                   (sf.data->>'reported_on')::date <= COALESCE(repair,'infinity')
                   AND (sf.data->>'status'='reported' OR sf.effective_on>=report)))
-              AND (sf.data->>'approved_cents' IS NOT NULL OR sf.data->>'booked_cents' IS NOT NULL OR sf.data->>'journal' IS NOT NULL)) OR d.external_resolution IS NOT NULL AS historical_payment,
+              AND (sf.data->>'approved_cents' IS NOT NULL OR sf.data->>'booked_cents' IS NOT NULL OR sf.data->>'reference' IS NOT NULL)) OR d.external_resolution IS NOT NULL AS historical_payment,
        EXISTS(SELECT FROM plan_assignments pa WHERE pa.subscription_id=d.subscription
               AND lower(pa.valid)>report AND lower(pa.valid)<COALESCE(repair,$4::date)) AS tariff_changed
 FROM dates d JOIN contracts c ON c.id=d.contract_id

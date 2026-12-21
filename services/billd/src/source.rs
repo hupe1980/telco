@@ -1,5 +1,5 @@
 //! The source billd reads contract facts from: contractd, or anything standing where it
-//! stands. Only `GET` on fixed paths, the id a parsed UUID, with billd's own token —
+//! stands. `GET` on fixed paths, the id a parsed UUID, with billd's own token —
 //! an event's subject never becomes a URL.
 
 use serde::de::DeserializeOwned;
@@ -83,9 +83,6 @@ impl std::fmt::Debug for Source {
 }
 
 impl Source {
-    pub(crate) fn plan_change_url(&self) -> String {
-        format!("{}/agent-plan-changes", self.base)
-    }
     /// A source at `base` (`https://contractd.example`), read with `token`.
     pub fn new(base: &str, token: Option<String>) -> Self {
         Self {
@@ -108,8 +105,32 @@ impl Source {
         &self,
         collection: &'static str,
         case_id: Uuid,
-    ) -> Result<Option<telco_service::finance::CompensationAward>, Unavailable> {
+    ) -> Result<Option<telco_service::compensation::CompensationAward>, Unavailable> {
         self.get(&format!("/{collection}/{case_id}/award")).await
+    }
+
+    /// Enters a reviewed plan change. The same command is entered once.
+    pub(crate) async fn change_plan(
+        &self,
+        command: &telco_service::remedy::Switch,
+    ) -> Result<serde_json::Value, crate::chargingd::Refused> {
+        let mut request = self
+            .client
+            .post(format!("{}/agent-plan-changes", self.base))
+            .timeout(std::time::Duration::from_secs(10))
+            .json(command);
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        crate::chargingd::checked(request)
+            .await?
+            .json()
+            .await
+            .map_err(|_| crate::chargingd::Refused {
+                transient: true,
+                conflict: false,
+                message: "Ungültiger Beleg der Vertragsverwaltung.".into(),
+            })
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>, Unavailable> {

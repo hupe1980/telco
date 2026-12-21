@@ -4,7 +4,7 @@ import type { components } from "../api/chargingd.gen";
 import { chargingd, ok } from "../api/client";
 import { date, eur, month } from "../lib/format";
 import { Badge, Button, Card, Empty, Field, Loading, Page, Problem } from "../ui/bits";
-
+import { names } from "../ui/names";
 import { OnlineAbgleich } from "./OnlineAbgleich";
 
 const numbers = new Intl.NumberFormat("de-DE");
@@ -58,19 +58,19 @@ function Metrics() {
       {query.error && <Problem error={query.error} />}
       {query.data && (
         <>
-          <p className="mb-3 text-sm text-muted">
+          <p className="mb-3 text-body text-text-2">
             {month(query.data.month)} · Beträge aus gemeldeter Nutzung
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             {query.data.channels.map((c) => (
-              <section className="rounded-lg border border-line p-3" key={c.channel}>
+              <section className="rounded-control border border-separator p-3" key={c.channel}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold">{c.channel === "api" ? "API-Aufrufe" : "Mobile Daten"}</h3>
-                  <Badge tone={c.provisional ? "warn" : "muted"}>
+                  <Badge tone={c.provisional ? "info" : undefined}>
                     {c.provisional ? "Vorläufig" : "Keine offenen Klärfälle"}
                   </Badge>
                 </div>
-                <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-sm">
+                <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-body">
                   <dt>Nutzungswert</dt>
                   <dd>{eur(c.delivered_cents / 100)}</dd>
                   <dt>Aus Guthaben bezahlt</dt>
@@ -84,7 +84,7 @@ function Metrics() {
                   <dt>Offene Abgleiche</dt>
                   <dd>{numbers.format(c.unmatched_reports)}</dd>
                 </dl>
-                <details className="mt-3 text-sm">
+                <details className="mt-3 text-body">
                   <summary>Entscheidungen und Antwortzeit</summary>
                   <p>
                     {c.decisions} Entscheidungen · {c.refusals} Ablehnungen
@@ -100,7 +100,7 @@ function Metrics() {
           </div>
           <button
             type="button"
-            className="mt-3 text-sm text-accent underline"
+            className="mt-3 text-body text-accent underline"
             aria-expanded={showCopies}
             onClick={() => setShowCopies(!showCopies)}
           >
@@ -129,7 +129,7 @@ function Detail({ id, unit }: { id: string; unit: string }) {
   const s = q.data.pages[0];
   if (!s) return <Empty>Kein Sitzungsverlauf vorhanden.</Empty>;
   return (
-    <div className="grid gap-3 border-t border-line pt-3 text-sm">
+    <div className="grid gap-3 border-t border-separator pt-3 text-body">
       <dl className="grid gap-1 break-words">
         <dt className="font-semibold">Tarif und Anschluss</dt>
         <dd>
@@ -144,7 +144,7 @@ function Detail({ id, unit }: { id: string; unit: string }) {
         {q.data.pages
           .flatMap((page) => page.history)
           .map((h) => (
-            <li key={h.sequence} className="border-l-2 border-line pl-3">
+            <li key={h.sequence} className="border-l-2 border-separator pl-3">
               <strong>
                 {label(h.operation)} · Folge {h.sequence}
               </strong>
@@ -156,11 +156,6 @@ function Detail({ id, unit }: { id: string; unit: string }) {
                 <p>
                   {eur(h.funded_cents / 100)} aus Guthaben · {eur(h.excess_cents / 100)} vom Betreiber
                   getragen
-                </p>
-              )}
-              {h.journal && (
-                <p>
-                  Buchungsbeleg <code className="break-all">{h.journal}</code>
                 </p>
               )}
               {h.report_id && (
@@ -184,14 +179,14 @@ function Session({ s }: { s: components["schemas"]["ChargingSession"] }) {
   const [expanded, setExpanded] = useState(false);
   const unit = s.unit === "bytes" ? "Byte" : "Aufrufe";
   return (
-    <article className="grid min-w-0 gap-3 rounded-xl border border-line bg-raise p-4">
+    <article className="grid min-w-0 gap-3 rounded-control border border-separator bg-surface-raised p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">
           {s.unit === "bytes" ? "Datensitzung" : "API-Sitzung"} · Gruppe {s.rating_group}
         </h3>
-        <Badge tone={s.status === "open" ? "accent" : "muted"}>{label(s.status)}</Badge>
+        <Badge tone={s.status === "open" ? "info" : undefined}>{label(s.status)}</Badge>
       </header>
-      <p className="break-all text-sm text-muted">
+      <p className="break-all text-body text-text-2">
         {date(s.day)} · Sitzung {s.id}
       </p>
       <p>
@@ -225,11 +220,11 @@ export function OnlineAbrechnung() {
   return (
     <Page
       title="Online-Abrechnung"
-      lead="Kontingente, Verbrauch und Buchungsbelege für Prepaid-Daten und API-Aufrufe."
+      lead="Kontingente, Verbrauch und Deckung für Prepaid-Daten und API-Aufrufe."
     >
       <Metrics />
-      <section className="grid gap-3" aria-label="Abrechnungssitzungen">
-        <h2 className="text-lg font-semibold">Abrechnungssitzungen</h2>
+      <section className="grid gap-3" aria-label={names.sessions}>
+        <h2 className="text-title2 font-semibold">Abrechnungssitzungen</h2>
         {q.isPending && <Loading what="Die Abrechnungssitzungen" />}
         {q.error && <Problem error={q.error} />}
         {q.data?.pages[0]?.sessions.length === 0 && <Empty>Keine Abrechnungssitzungen vorhanden.</Empty>}

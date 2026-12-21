@@ -17,7 +17,7 @@ else bad "node" "install Node 22+: https://nodejs.org (the Desk)"; fi
 if command -v docker >/dev/null; then
   if docker info >/dev/null 2>&1; then ok "docker"; else bad "docker" "start Docker Desktop (or the docker daemon)"; fi
 else bad "docker" "install Docker: https://docs.docker.com/get-docker/ (Postgres runs in it)"; fi
-for port in 9401 9402 9403 9404 9405 9406 5179; do
+for port in 9401 9402 9403 9405 9406 5179; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     bad "port $port is taken" "$(lsof -nP -iTCP:"$port" -sTCP:LISTEN | awk 'NR==2 {print $1" (pid "$2")"}') — stop it, or the earlier just dev"
   else ok "port $port free"; fi

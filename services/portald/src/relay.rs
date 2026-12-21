@@ -22,7 +22,6 @@ pub(super) fn query(route: &str, uri: &Uri) -> Result<Pairs, Problem> {
                 matches!(value.as_str(), "de" | "de-easy" | "en")
             }
             ("/bills/{id}/itemisation", "format") => matches!(value.as_str(), "json" | "pdf"),
-            ("/bills/{id}/original", "format") => matches!(value.as_str(), "html" | "pdf"),
             ("/preview", "subscription" | "plan" | "from") => true,
             ("/mailbox/{ref}/read", "version") => {
                 matches!(
@@ -143,7 +142,7 @@ pub(super) fn response(upstream: reqwest::Response) -> Response {
             headers.insert(key, value.clone());
         }
     }
-    // Owner errors, JSON, HTML and the immutable PDF travel with their original bytes.
+    // Owner errors, JSON and the itemisation PDF travel with their original bytes.
     if status == StatusCode::NO_CONTENT {
         return (status, headers).into_response();
     }

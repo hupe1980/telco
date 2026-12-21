@@ -18,26 +18,26 @@ import {
   paragraph,
   saveText,
   stack,
+  status,
 } from "./ui.js";
 
 const words = {
   de: {
-    lines: "Rechnungspositionen",
+    lines: "Positionen",
     net: "Netto",
     lineGross: "Positionsbeträge einschließlich Umsatzsteuer",
     lineNet: "Positionsbeträge zuzüglich Umsatzsteuer",
     tax: "Umsatzsteuer",
-    total: "Rechnungsbetrag",
-    original: "Originalrechnung öffnen",
+    sum: "Summe",
+    elsewhere:
+      "Die Rechnung für diesen Monat erhalten Sie getrennt. Zu zahlen ist der Betrag auf dieser Rechnung. Hier sehen Sie, wie er entsteht.",
     itemisation: "Einzelverbindungsnachweis anzeigen",
-    noCalls: "Für diese Rechnung ist kein Einzelverbindungsnachweis verfügbar.",
+    noCalls: "Für diesen Monat ist kein Einzelverbindungsnachweis verfügbar.",
     callPdf: "Einzelverbindungsnachweis als PDF",
-    download: "Original als PDF speichern",
-    due: "Fällig am",
     objection: "Position beanstanden",
     reason: "Was stimmt an dieser Position nicht?",
     send: "Einwand einreichen",
-    proof: "Rechnung nachrechnen",
+    proof: "Abrechnung nachrechnen",
     link: "Prüfung öffnen",
     expires: "Gültig bis",
     revoke: "Prüflinks widerrufen",
@@ -53,17 +53,16 @@ const words = {
     lineGross: "Die Preise enthalten die Steuer.",
     lineNet: "Die Steuer kommt zu den Preisen dazu.",
     tax: "Steuer",
-    total: "Preis mit Steuer",
-    original: "Zur Original-Rechnung",
+    sum: "Preis mit Steuer",
+    elsewhere:
+      "Das ist nicht Ihre Rechnung. Sie bekommen noch eine Rechnung. Bitte bezahlen Sie nur diese Rechnung.",
     itemisation: "Liste der Anrufe zeigen",
-    noCalls: "Für diese Rechnung gibt es keine Liste der Anrufe.",
+    noCalls: "Für diesen Monat gibt es keine Liste der Anrufe.",
     callPdf: "Liste der Anrufe als PDF",
-    download: "Rechnung als PDF speichern",
-    due: "Bitte zahlen bis",
     objection: "Hier stimmt etwas nicht",
     reason: "Was ist falsch?",
     send: "Einwand senden",
-    proof: "Rechnung prüfen",
+    proof: "Preise prüfen",
     link: "Prüfung öffnen",
     expires: "Der Link gilt bis",
     revoke: "Prüf-Links sperren",
@@ -74,18 +73,17 @@ const words = {
     noLines: "Hier stehen keine Kosten.",
   },
   en: {
-    lines: "Invoice lines",
+    lines: "Lines",
     net: "Net",
     lineGross: "Line amounts include VAT",
     lineNet: "Line amounts exclude VAT",
     tax: "VAT",
-    total: "Total",
-    original: "Open original invoice",
+    sum: "Total",
+    elsewhere:
+      "You receive the invoice for this month separately. Pay the amount on that invoice. Here you see how it is made up.",
     itemisation: "Show itemised calls",
-    noCalls: "No itemised calls are available for this invoice.",
+    noCalls: "No itemised calls are available for this month.",
     callPdf: "Save itemised calls as PDF",
-    download: "Save original PDF",
-    due: "Due on",
     objection: "Dispute this line",
     reason: "What is wrong with this line?",
     send: "Submit objection",
@@ -97,7 +95,7 @@ const words = {
     receipt: "Objection received",
     save: "Save receipt",
     item: "Line",
-    noLines: "No invoice lines.",
+    noLines: "No lines.",
   },
 };
 export const caseState = (value) =>
@@ -308,10 +306,10 @@ function itemisation(id, lang) {
 
 function invoiceBody(data, lang) {
   const w = words[lang];
-  const original = el("a", { href: portalUrl(`${billPath(data.id)}/original`) }, w.original);
   return el(
     "div",
     { class: "sc-stack", lang: lang === "de-easy" ? "de" : lang },
+    status("info", w.elsewhere),
     el(
       "dl",
       {},
@@ -319,21 +317,14 @@ function invoiceBody(data, lang) {
       el("dd", {}, money(data.net, lang)),
       el("dt", {}, w.tax),
       el("dd", {}, money(data.vat, lang)),
-      el("dt", {}, w.total),
+      el("dt", {}, w.sum),
       el("dd", {}, money(data.gross, lang)),
-      data.due_on ? [el("dt", {}, w.due), el("dd", {}, date(data.due_on, lang))] : null,
-    ),
-    el(
-      "div",
-      { class: "sc-row" },
-      original,
-      el("a", { href: `${original.href}?format=pdf`, download: `Rechnung-${data.number}.pdf` }, w.download),
     ),
     el("h4", {}, w.lines),
     data.prices === "gross" ? muted(w.lineGross) : data.prices === "net" ? muted(w.lineNet) : null,
-    lineList(data.lines, lang, data.kind === "credit-note" ? null : data.id),
-    data.kind === "invoice" ? itemisation(data.id, lang) : null,
-    data.kind === "credit-note" ? null : verify(data.id, lang),
+    lineList(data.lines, lang, data.id),
+    itemisation(data.id, lang),
+    verify(data.id, lang),
   );
 }
 // Both the invoice list and mailbox use the same viewer. Record reading only after content arrives.
@@ -352,7 +343,7 @@ export function invoiceViewer(id, onRead) {
   const render = async () => {
     const version = ++attempt;
     const lang = select.value;
-    content.replaceChildren(muted("Rechnung wird geladen …"));
+    content.replaceChildren(muted("Abrechnung wird geladen …"));
     try {
       const data = await billApi(id, lang);
       if (version !== attempt || !content.isConnected) return;
@@ -379,7 +370,13 @@ export function invoiceViewer(id, onRead) {
 }
 export function sealedEntry(b, onRead) {
   const viewer = invoiceViewer(b.id, onRead);
-  const entry = details(`${b.number} · ${money(b.gross)}`, viewer.node);
+  // The month names it: its number stands on no invoice the customer gets.
+  const month = date(b.period.slice(0, 7));
+  const entry = details(
+    `${b.kind === "final" ? `Schlussabrechnung ${month}` : month} · ${money(b.gross)}`,
+    muted(`Nummer ${b.number}, abgerechnet am ${date(b.sealed_on)}`),
+    viewer.node,
+  );
   if (new URLSearchParams(location.search).get("bill") === b.id) entry.open = true;
   let loaded = false;
   entry.addEventListener("toggle", () => {
@@ -396,7 +393,7 @@ export class Bills extends KitElement {
     const estimate = el(
       "div",
       { class: "sc-hero sc-stack" },
-      heading("Nächste Rechnung"),
+      heading("Nächste Abrechnung"),
       open ? el("strong", { class: "sc-amount" }, money(open.gross)) : null,
       open
         ? paragraph(`Vorschau ${date((open.period || "").slice(0, 7))} · Stand ${date(as_of)}`)
@@ -427,7 +424,7 @@ export class Bills extends KitElement {
     return grid(
       estimate,
       card(
-        heading("Ausgestellte Rechnungen"),
+        heading("Abgerechnete Monate"),
         bills.length
           ? bills.map((b) =>
               sealedEntry(b, async () => {
@@ -436,7 +433,7 @@ export class Bills extends KitElement {
                 invalidate();
               }),
             )
-          : muted("Es liegt noch keine ausgestellte Rechnung vor."),
+          : muted("Es ist noch kein Monat abgerechnet."),
       ),
     );
   }

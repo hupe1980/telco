@@ -2,8 +2,8 @@
 //! transaction, and one `erasure@1` tells every consumer to erase its copies (Art. 19).
 //!
 //! What stays: the customer's id and the ids, dates and terms of its accounts and
-//! contracts; what the bills and the ledger must keep is billd's and accountingd's, and
-//! the event says until when (Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB, § 14b UStG).
+//! contracts; what the bills must keep is billd's and the account system's, and the
+//! event says until when (Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB, § 14b UStG).
 //! A customer with a running contract is not erased: the operator is refused; another
 //! role's request (the inbox) is answered `pending` and completed when the contract ends.
 
@@ -278,8 +278,9 @@ fn is_scheme(s: &str) -> bool {
 }
 
 /// What telco keeps after an erasure, per the stack's retention table: the periods run
-/// from the end of the year a record was made, and no bill or entry of the customer is
-/// newer than today.
+/// from the end of the year a record was made, and no closed month of the
+/// customer is newer than today. The invoices are in the account system, which answers the
+/// erasure for them itself.
 fn retained(today: Date) -> Value {
     let until = |years: i32| {
         Date::from_calendar_date(today.year() + years, Month::December, 31)
@@ -288,14 +289,9 @@ fn retained(today: Date) -> Value {
     };
     json!([
         {
-            "category": "invoices",
-            "basis": "Art. 17(3)(b) GDPR with § 14b UStG, § 147 AO",
-            "until": until(8),
-        },
-        {
-            "category": "ledger",
+            "category": "billing records",
             "basis": "Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB",
-            "until": until(10),
+            "until": until(8),
         },
     ])
 }
@@ -314,21 +310,10 @@ async fn clear(tx: &mut PgConnection, today: Date, customer: Uuid) -> Result<(),
     .bind(today)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(
-        "UPDATE billing_accounts SET invoice_email = NULL, payment_method = 'transfer',
-             mandate_reference = NULL, mandate_signed_on = NULL, iban = NULL
-         WHERE customer_id = $1",
-    )
-    .bind(customer)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "UPDATE migration_mandates SET reference = NULL
-         WHERE account IN (SELECT id FROM billing_accounts WHERE customer_id = $1)",
-    )
-    .bind(customer)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("UPDATE billing_accounts SET invoice_email = NULL WHERE customer_id = $1")
+        .bind(customer)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query(
         "UPDATE signups SET request = NULL
          WHERE order_reference IN (SELECT order_reference FROM contracts WHERE customer_id = $1)",
@@ -655,7 +640,7 @@ mod tests {
     fn retention_runs_from_the_end_of_the_year() {
         let r = retained(date!(2026 - 12 - 04));
         assert_eq!(r[0]["until"], "2034-12-31");
-        assert_eq!(r[1]["until"], "2036-12-31");
+        assert_eq!(r.as_array().map(Vec::len), Some(1));
     }
 
     #[test]

@@ -23,7 +23,9 @@ before(async () => {
             ? "text/javascript"
             : key.endsWith(".css")
               ? "text/css"
-              : "text/html",
+              : key.endsWith(".svg")
+                ? "image/svg+xml"
+                : "text/html",
           "cache-control": "no-store",
         })
         .end(data);
@@ -51,11 +53,13 @@ after(async () => {
   if (server) await new Promise((r) => server.close(r));
 });
 
+// How the customer reads the month of `bill`.
+const MONTH = "November 2026";
 const bill = {
   id: "00000000-0000-4000-8000-000000000001",
-  number: "RE-2026-17",
+  number: "UE-2026-17",
   kind: "invoice",
-  period: "2026-11",
+  period: "2026-11-01",
   sealed_on: "2026-11-04",
   gross: "42.60",
   read_on: null,
@@ -177,7 +181,7 @@ function mailboxData(f) {
   return {
     documents: [
       ...billing.bills.map((b) =>
-        document("bill", b, `Rechnung ${b.number}`, b.sealed_on, "Abrechnung", "?version=issued"),
+        document("bill", b, `Abrechnung ${MONTH}`, b.sealed_on, "Abrechnung", "?version=issued"),
       ),
       ...billing.objections.map((d) =>
         document(
@@ -229,12 +233,11 @@ async function routes(ctx, f) {
     if (path === `${portal}/mailbox`) return ok(mailboxData(f));
     if (path.endsWith(`/bills/${bill.id}`)) {
       if (f.brokenBill)
-        return route.fulfill({ status: 503, json: { detail: "Rechnung derzeit nicht verfügbar." } });
+        return route.fulfill({ status: 503, json: { detail: "Abrechnung derzeit nicht verfügbar." } });
       return ok({
         ...bill,
         net: "35.80",
         vat: "6.80",
-        due_on: "2026-11-30",
         lines: [
           {
             ...line,
@@ -353,13 +356,11 @@ test("signed-out and script-free visitors can reach cancellation", async (t) => 
 test("reads one invoice in three modes, shares and revokes proof, retries one objection", async (t) => {
   const { page, f } = await open(t);
   const bills = page.locator("telco-bills");
-  await bills.locator("summary", { hasText: bill.number }).click();
+  await bills.locator("summary", { hasText: MONTH }).click();
   await bills.getByText("Für 22 von 31 Tagen.", { exact: true }).last().waitFor();
   await bills.getByLabel("Lesefassung").selectOption("en");
   await bills.getByText("The monthly fee covers 22 of 31 days.").waitFor();
-  const invoiceDownload = bills.getByRole("link", { name: "Save original PDF" });
-  assert.match(await invoiceDownload.getAttribute("href"), /\/original\?format=pdf$/);
-  assert.equal(await invoiceDownload.getAttribute("download"), `Rechnung-${bill.number}.pdf`);
+  await bills.getByText(/Pay the amount on that invoice/).waitFor();
   await bills.getByRole("button", { name: "Show itemised calls" }).click();
   await bills.getByText(/4930123\*\*\*/).waitFor();
   assert.match(
@@ -388,6 +389,20 @@ test("reads one invoice in three modes, shares and revokes proof, retries one ob
   await bills.getByRole("button", { name: "Beleg speichern" }).click();
   assert.match((await download).suggestedFilename(), /^einwand-.*\.txt$/);
   await page.locator("telco-mailbox").getByText("Einwand zur Position 1").waitFor();
+});
+test("a closed month says that its invoice comes separately", async (t) => {
+  const { page } = await open(t);
+  const bills = page.locator("telco-bills");
+  await bills.getByRole("heading", { name: "Abgerechnete Monate" }).waitFor();
+  await bills.locator("summary", { hasText: MONTH }).click();
+  await bills.getByText(/Die Rechnung für diesen Monat erhalten Sie getrennt/).waitFor();
+  await bills.getByText("Für 22 von 31 Tagen.", { exact: true }).last().waitFor();
+  await bills.getByText("Position beanstanden").waitFor();
+  await bills.getByRole("button", { name: "Abrechnung nachrechnen" }).waitFor();
+  await bills.getByLabel("Lesefassung").selectOption("de-easy");
+  await bills.getByText(/Bitte bezahlen Sie nur diese Rechnung/).waitFor();
+  await bills.getByLabel("Lesefassung").selectOption("en");
+  await bills.getByText(/Pay the amount on that invoice/).waitFor();
 });
 test("shows distinct service status and request receipts and previews without changing the plan", async (t) => {
   const { page, f } = await open(t);
@@ -431,8 +446,8 @@ test("retains unread state when a document fails and marks it after a successful
   const { page } = await open(t, f);
   const mail = page.locator("telco-mailbox");
   await mail.getByText("Die Vertragsbelege sind zurzeit nicht verfügbar.").waitFor();
-  await mail.getByText(`Rechnung ${bill.number}`, { exact: true }).click();
-  await mail.getByText("Rechnung derzeit nicht verfügbar.").waitFor();
+  await mail.getByText(`Abrechnung ${MONTH}`, { exact: true }).click();
+  await mail.getByText("Abrechnung derzeit nicht verfügbar.").waitFor();
   assert.deepEqual(f.reads, []);
   f.brokenBill = false;
   await mail.getByRole("button", { name: "Erneut laden", exact: true }).click();
@@ -450,14 +465,14 @@ test("retains unread state when a document fails and marks it after a successful
 });
 test("revalidates before restoring private content and clears another tab on sign-out", async (t) => {
   const { ctx, page, f } = await open(t);
-  await page.locator("telco-bills summary", { hasText: bill.number }).waitFor();
+  await page.locator("telco-bills summary", { hasText: MONTH }).waitFor();
   const other = await ctx.newPage();
   await other.goto(origin);
-  await other.locator("telco-bills summary", { hasText: bill.number }).waitFor();
+  await other.locator("telco-bills summary", { hasText: MONTH }).waitFor();
   f.account = "account-b";
   await other.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-  await other.getByText("Es liegt noch keine ausgestellte Rechnung vor.").waitFor();
-  assert.equal(await other.getByText(bill.number, { exact: false }).count(), 0);
+  await other.getByText("Es ist noch kein Monat abgerechnet.").waitFor();
+  assert.equal(await other.getByText(MONTH, { exact: false }).count(), 0);
   await page.getByRole("button", { name: "Abmelden" }).click();
   await other.getByRole("link", { name: "Zum Kundenkonto" }).waitFor();
   assert.equal(await other.locator("telco-service").textContent(), "");
@@ -470,10 +485,10 @@ test("the invoice reflows at 320 pixels and exposes keyboard and accessible name
   assert.equal(await page.locator(":focus").textContent(), "Zum Inhalt");
   await page.keyboard.press("Enter");
   assert.equal(await page.locator(":focus").getAttribute("id"), "inhalt");
-  const summary = page.locator("telco-bills summary", { hasText: bill.number });
+  const summary = page.locator("telco-bills summary", { hasText: MONTH });
   await summary.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("link", { name: "Originalrechnung öffnen" }).waitFor();
+  await page.getByRole("button", { name: "Abrechnung nachrechnen" }).waitFor();
   const widths = await page.evaluate(() => [
     document.documentElement.clientWidth,
     document.documentElement.scrollWidth,
@@ -493,7 +508,7 @@ test("distinguishes a zero estimate from missing evidence and opens only an owne
   const f = fixture();
   f.openGross = "0.00";
   const { page } = await open(t, f, { path: `/?bill=${bill.id}` });
-  await page.getByRole("link", { name: "Originalrechnung öffnen" }).waitFor();
+  await page.getByRole("button", { name: "Abrechnung nachrechnen" }).waitFor();
   assert.match(await page.locator(".sc-amount").textContent(), /0,00/);
   await page.getByText("So setzt sich der Betrag zusammen").click();
   await page.getByText("Für diesen Zeitraum ist noch keine Nutzung eingegangen.").waitFor();
@@ -539,7 +554,7 @@ test("shares one overview request and acknowledges the mailbox version delivered
   const { page } = await open(t, f);
   const mail = page.locator("telco-mailbox");
   await page.locator("telco-service h3").first().waitFor();
-  await page.locator("telco-bills summary", { hasText: bill.number }).waitFor();
+  await page.locator("telco-bills summary", { hasText: MONTH }).waitFor();
   await page.locator("telco-plan-preview").getByLabel("Vergleichstarif").waitFor();
   await mail.getByText("Einwand zur Position 1", { exact: true }).click();
   await mail.getByText("Der Betrag wurde geprüft.", { exact: true }).waitFor();
@@ -610,21 +625,21 @@ test("outage claim keeps keyboard focus, reuses a lost receipt and survives relo
     assessment_cents: 2000,
     approved_cents: 2000,
     booked_cents: null,
-    journal: null,
+    reference: null,
   });
   const refresh = page.getByRole("button", { name: "Stand abrufen" });
   await refresh.click();
-  await page.getByText("Gutschrift freigegeben – Buchung steht aus").waitFor();
-  assert.equal(await page.getByText("Buchungsbeleg", { exact: true }).count(), 0);
+  await page.getByText("Gutschrift freigegeben – noch nicht auf Ihrem Kundenkonto").waitFor();
+  assert.equal(await page.getByText("Beleg", { exact: true }).count(), 0);
   f.incident.booking_status = "unavailable";
   await refresh.click();
-  await page.getByText("Gutschrift freigegeben – Buchungsstand derzeit nicht abrufbar").waitFor();
-  assert.equal(await page.getByText("Buchungsbeleg", { exact: true }).count(), 0);
+  await page.getByText("Gutschrift freigegeben – Stand derzeit nicht abrufbar").waitFor();
+  assert.equal(await page.getByText("Beleg", { exact: true }).count(), 0);
   Object.assign(f.incident, {
     state: "posted",
     booking_status: "posted",
     booked_cents: 2000,
-    journal: "buchung-123",
+    reference: "buchung-123",
   });
   await refresh.click();
   await page.getByText("buchung-123", { exact: true }).waitFor();
@@ -802,4 +817,97 @@ test("a late lookup cannot replace a newer choice and a mismatched read cannot b
   await page.getByText("Der Eingangsbeleg konnte nicht bestätigt werden.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Eingangsbeleg speichern" }).count(), 0);
   assert.equal(f.writes.length, 0);
+});
+
+const audit = async (page, label) => {
+  await page.addScriptTag({ content: axe.source });
+  const found = await page.evaluate(async () => {
+    const run = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] },
+    });
+    return run.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) }));
+  });
+  assert.deepEqual(found, [], label);
+  const [client, scroll] = await page.evaluate(() => [
+    document.documentElement.clientWidth,
+    document.documentElement.scrollWidth,
+  ]);
+  assert.ok(scroll <= client, `${label} scrolls sideways: ${scroll} > ${client}`);
+};
+const looks = ["light", "dark"].flatMap((colorScheme) =>
+  [320, 1280].map((width) => ({ colorScheme, viewport: { width, height: 830 } })),
+);
+
+test("the portal passes in light and dark, on a phone and a desk, with a refusal on screen", async (t) => {
+  for (const look of looks) {
+    const f = fixture();
+    f.brokenBill = true;
+    const { page } = await open(t, f, look);
+    await page.locator("telco-service h3").first().waitFor();
+    await page.locator("telco-bills summary", { hasText: MONTH }).click();
+    const refusal = page.locator('.sc-status[data-status="critical"]').first();
+    await refusal.waitFor();
+    assert.ok(await refusal.locator("svg use").getAttribute("href"));
+    await audit(page, `portal, ${look.colorScheme}, ${look.viewport.width} px`);
+    const lightness = await page.evaluate(() => {
+      const [r, g, b] = getComputedStyle(document.body)
+        .backgroundColor.match(/[\d.]+/g)
+        .map(Number);
+      return (r + g + b) / 3;
+    });
+    assert.equal(lightness < 128, look.colorScheme === "dark", "the page follows the system");
+  }
+});
+
+test("every page a service serves itself passes in light and dark, on a phone and a desk", async (t) => {
+  const pages = new URL("./pages/", import.meta.url);
+  const css = await Promise.all(
+    ["stack.css", "page.css"].map((f) => readFile(new URL(f, publicDir), "utf8")),
+  );
+  for (const name of ["wallet", "meter", "cancellation", "cancellation-receipt", "proof"]) {
+    const html = await readFile(new URL(`${name}.html`, pages), "utf8");
+    assert.ok(name === "proof" || html.includes("<style></style>"), name);
+    for (const look of looks) {
+      const ctx = await browser.newContext(look);
+      t.after(() => ctx.close());
+      const page = await ctx.newPage();
+      await page.route(`${origin}/page`, (route) =>
+        route.fulfill({
+          contentType: "text/html;charset=utf-8",
+          body: html.replace("<style></style>", () => `<style>${css.join("")}</style>`),
+        }),
+      );
+      await page.goto(`${origin}/page`);
+      await audit(page, `${name}, ${look.colorScheme}, ${look.viewport.width} px`);
+    }
+  }
+});
+
+test("an operator's own page keeps its type and colours, and one accent reaches the kit", async (t) => {
+  const ctx = await browser.newContext();
+  t.after(() => ctx.close());
+  const page = await ctx.newPage();
+  const host = (link) =>
+    `<!doctype html><html lang="de" data-theme="light"><title>Stadtwerke</title>${link}<style>:root{--accent:rgb(120, 0, 90)}</style><h1>Stadtwerke</h1><p>Text</p><div class="sc-kit"><button>Weiter</button></div>`;
+  const look = async (link) => {
+    await page.route(`${origin}/host`, (route) =>
+      route.fulfill({ contentType: "text/html;charset=utf-8", body: host(link) }),
+    );
+    await page.goto(`${origin}/host`);
+    const styles = await page.evaluate(() =>
+      ["html", "h1", "p"].map((s) => {
+        const c = getComputedStyle(document.querySelector(s));
+        return [c.fontSize, c.fontFamily, c.lineHeight, c.color, c.backgroundColor];
+      }),
+    );
+    const button = await page.evaluate(
+      () => getComputedStyle(document.querySelector("button")).backgroundColor,
+    );
+    await page.unroute(`${origin}/host`);
+    return { styles, button };
+  };
+  const bare = await look("");
+  const kit = await look('<link rel="stylesheet" href="/selfcare.css">');
+  assert.deepEqual(kit.styles, bare.styles);
+  assert.equal(kit.button, "rgb(120, 0, 90)");
 });

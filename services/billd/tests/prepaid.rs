@@ -1,29 +1,18 @@
-//! A booked top-up funds cumulative usage; the invoice still collects only the plan fee.
+//! A top-up funds cumulative usage; the month still bills only the plan fee.
 mod common;
-use common::wallet::{fund, wallet};
+use common::wallet::{deliver, fund, wallet};
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use time::macros::date;
 
-async fn deliver(c: &common::Ctx) {
-    billd::prepaid::deliver(&c.pool, c.billd_state.ledger.as_ref().unwrap())
-        .await
-        .unwrap();
-    let errors: Vec<String> =
-        sqlx::query_scalar("SELECT error FROM prepaid_delivery WHERE error IS NOT NULL")
-            .fetch_all(&c.pool)
-            .await
-            .unwrap();
-    assert!(errors.is_empty(), "{errors:?}");
-}
 async fn data(c: &common::Ctx, subscription: &str, id: &str, date: &str, quantity: u64) -> Value {
     let (status,receipt)=c.call("POST","/usage",Some(json!({"records":[{"subscription":subscription,"id":id,"kind":"data","quantity":quantity,"date":date}]}))).await;
     assert_eq!(status, StatusCode::OK, "{receipt}");
     receipt
 }
 async fn check_statement(c: &common::Ctx, account: &str) {
-    let url = format!("{}/prepaid/wallets/{account}/html", c.accounting_url);
+    let url = format!("{}/prepaid/wallets/{account}/html", c.charging_url);
     let client = reqwest::Client::new();
     assert_eq!(
         client.get(&url).send().await.unwrap().status(),
@@ -63,7 +52,7 @@ async fn verify_repricing(c: &common::Ctx, account: &str, sub: &str) {
 }
 
 #[tokio::test]
-async fn prepaid_usage_survives_late_delivery_and_never_enters_the_receivable() {
+async fn prepaid_usage_survives_late_delivery_and_never_enters_the_month() {
     let Some(c) = common::ctx(date!(2026 - 11 - 01)).await else {
         return;
     };
@@ -109,15 +98,8 @@ async fn prepaid_usage_survives_late_delivery_and_never_enters_the_receivable() 
     let bills = sealed.as_array().unwrap();
     assert_eq!(bills.len(), 2, "{sealed}");
     assert_eq!(bills[1]["gross"], "9.99");
-    assert_eq!(
-        c.settlement(bills[1]["id"].as_str().unwrap()).await["open"],
-        "9.99"
-    );
     data(&c, &sub, "late", "2026-11-02", 300_000_000).await;
-    c.assert_pending_finance("2026-11", 0).await;
-    c.assert_pending_finance("2026-12", 1).await;
     deliver(&c).await;
-    c.assert_pending_finance("2026-12", 0).await;
     let w = wallet(&c, &account).await;
     assert_eq!(w["available_cents"], 1500);
     check_statement(&c, &account).await;
@@ -195,7 +177,7 @@ async fn prepaid_decision_latency() {
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             tick.tick().await;
-            billd::prepaid::deliver(&state.pool, state.ledger.as_ref().unwrap())
+            billd::prepaid::deliver(&state.pool, state.chargingd.as_ref().unwrap())
                 .await
                 .unwrap();
         }

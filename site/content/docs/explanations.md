@@ -1,21 +1,21 @@
 +++
 title = "Charge explanations"
-description = "Why a bill line costs what it costs: rules recompute each sealed line and every claim cites its tariff rule, contract date or usage records. Unconfirmed lines say what is missing instead of guessing."
+description = "Find out why a bill line costs what it costs: telco recomputes each closed line and cites the tariff rule, contract date or usage records behind it."
 weight = 50
 
 [extra]
 topic = "Understand the billing core"
 +++
 
-A customer asks why their first fibre bill shows 43,54 € instead of the monthly price. The answer is on the line: the contract began on 5 October, so 27 of 31 days were charged. telco states this as a claim, cites the evidence behind it and recomputes the line before it says anything.
+telco explains every line of a closed month: it recomputes the line from its retained facts, then states claims that each cite their evidence, or says what is missing. Example: a first fibre month shows 43,54 € instead of the monthly price because the contract began on 5 October, so 27 of 31 days were charged.
 
 ## Ask why a line costs what it costs
 
-In the Desk, open an invoice and expand a line under **Positionen**. From a terminal, run [`telco why`](@/docs/cli.md#why):
+In the Desk, open a closed month (**Abrechnung**) and expand a line under **Positionen**. From a terminal, run [`telco why`](@/docs/cli.md#why):
 
 ```text
 $ telco why 01a1f7c8-… 1
-Rechnung RE-2026-000001
+Abrechnung UE-2026-000001
 
    1  Glasfaser 1000                                   43,54 €  ✓ nachgerechnet
       „Glasfaser 1000“ kostet 43,54 € laut Preisbuch 2026-11.
@@ -23,6 +23,9 @@ Rechnung RE-2026-000001
       Anteilig für 27 von 31 Tagen (05.10.2026–31.10.2026), weil der Vertrag am 05.10.2026 beginnt.
       ↳ Vertragsbeginn 05.10.2026
 ```
+
+[![Positionen in the Desk: one line opened with Warum?, its claims and their evidence](../../screenshots/desk-warum-light.thumb.png)](../../screenshots/desk-warum-light.png)
+[![The same view in dark](../../screenshots/desk-warum-dark.thumb.png)](../../screenshots/desk-warum-dark.png)
 
 billd serves the same explanation at `GET /bills/{id}/explanation`. It reads the sealed bill and changes nothing.
 
@@ -55,7 +58,7 @@ A line is **nicht bestätigt** when telco cannot prove it. The verdict names the
 
 ## Compare with the previous month
 
-The **Änderung zum Vormonat** card compares an invoice with the preceding one on the same billing account (`GET /bills/{id}/comparison`). The gross difference is split into position changes, and each change gets a cause from the two explanations: `discount-ended`, `prorated`, `usage-changed`, `corrected`, `price-changed`, `one-off`, or `open` when the rules cannot tell. A cause is never inferred from amounts alone. [Explain a bill change](@/docs/agent-assistance.md#explain-a-bill-change)
+The **Änderung zum Vormonat** card compares a month with the preceding one on the same billing account (`GET /bills/{id}/comparison`). The gross difference is split into position changes, and each change gets a cause from the two explanations: `discount-ended`, `prorated`, `usage-changed`, `corrected`, `price-changed`, `one-off`, or `open` when the rules cannot tell. A cause is never inferred from amounts alone. [Explain a bill change](@/docs/agent-assistance.md#explain-a-bill-change)
 
 ## Test the explanations with your own cases
 

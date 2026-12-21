@@ -61,7 +61,6 @@ it("traces a reserved API session to its booked report and the conflicting media
             settled_cents: 100,
             funded_cents: 80,
             excess_cents: 20,
-            journal: "journal-a",
             report_id: "report-a",
             correlation: "reported",
           },
@@ -78,7 +77,7 @@ it("traces a reserved API session to its booked report and the conflicting media
   const user = userEvent.setup();
   expect(await screen.findByText("Nachmeldefrist")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Verlauf und Belege öffnen" }));
-  expect(await screen.findByText("journal-a")).toBeVisible();
+  expect(await screen.findByText("report-a")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Vermittlungsdaten abgleichen" }));
   expect(await screen.findByText("Widerspruch prüfen")).toBeVisible();
   expect(screen.getAllByText("report-a")).toHaveLength(2);

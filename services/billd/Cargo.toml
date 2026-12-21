@@ -1,6 +1,6 @@
 [package]
 name         = "billd"
-description  = "Invoice rating, sealing, document delivery and accounting handoff"
+description  = "Rating, closing months and handing them over to be invoiced"
 publish      = false
 readme       = "README.md"
 version.workspace      = true
@@ -20,7 +20,7 @@ path = "src/main.rs"
 [dependencies]
 maud = { workspace = true }
 mediation = "0.3.0"
-rutmf = { version = "0.4", default-features = false, features = ["bill", "usage"] }
+rutmf = { version = "0.4", default-features = false, features = ["usage"] }
 jiff = { workspace = true }
 telco-core = { workspace = true, features = ["itemisation"] }
 telco-events  = { workspace = true, features = ["envelope"] }
@@ -36,6 +36,7 @@ serde_json   = { workspace = true }
 time         = { workspace = true }
 uuid         = { workspace = true, features = ["v4"] }
 rust_decimal = { workspace = true }
+cloudevents-kit = { workspace = true, features = ["json", "time"] }
 sha2         = { workspace = true }
 tracing      = { workspace = true }
 reqwest      = { workspace = true }
@@ -47,14 +48,13 @@ schemars     = { workspace = true }
 portald = { path = "../portald" }
 usaged = { path = "../usaged" }
 chargingd = { path = "../chargingd" }
-accountingd = { path = "../accountingd" }
-rutmf = { version = "0.4", default-features = false, features = ["api-tmf678", "api-tmf635", "transport-reqwest"] }
+rutmf = { version = "0.4", default-features = false, features = ["api-tmf635", "transport-reqwest"] }
 contractd      = { path = "../contractd" }
 telco-conformance = { path = "../../tools/telco-conformance" }
 telco          = { path = "../../crates/telco" }
 tempfile       = "3"
+jsonschema     = { version = "0.56", default-features = false }
 telco-service  = { workspace = true, features = ["testing"] }
-en16931-formats = { workspace = true }
 tower          = { workspace = true }
 http-body-util = { workspace = true }
 sha2           = { workspace = true }

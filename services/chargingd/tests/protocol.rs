@@ -1,4 +1,4 @@
-//! Real PostgreSQL, the wire router and a peer that loses a committed response.
+//! Real PostgreSQL, the wire router and a billing service that can be out of reach.
 use axum::{
     Json, Router,
     extract::State,
@@ -10,10 +10,10 @@ use chargingd::{App, BASE, SCHEMA};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::Path,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, AtomicI64, Ordering},
     },
     time::Instant,
@@ -60,26 +60,13 @@ fn network_keys() -> telco_service::auth::Keys {
 #[derive(Clone)]
 struct Peer {
     tariff: Arc<std::sync::Mutex<Value>>,
-    drop_next: Arc<AtomicBool>,
-    ledger: Arc<Mutex<BTreeMap<i64, (Value, Value)>>>,
+    down: Arc<AtomicBool>,
 }
-async fn posting(State(peer): State<Peer>, Json(v): Json<Value>) -> Response {
-    let seq = v["sequence"].as_i64().unwrap();
-    let receipt = json!({"funded_cents":v["settle_cents"].as_i64().unwrap()-v["covered_cents"].as_i64().unwrap(),"excess_cents":v["covered_cents"],"journal":format!("receipt-{seq}")});
-    let mut ledger = peer.ledger.lock().unwrap();
-    let prior = ledger
-        .entry(seq)
-        .or_insert_with(|| (v.clone(), receipt.clone()));
-    assert_eq!(
-        prior,
-        &(v, receipt.clone()),
-        "replay must carry the identical command"
-    );
-    if peer.drop_next.swap(false, Ordering::SeqCst) {
-        StatusCode::SERVICE_UNAVAILABLE.into_response()
-    } else {
-        Json(receipt).into_response()
+async fn entitlement(State(peer): State<Peer>) -> Response {
+    if peer.down.load(Ordering::SeqCst) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
+    Json(peer.tariff.lock().unwrap().clone()).into_response()
 }
 async fn serve(r: Router) -> (String, tokio::task::JoinHandle<()>) {
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -89,6 +76,32 @@ async fn serve(r: Router) -> (String, tokio::task::JoinHandle<()>) {
             axum::serve(socket, r).await.unwrap();
         }),
     )
+}
+/// A balance of 100 €, which every test may use.
+async fn enroll(url: &str, account: Uuid, sub: Uuid) {
+    let client = Client::new();
+    for (path, key, body) in [
+        (
+            "wallets",
+            "test-booking-token",
+            json!({"account":account,"subscriptions":[sub],"cap_cents":10000,"date":"2026-11-04"}),
+        ),
+        (
+            "top-ups",
+            "test-operator-key",
+            json!({"account":account,"payment":"payment-1","amount_cents":10000,"date":"2026-11-04"}),
+        ),
+    ] {
+        client
+            .post(format!("{url}/prepaid/{path}"))
+            .bearer_auth(key)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+    }
 }
 struct Estate {
     app: App,
@@ -112,12 +125,9 @@ impl Estate {
             tariff: Arc::new(std::sync::Mutex::new(
                 json!({"account":account,"subscription":sub,"book":book,"book_hash":books[book].hash(),"plan":"prepaid-api","from":"2026-11-01","through":"2026-11-30","start":"2026-11-01"}),
             )),
-            drop_next: Arc::default(),
-            ledger: Arc::default(),
+            down: Arc::default(),
         };
-        let links=Router::new().route("/prepaid/online-budget",post(||async{Json(json!({"budget_cents":10000,"grant_allowed":true}))}))
-            .route("/prepaid/online-postings",post(posting))
-            .route("/online-charging/entitlements",post(|State(p):State<Peer>|async move{Json(p.tariff.lock().unwrap().clone())}))
+        let links=Router::new().route("/online-charging/entitlements",post(entitlement))
             .route("/online-charging/reports/{id}",put(||async{StatusCode::NO_CONTENT}))
             .route("/online-charging/reconciliation",get(||async{let channel=json!({"unmatched":0,"conflicting":0,"pending_reports":0,"missing_copies":0});Json(json!({"channels":{"data":channel,"api":channel}}))})).with_state(peer.clone());
         let (peer_url, upstream) = serve(links).await;
@@ -127,7 +137,6 @@ impl Estate {
             clock: Arc::new(TestClock::new(date!(2026 - 11 - 04))),
             books: Arc::new(books),
             client: Client::new(),
-            accounting_url: peer_url.clone(),
             billd_url: peer_url,
             token: "service-credential".into(),
             instant: Arc::new({
@@ -137,6 +146,7 @@ impl Estate {
         };
         let (url, chf) = serve(chargingd::router(app.clone(), network_keys())).await;
         Client::new().put(format!("{url}/charging-bindings/{sub}")).bearer_auth("test-operator-key").json(&json!({"account":account,"consumer":"network","subscriber":"imsi-262010000000001","rating_group":7,"kind":"api-call","unit":"count"})).send().await.unwrap().error_for_status().unwrap();
+        enroll(&url, account, sub).await;
         Some(Self {
             app,
             db,
@@ -175,17 +185,19 @@ async fn send(client: &Client, url: &str, v: &Value) -> reqwest::Response {
         .unwrap()
 }
 #[tokio::test]
-async fn committed_hold_survives_lost_ack_and_late_report_stays_visible() {
+#[allow(clippy::too_many_lines, reason = "one session, read top to bottom")]
+async fn a_repeated_request_holds_once_and_a_late_report_stays_visible() {
     let Some(mut ctx) = Estate::new().await else {
         return;
     };
     let client = Client::new();
     let base = format!("{}{BASE}", ctx.url);
-    ctx.peer.drop_next.store(true, Ordering::SeqCst);
+    ctx.peer.down.store(true, Ordering::SeqCst);
     let mut initial = req(7, 0, 0, 110);
     assert_eq!(send(&client, &base, &initial).await.status(), 503);
-    assert_eq!(ctx.peer.ledger.lock().unwrap().len(), 1);
-    // Restart the HTTP application across the crash boundary, reusing only durable DB state.
+    ctx.peer.down.store(false, Ordering::SeqCst);
+    assert_eq!(send(&client, &base, &initial).await.status(), 201);
+    // The answer was lost. The network asks a restarted service again.
     ctx.servers.pop().unwrap().abort();
     let (new_url, new_server) = serve(chargingd::router(ctx.app.clone(), network_keys())).await;
     ctx.url = new_url;
@@ -195,7 +207,12 @@ async fn committed_hold_survives_lost_ack_and_late_report_stays_visible() {
     let replay = send(&client, &base, &initial).await;
     assert_eq!(replay.status(), 201);
     let location = replay.headers()["location"].to_str().unwrap().to_owned();
-    assert_eq!(ctx.peer.ledger.lock().unwrap().len(), 1);
+    let holds: (i64, i64) =
+        sqlx::query_as("SELECT count(*),sum(held_cents)::bigint FROM prepaid_online_positions")
+            .fetch_one(&ctx.app.pool)
+            .await
+            .unwrap();
+    assert_eq!(holds, (1, 100));
     assert_eq!(send(&client, &base, &req(7, 0, 0, 111)).await.status(), 409);
     let resource = format!("{}{}", ctx.url, location);
     let detail = format!(

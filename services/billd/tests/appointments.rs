@@ -55,19 +55,13 @@ async fn submit(c: &Ctx, path: &str, message: &Value, key: &str) -> (u16, Value)
     (response.status().as_u16(), response.json().await.unwrap())
 }
 
-async fn retry_after_acknowledgement_failure(c: &Ctx, account: Uuid) {
-    // Lose the local acknowledgement after accounting has accepted the award.
+async fn retry_after_acknowledgement_failure(c: &Ctx) {
+    // Lose the acknowledgement after the award was queued.
     sqlx::query("REVOKE INSERT ON billd.inbox FROM billd_app")
         .execute(&c.owner)
         .await
         .unwrap();
     assert!(!c.drain().await.behind.is_empty());
-    assert_eq!(
-        accountingd::ledger::balance(&c.ledger, account)
-            .await
-            .unwrap(),
-        telco_core::Decimal::new(-1200, 2)
-    );
     sqlx::query("GRANT INSERT ON billd.inbox TO billd_app")
         .execute(&c.owner)
         .await
@@ -136,7 +130,7 @@ async fn disputed_visit_credits_one_account_once_after_review() {
         assert_eq!(status, 200, "{case}");
         assert_eq!(case["state"], "approved");
     }
-    retry_after_acknowledgement_failure(&c, account.parse().unwrap()).await;
+    retry_after_acknowledgement_failure(&c).await;
     let event = telco_events::subscription::APPOINTMENT_CREDIT_APPROVED;
     let events: Vec<Value> = sqlx::query_scalar("SELECT data FROM events WHERE type=$1")
         .bind(event)
@@ -144,26 +138,22 @@ async fn disputed_visit_credits_one_account_once_after_review() {
         .await
         .unwrap();
     assert_eq!(events, vec![json!({"id":subscription,"case_id":id})]);
-    let receipt: Value = reqwest::Client::new()
-        .get(format!("{}/appointment-credits/{id}", c.accounting_url))
-        .bearer_auth(TOKEN)
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
+    let path = format!("/compensations/{id}");
+    let receipt = || c.raw("GET", &path, None, Some("test-outage-receipt-token"));
+    assert_eq!(receipt().await.0, 404, "not accepted yet");
+    let (_, case) = c.call("GET", &base, None).await;
+    assert_eq!(case["booking_status"], "pending", "{case}");
+    c.set_today(date!(2026 - 11 - 24)).await;
+    let handed = c.accounts.lines(&account, "entschaedigung/");
+    assert_eq!(handed.len(), 1, "{handed:?}");
+    assert_eq!(handed[0]["net_amount"]["value"], "-12.00");
+    let (_, receipt) = receipt().await;
     assert_eq!(receipt["amount"], "12.00");
     assert_eq!(receipt["account"], account);
-    assert_eq!(receipt["reference"], format!("ET-{id}"));
-    assert_eq!(
-        accountingd::ledger::balance(&c.ledger, account.parse().unwrap())
-            .await
-            .unwrap(),
-        telco_core::Decimal::new(-1200, 2)
-    );
+    assert_eq!(receipt["reference"], format!("entschaedigung/{id}"));
+    let (_, case) = c.call("GET", &base, None).await;
+    assert_eq!(case["booking_status"], "posted", "{case}");
+    assert_eq!(case["reference"], receipt["reference"]);
     c.finish().await;
 }
 

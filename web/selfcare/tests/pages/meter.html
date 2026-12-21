@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Datenverbrauch · November 2026</title><style></style></head><body><main><header><h1>Datenverbrauch</h1><form method="get"><label for="period">Abrechnungsmonat</label><div><input id="period" name="period" type="month" value="2026-11"> <button type="submit">Anzeigen</button></div></form></header><article><h2>Datenvolumen 20 GB</h2><p>01.11.2026 – 30.11.2026</p><p class="amount">82,0 %</p><meter min="0" max="20000000000" value="16400000000" aria-label="Datenvolumen 20 GB"></meter><p><strong>16,4 GB</strong> von 20 GB verbraucht.</p></article><section><h2>Datenstand</h2><dl><dt>Bestätigt bis</dt><dd>2026-11-20</dd><dt>Letzte Nutzung</dt><dd>2026-11-20</dd><dt>Letzter Dateneingang</dt><dd>2026-11-21</dd></dl></section><section><h2>80-%-Hinweis</h2><p id="setting" role="status">Aktiviert.</p><button id="toggle" type="button" data-enabled="false">Kostenlos abbestellen</button></section><footer>Anschluss 00000000-0000-0000-0000-000000000001</footer></main><script>const toggle = document.getElementById("toggle");
+const setting = document.getElementById("setting");
+toggle.addEventListener("click", async () => {
+  const enabled = toggle.dataset.enabled === "true";
+  toggle.disabled = true;
+  try {
+    const response = await fetch("preference", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!response.ok) throw new Error();
+    toggle.dataset.enabled = String(!enabled);
+    toggle.textContent = enabled ? "Kostenlos abbestellen" : "Kostenlos bestellen";
+    setting.textContent = enabled ? "Aktiviert." : "Abbestellt.";
+  } catch {
+    setting.textContent = "Die Einstellung konnte nicht gespeichert werden. Bitte erneut versuchen.";
+  } finally {
+    toggle.disabled = false;
+  }
+});
+</script></body></html>

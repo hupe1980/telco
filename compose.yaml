@@ -1,5 +1,6 @@
 # Local demonstration. Run `just demo` to seed a year of bills.
-# The Desk listens on loopback port 9400 and the headless customer API on 9406.
+# The Desk listens on loopback port 9400 and the headless customer API on 9406;
+# konto, which issues the invoices, on 9409.
 # Configure TELCO_CUSTOMER_KEY on the owners to try an account-scoped request.
 # Each service's healthcheck asks its operations listener (public port + 100:
 # /livez, /readyz, /metrics), which stays on the Compose network.
@@ -18,7 +19,6 @@ x-env: &env
   TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789"
   TELCO_WEBHOOK_KEY: dev-webhook-key-0123456789-abcdef
   TELCO_CLOCK: ${TELCO_CLOCK:-test:2026-10-01}
-  TELCO_OPERATOR: deploy/operator.example.toml
   TELCO_MCP: "on"
   RUST_LOG: info,sqlx::postgres::notice=warn
 
@@ -32,6 +32,7 @@ services:
       POSTGRES_DB: telco
     volumes:
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./deploy/konto/init.sql:/docker-entrypoint-initdb.d/konto.sql:ro
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U telco_owner -d telco"]
@@ -46,8 +47,9 @@ services:
     environment:
       <<: *env
       TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789; billd booking dev-posting-token-0123456789; bill-source billing-source dev-billing-source-0123456789; fault-desk fault-desk dev-fault-desk-0123456789; ${TELCO_CUSTOMER_KEY:-}"
-      TELCO_ACCOUNTINGD_URL: http://accountingd:9404
-      TELCO_ACCOUNTINGD_TOKEN: dev-outage-receipt-0123456789
+      TELCO_OPERATOR: deploy/operator.example.toml
+      TELCO_BILLD_URL: http://billd:9402
+      TELCO_BILLD_TOKEN: dev-outage-receipt-0123456789
       TELCO_LISTEN: 0.0.0.0:9401
       TELCO_DATABASE_URL: postgres://contractd_app:contractd_app@postgres:5432/telco
       TELCO_MIGRATION_URL: postgres://contractd_owner:contractd_owner@postgres:5432/telco
@@ -61,33 +63,16 @@ services:
       timeout: 3s
       retries: 30
 
-  accountingd:
-    <<: *telco
-    entrypoint: ["/usr/local/bin/accountingd"]
-    environment:
-      <<: *env
-      TELCO_API_KEYS: "desk operator dev-token-0123456789; billd booking dev-posting-token-0123456789; contractd outage-receipt dev-outage-receipt-0123456789; chargingd charging dev-charging-token-0123456789"
-      TELCO_LISTEN: 0.0.0.0:9404
-      TELCO_DATABASE_URL: postgres://accountingd_app:accountingd_app@postgres:5432/telco
-      TELCO_MIGRATION_URL: postgres://accountingd_owner:accountingd_owner@postgres:5432/telco
-    depends_on:
-      postgres: { condition: service_healthy }
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/accountingd", "healthcheck"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
   billd:
     <<: *telco
     entrypoint: ["/usr/local/bin/billd"]
     environment:
       <<: *env
-      TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789; ${TELCO_CUSTOMER_KEY:-}"
+      TELCO_API_KEYS: "desk operator dev-token-0123456789; crm integration crm-token-0123456789 de.telco.contract.,de.telco.customer.; fieldlink field dev-fieldlink-token-0123456789; dev-reviewer reviewer dev-reviewer-token-0123456789; usaged mediation dev-mediation-token-0123456789; courier reply-delivery dev-courier-token-0123456789; chargingd charging dev-charging-token-0123456789; contractd outage-receipt dev-outage-receipt-0123456789; ${TELCO_CUSTOMER_KEY:-}"
       TELCO_LISTEN: 0.0.0.0:9402
       TELCO_DATABASE_URL: postgres://billd_app:billd_app@postgres:5432/telco
       TELCO_MIGRATION_URL: postgres://billd_owner:billd_owner@postgres:5432/telco
-      TELCO_ACCOUNTING_URL: http://accountingd:9404
+      TELCO_CHARGING_URL: http://chargingd:9405
       TELCO_BOOKING_TOKEN: dev-posting-token-0123456789
       TELCO_SELFCARE_ORIGIN: http://127.0.0.1:${TELCO_SELFCARE_PORT:-9407}
       TELCO_PUBLIC_REPLAY_BOOKS: example-fibre@2026-11
@@ -96,9 +81,11 @@ services:
       TELCO_SOURCE_URL: http://contractd:9401
       TELCO_SOURCE_TOKEN: dev-billing-source-0123456789
       TELCO_INBOX_SECRETS: dev-inbox-secret-0123456789-abcdef
+      TELCO_HANDOFF_URL: ${TELCO_HANDOFF_URL:-http://konto:8080/v1}
+      TELCO_HANDOFF_SECRET: ${TELCO_HANDOFF_SECRET:-whsec_ZGV2LWhhbmRvZmYtc2VjcmV0LTAxMjM0NTY3ODk=}
+      TELCO_HANDOFF_TOKEN: ${TELCO_HANDOFF_TOKEN:-dev-handoff-token-0123456789}
     depends_on:
       contractd: { condition: service_healthy }
-      accountingd: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "/usr/local/bin/billd", "healthcheck"]
       interval: 2s
@@ -131,16 +118,14 @@ services:
     environment:
       <<: *env
       TELCO_LISTEN: 0.0.0.0:9405
-      TELCO_API_KEYS: "desk operator dev-token-0123456789; network charging-client dev-network-token-0123456789"
+      TELCO_API_KEYS: "desk operator dev-token-0123456789; network charging-client dev-network-token-0123456789; billd booking dev-posting-token-0123456789; ${TELCO_CUSTOMER_KEY:-}"
       TELCO_DATABASE_URL: postgres://chargingd_app:chargingd_app@postgres:5432/telco
       TELCO_MIGRATION_URL: postgres://chargingd_owner:chargingd_owner@postgres:5432/telco
-      TELCO_ACCOUNTING_URL: http://accountingd:9404
       TELCO_BILLD_URL: http://billd:9402
       TELCO_PRICEBOOKS: pricebooks
       TELCO_CHARGING_TOKEN: dev-charging-token-0123456789
     depends_on:
       billd: { condition: service_healthy }
-      accountingd: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "/usr/local/bin/chargingd", "healthcheck"]
       interval: 2s
@@ -168,12 +153,24 @@ services:
       timeout: 3s
       retries: 30
 
+  # Issues the invoices and keeps the accounts. Another system that accepts the same
+  # handovers can take its place: see TELCO_HANDOFF_URL.
+  konto:
+    image: ghcr.io/hupe1980/konto-kontod:v0.19.0@sha256:6b858b53fb5c16e2d7635f3721c8d325a01f2b8942eb13dd2798bb0bb83766fe
+    env_file: deploy/konto/konto.env
+    ports:
+      - "127.0.0.1:${TELCO_KONTO_PORT:-9409}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
   # Plays the year once, through the public APIs, then exits.
   seed:
     image: ghcr.io/hupe1980/telco:${TELCO_TAG:-dev}
     entrypoint: ["/usr/local/bin/telco", "demo"]
     environment:
-      TELCO_ACCOUNTING_URL: http://accountingd:9404
       TELCO_USAGED_URL: http://usaged:9403
       TELCO_CHARGING_URL: http://chargingd:9405
       TELCO_CONTRACTD: http://contractd:9401
@@ -182,6 +179,7 @@ services:
       NO_COLOR: "1"
     depends_on:
       chargingd: { condition: service_healthy }
+      konto: { condition: service_healthy }
     restart: "no"
 
   desk:
@@ -193,7 +191,6 @@ services:
       DESK_REVIEW_AUTH: ${DESK_REVIEW_AUTH:-http://127.0.0.1:9411}
       USAGED_URL: http://usaged:9403
       CONTRACTD_URL: http://contractd:9401
-      ACCOUNTINGD_URL: http://accountingd:9404
       CHARGINGD_URL: http://chargingd:9405
       BILLD_URL: http://billd:9402
     ports:

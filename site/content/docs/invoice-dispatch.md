@@ -1,13 +1,13 @@
 +++
 title = "Reconcile invoice dispatch"
-description = "Find missing, extra or conflicting transport receipts for every original and final invoice sealed in a month."
+description = "Check that the invoice for every month billd closed was actually sent: compare billd's dispatch records with the sender's receipts and resolve the gaps."
 weight = 96
 
 [extra]
 topic = "Operate the services"
 +++
 
-Billing operations compares two independent records before closing a month. billd supplies the invoices and their recorded dispatch proofs. The delivery provider supplies its actual handoffs for that invoice population. A dispatch date records sending. Subscriber receipt is a separate fact. [Itemisation and retention](@/docs/voice-itemisation.md#dispatch-objections-and-deletion)
+`telco dispatch review` compares two independent records for one seal month: billd's closed months with the dispatch proof recorded for each, and the delivery provider's own handoffs. It reports every missing, extra or conflicting row. A dispatch date records sending; subscriber receipt is a separate fact. [Itemisation and retention](@/docs/voice-itemisation.md#dispatch-objections-and-deletion)
 
 ## Try the comparison
 
@@ -17,7 +17,9 @@ Download the [billing snapshot](../../examples/dispatch/snapshot.json) and [send
 telco dispatch review snapshot.json sender.json > review.json
 ```
 
-The example matches two invoices. The final invoice was sealed on 30 November and sent on 1 December. One credit note is counted separately. Replace one sender row’s bill UUID with another UUID and rerun. The row count stays at two. The report identifies the missing handoff and the extra document.
+The example matches two invoices. The final invoice was sealed on 30 November and sent on 1 December. Replace one sender row’s bill UUID with another UUID and rerun. The row count stays at two. The report identifies the missing handoff and the extra document.
+
+[The account system](@/docs/account-system.md) issues and sends the invoices. Record each dispatch at billd with `PUT /invoice-dispatches/{bill}` and `{"reference": "…", "dispatched_on": "YYYY-MM-DD"}` (operator; an identical repeat is accepted).
 
 ## Capture the billing population
 
@@ -30,7 +32,7 @@ curl --fail --silent --show-error -H "Authorization: Bearer $TELCO_TOKEN" \
   'http://127.0.0.1:9402/invoice-dispatches?seal_month=2026-11'
 ```
 
-Select a month that has ended on billd’s business clock. The snapshot includes all invoices and final bills sealed that month, including zero amounts and originals later credited. It reports the excluded credit-note count. Agree separate coverage for those notes with the delivery owner. Above 10,000 eligible documents the endpoint refuses the entire month. The export covers the entire installation. Use it only for an estate the reviewer is authorized to see. [Billing API schema](../../schemas/bill.openapi.yaml)
+Select a month that has ended on billd’s business clock. The snapshot includes every month closed in the seal month, final and zero-amount ones included. Above 10,000 eligible documents the endpoint refuses the entire month. The export covers the entire installation. Use it only for an estate the reviewer is authorized to see. [Billing API schema](../../schemas/bill.openapi.yaml)
 
 The server assigns an estate UUID when it initializes the database. Restores preserve that identity. Agree it with the supplier when commissioning the integration. A matching UUID identifies the scope, while authenticated acquisition establishes the source. Keep the quoted SHA-256 ETag from the capture alongside the original bytes. The report’s `snapshot_sha256` should match the unquoted ETag.
 
@@ -49,7 +51,7 @@ Use ISO dates (`YYYY-MM-DD`) and copy each reference exactly, including case. Re
 
 | Result | Action |
 |---|---|
-| Exit 0 · `matched` | All eligible invoices have one matching successful handoff. Record the reviewer, date, scope, excluded kinds and both SHA-256 fingerprints. |
+| Exit 0 · `matched` | All eligible invoices have one matching successful handoff. Record the reviewer, date, scope and both SHA-256 fingerprints. |
 | Exit 1 · `gaps` or `empty` | Review the issue codes and their owner. Billing investigates a missing proof. The sender investigates missing, extra, duplicate, failed or pending rows. Both owners reconcile conflicting dates or references. Confirm an empty population separately. |
 | Exit 2 · invalid input | Check the indicated file, scope and limits, then obtain a fresh export. Discard the failed run’s output. |
 

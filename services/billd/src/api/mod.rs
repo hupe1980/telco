@@ -22,15 +22,12 @@ mod billing;
 mod clock;
 mod comparison;
 mod dispatch_review;
-mod documents;
-mod finance_close;
-pub(crate) use documents::bill_pdf;
+mod handoffs;
 mod inbox;
 pub use inbox::CUSTOMER_ERASED;
 pub(crate) mod meter;
 mod mobile;
 mod product_usage;
-mod tmf;
 mod usage_history;
 mod voice;
 pub(crate) mod voice_facts;
@@ -48,10 +45,10 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     /// The loaded price books.
     pub books: Arc<crate::books::Registry>,
-    /// The ledger; `None` only where a test does not need one.
-    pub ledger: Option<Arc<crate::ledger::Handle>>,
-    /// The operator every bill names.
-    pub issuer: Arc<telco_core::document::Issuer>,
+    /// chargingd, which keeps the prepaid balance; `None` where nothing is prepaid.
+    pub chargingd: Option<Arc<crate::chargingd::Handle>>,
+    /// The system that issues the invoices; `None` only in development, where handovers wait.
+    pub receiver: Option<Arc<crate::handoff::Receiver>>,
     /// Where contract facts are read from.
     pub source: Arc<Source>,
     /// The secrets an inbox delivery may be signed with.
@@ -72,7 +69,6 @@ impl AppState {
 pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/selfcare/billing"),
     ("GET", "/selfcare/bills/{id}"),
-    ("GET", "/selfcare/bills/{id}/original"),
     ("PUT", "/selfcare/bills/{id}/objections/{case_id}"),
     ("PUT", "/selfcare/mailbox/{id}/read"),
     ("GET", "/selfcare/preview"),
@@ -118,15 +114,12 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/mobile-warnings/{id}/delivery"),
     ("POST", "/mobile/roaming-controls"),
     ("POST", "/mobile/roaming-assessments"),
-    ("GET", tmf::COLLECTION),
-    ("GET", tmf::ITEM),
     ("POST", "/online-charging/entitlements"),
     ("PUT", "/online-charging/reports/{id}"),
     ("GET", "/online-charging/reconciliation"),
     ("POST", "/prepaid/enrollments"),
     ("GET", "/prepaid/ratings/{id}"),
     ("GET", "/prepaid/rating-metrics"),
-    ("GET", "/finance-close/{period}"),
     ("POST", "/usage"),
     ("GET", "/subscriptions/{id}/usage"),
     ("PUT", "/classified-voice-batches/{id}"),
@@ -136,23 +129,21 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/invoice-dispatches"),
     ("PUT", "/invoice-dispatches/{id}"),
     ("GET", "/billing-accounts/{id}/open-bill"),
-    ("GET", "/billing-accounts/{id}/open-bill/html"),
     ("GET", "/billing-accounts/{id}/bills"),
     ("GET", "/billing-accounts/{id}/holds"),
-    ("GET", "/billing-accounts/{id}/balance"),
     ("GET", "/bills/{id}"),
     ("GET", "/bills/{id}/explanation"),
     ("GET", "/bills/{id}/comparison"),
     ("GET", "/bill-replays/{reference}"),
-    ("POST", "/bills/{id}/credit-note"),
-    ("GET", "/bills/{id}/html"),
-    ("GET", "/bills/{id}/pdf"),
-    ("GET", "/bills/{id}/xml"),
     ("GET", "/price-books"),
     ("GET", "/price-books/diff"),
     ("GET", "/price-books/{ref}"),
     ("GET", "/quote"),
     ("GET", "/holds"),
+    ("GET", "/handoffs"),
+    ("POST", "/handoffs/{id}/retry"),
+    ("GET", "/bills/{id}/handoff"),
+    ("GET", "/compensations/{id}"),
     ("GET", "/events"),
     ("POST", "/webhooks"),
     ("GET", "/webhooks"),
@@ -231,8 +222,6 @@ fn mobile_routes() -> Router<AppState> {
 pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
     let public = crate::public_mcp::router(state.books.published.clone());
     let mut protected = mobile_routes()
-        .route(tmf::COLLECTION, get(tmf::list))
-        .route(tmf::ITEM, get(tmf::get))
         .route(
             "/classified-voice-batches/{id}",
             put(voice::import).layer(DefaultBodyLimit::max(512 * 1024)),
@@ -248,30 +237,24 @@ pub fn router(state: AppState, keys: Keys, mcp: Option<Router>) -> Router {
         .route("/prepaid/enrollments", post(crate::prepaid::enroll))
         .route("/prepaid/ratings/{id}", get(crate::prepaid::evidence))
         .route("/prepaid/rating-metrics", get(crate::prepaid::metrics))
-        .route("/finance-close/{period}", get(finance_close::check))
         .route("/usage", post(billing::usage))
         .route("/subscriptions/{id}/usage", get(usage_history::list))
         .route("/billing-accounts/{id}/open-bill", get(billing::open_bill))
-        .route(
-            "/billing-accounts/{id}/open-bill/html",
-            get(documents::open_bill_html),
-        )
         .route("/billing-accounts/{id}/bills", get(billing::bills))
         .route("/billing-accounts/{id}/holds", get(billing::holds))
-        .route("/billing-accounts/{id}/balance", get(billing::balance))
         .route("/bill-replays/{reference}", get(billing::replay))
         .route("/bills/{id}", get(billing::bill))
         .route("/bills/{id}/explanation", get(comparison::explanation))
         .route("/bills/{id}/comparison", get(comparison::comparison))
-        .route("/bills/{id}/credit-note", post(billing::credit_note))
-        .route("/bills/{id}/html", get(documents::bill_html))
-        .route("/bills/{id}/pdf", get(documents::bill_pdf))
-        .route("/bills/{id}/xml", get(documents::bill_xml))
         .route("/price-books", get(billing::price_books))
         .route("/price-books/diff", get(billing::price_book_diff))
         .route("/price-books/{ref}", get(billing::price_book))
         .route("/quote", get(billing::quote))
         .route("/holds", get(billing::open_holds))
+        .route("/handoffs", get(handoffs::open))
+        .route("/handoffs/{id}/retry", post(handoffs::retry))
+        .route("/bills/{id}/handoff", get(handoffs::of_bill))
+        .route("/compensations/{id}", get(handoffs::compensation))
         .route("/events", get(events));
     if state.clock.is_test() {
         protected = protected.route("/clock", get(clock::get).put(clock::set));

@@ -41,4 +41,6 @@ export const visit = {
   decision: null,
   approved_on: null,
   approved_by: null,
+  booking_status: null,
+  reference: null,
 };

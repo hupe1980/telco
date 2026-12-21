@@ -6,14 +6,11 @@ use axum::{Extension, Json};
 use rutmf::core::{Characteristic, Ref};
 use rutmf::usage::{ProductUsage, ProductUsageStatus};
 use serde::Deserialize;
-use telco_service::auth::Caller;
+use telco_service::auth::{Caller, Role};
 use time::Date;
 use uuid::Uuid;
 
-use super::{
-    AppState, Id, Params, Problem,
-    tmf::{Resource, scope},
-};
+use super::{AppState, Id, Params, Problem};
 
 pub(super) const COLLECTION: &str = "/tmf-api/productUsageManagement/v5/productUsage";
 pub(super) const ITEM: &str = "/tmf-api/productUsageManagement/v5/productUsage/{id}";
@@ -53,6 +50,19 @@ macro_rules! measurements {
     };
 }
 
+/// The one account a usage reader may read, or every account.
+fn scope(caller: &Caller) -> Result<Option<Uuid>, Problem> {
+    match caller.role {
+        Role::UsageReader(account) => Ok(Some(account)),
+        Role::Operator | Role::Integration | Role::Read => Ok(None),
+        _ => Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "auth.forbidden",
+            "Kein Zugriff auf diese Ressource.",
+        )),
+    }
+}
+
 impl Measurement {
     fn project(self) -> ProductUsage {
         let mut characteristics = vec![
@@ -84,7 +94,7 @@ pub(super) async fn get(
     Id(id): Id,
 ) -> Result<Response, Problem> {
     let row = sqlx::query_as::<_, Measurement>(measurements!("AND m.id = $2"))
-        .bind(scope(&c, Resource::Usage)?)
+        .bind(scope(&c)?)
         .bind(id)
         .fetch_optional(&s.pool)
         .await?
@@ -113,7 +123,7 @@ pub(super) async fn list(
     let mut rows = sqlx::query_as::<_, Measurement>(measurements!(
         "AND ($2::uuid IS NULL OR m.subscription_id = $2) ORDER BY m.id LIMIT $3 OFFSET $4"
     ))
-    .bind(scope(&c, Resource::Usage)?)
+    .bind(scope(&c)?)
     .bind(q.product)
     .bind(i64::from(limit) + 1)
     .bind(i64::from(q.offset.unwrap_or_default()))

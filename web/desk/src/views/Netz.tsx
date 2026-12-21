@@ -35,11 +35,11 @@ export function Netz() {
       ) : (
         orders.data.pages.flat().map((o) => (
           <Card key={o.subscription} title={o.reference}>
-            <p className="text-sm text-muted">
+            <p className="text-body text-text-2">
               {o.carrier} · Auftraggeber {o.customer_number}
             </p>
             <p className="my-2 font-semibold">{milestone(o)}</p>
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-3 text-body sm:grid-cols-3">
               <div>
                 <dt>Wunschtermin</dt>
                 <dd>{date(o.requested_for)}</dd>
@@ -65,7 +65,7 @@ export function Netz() {
       {orders.hasNextPage && (
         <button
           type="button"
-          className="rounded-full border border-line px-4 py-2"
+          className="rounded-control border border-control-edge bg-surface-raised px-3.5 py-1.5 text-headline hover:bg-fill"
           disabled={orders.isFetchingNextPage}
           onClick={() => void orders.fetchNextPage()}
         >

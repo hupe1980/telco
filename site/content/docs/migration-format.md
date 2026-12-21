@@ -1,13 +1,13 @@
 +++
-title = "Migration package v1"
-description = "Map legacy account, tariff, invoice and finance records into a versioned EUR billing rehearsal."
+title = "Migration package format"
+description = "Field reference for the telco.migration.v2 package and the legacy invoice register: accounts, tariffs, usage, invoices and live cutover data."
 weight = 99
 
 [extra]
 topic = "Operate the services"
 +++
 
-A package contains the records for one source estate and one cutover date. Supply a UTF-8 JSON object with `format` set to `telco.migration.v1`. All record collections below are arrays, including empty collections. The worked package contains two monthly invoices, a grandfathered tariff, usage, earlier charges, a mandate and the opening receivable. [Worked JSON package](../../examples/migration-package.json) · [Run and review a shadow comparison](@/docs/migration.md)
+A migration package is one UTF-8 JSON object with `format` set to `telco.migration.v2`, holding the records of one source estate for one cutover date. Every record collection below is an array, also when empty. The worked package holds two monthly invoices, a grandfathered tariff, usage and earlier charges. [Worked JSON package](../../examples/migration-package.json) · [Run and review a shadow comparison](@/docs/migration.md)
 
 ## Snapshot and accounts
 
@@ -21,7 +21,7 @@ A package contains the records for one source estate and one cutover date. Suppl
 | `contracts` | `id`, `account`, original `starts_on` and optional inclusive `ends_on`. |
 | `subscriptions` | `contract` and an `input` object with `id`, optional `active_from`, optional inclusive `ends_on`, and `slices`. Each assignment has `plan`, `book_version`, inclusive `from` and optional **exclusive** `to`. Assignments must cover active service days through cutover without overlap. |
 
-Use stable identifiers of 1–128 ASCII letters, digits or the characters `._:/-`. IDs are unique within their record group. Diagnostics identify records by these IDs, and the comparison includes account and invoice IDs. Keep personal details out of IDs and tariff text. The optional live fields below carry personal and payment data. Keep the entire package in the operator’s restricted environment.
+Use stable identifiers of 1–128 ASCII letters, digits or the characters `._:/-`. IDs are unique within their record group. Diagnostics identify records by these IDs, and the comparison includes account and invoice IDs. Keep personal details out of IDs and tariff text. The optional live fields below carry personal data. Keep the entire package in the operator’s restricted environment.
 
 ## Tariffs and previous billing facts
 
@@ -43,27 +43,22 @@ For net tariffs, the comparison apportions the rounded VAT per rate over its lin
 
 ## Independent invoice register
 
-Use `telco.invoice-register.v1` for the finance export. Copy the agreed `source`, `snapshot` and ordered `periods` labels into its header. Extract `invoices` directly from the legacy issued-invoice register. Each row has `account`, `period`, `invoice`, `net`, `vat` and `gross`. The account and document identifiers must be opaque. Amounts are signed decimal strings in EUR with at most two fractional digits. Net plus VAT must equal gross.
+Export the legacy issued-invoice register as `telco.invoice-register.v1`. Copy the agreed `source`, `snapshot` and ordered `periods` labels into its header. Extract `invoices` from that register, not from the package. Each row has `account`, `period`, `invoice`, `net`, `vat` and `gross`. The account and document identifiers must be opaque. Amounts are signed decimal strings in EUR with at most two fractional digits. Net plus VAT must equal gross.
 
 Supply one row per issued invoice, with unique invoice identifiers and unique account-period pairs. An empty array declares no issued invoices for the selected cohort. The register accepts up to 50,000 rows in a regular file of up to 16 MiB. Register diagnostics give JSON line and column for parsing errors, or a one-based invoice row for rejected headers. Keep the original bytes for approval and retries. [Worked register](../../examples/migration-register.json)
 
-## Finance controls
+## What the package does not carry
 
-| Field | Contents |
-|---|---|
-| `open_items` | Stable `id`, owning `account`, signed EUR `amount` and integer `dunning_level` (0–255). A positive level requires a positive outstanding receivable. |
-| `opening_balances` | Exactly one row per account with the signed control `amount` and explicit signed `residual`. Outstanding items plus this residual must equal the control amount. For €80 in unpaid invoices and a €10 credit outside the item list, use `amount: "70.00"` and `residual: "-10.00"`. |
-| `mandates` | Stable `id`, `account`, unique original `reference` (up to 35 characters), business date `signed_on` and original `sequence` (`FRST`, `RCUR`, `FNAL` or `OOFF`). The signature date must be on or before cutover. |
-| `number_series` | `series` (`RE-YYYY` for invoices or `ST-YYYY` for credit notes) and positive integer `next`. Include the invoice series for the cutover year. The next number must exceed numbers already present for the same series in this package. A live target’s current counter is a separate cutover control. |
+Open items, bank accounts, mandates and invoice number series belong to [the account system](@/docs/account-system.md). Move them there from the legacy system. A package that names them is refused as an unknown field.
 
 ## Additional data for live cutover
 
-A live cutover starts on the first day of the month after the last rehearsed cycle. Every affected customer, account, contract and subscription needs a `live` object. Rehearsals can omit these objects. An account’s mandate is selected by source ID, linking the actual debit instructions to the original reference, signature date and sequence.
+A live cutover starts on the first day of the month after the last rehearsed cycle. Every affected customer, account, contract and subscription needs a `live` object. Rehearsals can omit these objects.
 
 | Record | Fields inside `live` |
 |---|---|
 | Customer | `name`, `street`, `postcode`, `city`, two-letter `country`, Boolean `consumer`, and `salutation` (`sie` or `du`). |
-| Account | Integer `payment_terms_days` (0–90), `payment_method` (`transfer` or `direct-debit`). Direct debit requires the account’s own `mandate` ID and valid `iban`. Optional fields are `vat_id`, `buyer_reference`, `peppol_id` and `invoice_email`. |
+| Account | All fields are optional: `vat_id`, `buyer_reference`, `peppol_id` and `invoice_email`. |
 | Contract | `initial_months`, `notice_months`, `renews`, `state` (`effective`, `awaiting_approval`, `ended` or `voided`) and `summary_before_conclusion`. Include `approved_on` for a subsequent approval, and `bundle_code` where applicable. For a termination supply `termination_received_on`, `termination_basis` and the applicable `termination_rule` if one decided the date. The inclusive effective date belongs in the contract’s `ends_on`. A voided contract requires the original `voided_on`. |
 | Subscription | `product`, `state` (`ordered`, `active`, `restricted`, `terminating`, `ended` or `voided`), and optional `term_months`. Supply the original `state_on` for a restriction or void. The dated service facts must support the stated status on cutover day. |
 
@@ -71,6 +66,6 @@ Also supply a top-level `cutover_history` object with `prior_charges` and `usage
 
 ## Limits and diagnostics
 
-A package fits in a regular file of up to 16 MiB with at most 50,000 records, counting invoice lines and assignment slices. It may contain up to 64 tariffs, each with up to 256 relative TOML files of up to 1 MiB each. Keep account ownership, finance controls and all billing facts together when splitting an estate into packages.
+A package fits in a regular file of up to 16 MiB with at most 50,000 records, counting invoice lines and assignment slices. It may contain up to 64 tariffs, each with up to 256 relative TOML files of up to 1 MiB each. Keep account ownership and all billing facts together when splitting an estate into packages.
 
 Malformed JSON or a field of the wrong type yields a format error with a line and column. For well-formed inputs, validation collects independent errors under `issues`, each with `record`, `source_id`, `field` and `code`. An invalid record identifier can be blanked. The validator returns up to 256 detailed issues and an additional-errors marker when more exist.

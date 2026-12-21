@@ -120,12 +120,6 @@ impl Registry {
         Ok(self)
     }
 
-    pub(crate) fn invoice_url(&self, id: uuid::Uuid) -> Option<String> {
-        self.selfcare_origin
-            .as_ref()
-            .map(|origin| format!("{origin}/?bill={id}"))
-    }
-
     /// A book by `id@version`.
     pub fn get(&self, reference: &str) -> Option<&PriceBook> {
         self.by_ref.get(reference).map(AsRef::as_ref)

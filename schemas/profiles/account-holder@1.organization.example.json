@@ -1,0 +1,24 @@
+{
+  "profile": "account-holder@1",
+  "client_reference": "kunde-K-9001-v3",
+  "producer": "telco",
+  "holder": "telco:holder/K-9001",
+  "party": { "kind": "organization", "name": "Muster Bau GmbH", "vat_id": "DE123456789", "attention": "Buchhaltung" },
+  "contracts": ["telco:contract/C-2201", "telco:contract/C-2202"],
+  "postal_address": {
+    "street": "Gewerbering",
+    "house_number": "4",
+    "postal_code": "80339",
+    "city": "München",
+    "country": "DE"
+  },
+  "billing_address": {
+    "street": "Postfach 1234",
+    "postal_code": "80001",
+    "city": "München",
+    "country": "DE"
+  },
+  "delivery": { "channel": "peppol", "peppol_id": "0204:991-12345-67" },
+  "language": "de",
+  "valid_from": "2027-02-01"
+}

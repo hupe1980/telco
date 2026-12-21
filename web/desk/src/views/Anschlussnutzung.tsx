@@ -31,7 +31,7 @@ export function Anschlussnutzung() {
         <label className="my-3 flex flex-wrap items-center gap-3">
           Nutzungsmonat
           <input
-            className="rounded border border-line px-2 py-1"
+            className="rounded-control border border-control-edge bg-surface-raised px-2 py-1"
             type="month"
             value={monat ?? result.data?.pages[0]?.period ?? ""}
             onChange={(e) => void navigate({ search: { monat: e.target.value || undefined } })}
@@ -42,7 +42,7 @@ export function Anschlussnutzung() {
         {result.isSuccess && !records.length && <Empty>Für diesen Monat liegt keine Nutzung vor.</Empty>}
         {records.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-body">
               <caption className="sr-only">Nutzung nach Quellkennung</caption>
               <thead>
                 <tr>
@@ -57,11 +57,11 @@ export function Anschlussnutzung() {
               </thead>
               <tbody>
                 {records.map((r) => (
-                  <tr key={r.id} className="border-t border-line">
+                  <tr key={r.id} className="border-t border-separator">
                     <td className="p-2">{date(r.used_on)}</td>
                     <td className="p-2">
                       {r.kind}
-                      <span className="block break-all font-mono text-xs text-muted">{r.id}</span>
+                      <span className="block break-all num text-callout text-text-2">{r.id}</span>
                     </td>
                     <td className="p-2 tabular-nums">{BigInt(r.quantity).toLocaleString("de-DE")}</td>
                     <td className="p-2">{date(r.received_on)}</td>
@@ -69,10 +69,10 @@ export function Anschlussnutzung() {
                       {r.bill_id ? (
                         <Link
                           className="text-accent underline"
-                          to="/rechnungen/$bill"
+                          to="/abrechnungen/$bill"
                           params={{ bill: r.bill_id }}
                         >
-                          Rechnung öffnen
+                          Abrechnung öffnen
                         </Link>
                       ) : r.online_report ? (
                         "Online bewertet"
@@ -91,7 +91,7 @@ export function Anschlussnutzung() {
         {result.hasNextPage && (
           <button
             type="button"
-            className="mt-3 rounded-full border border-line px-4 py-2"
+            className="mt-3 rounded-control border border-control-edge bg-surface-raised px-3.5 py-1.5 text-headline hover:bg-fill"
             disabled={result.isFetchingNextPage}
             onClick={() => void result.fetchNextPage()}
           >

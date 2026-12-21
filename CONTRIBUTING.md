@@ -4,9 +4,10 @@
 
 ```sh
 just doctor   # what you need, and how to fix what is missing
-just dev      # Postgres in Docker; the services and the Desk here, one log
-just seed     # a year of bills to look at
-just listen   # the events, as they happen
+just dev       # Postgres and konto in Docker; the services and the Desk here, one log
+just seed      # a year of bills to look at
+just invoices  # konto issues that year's invoices
+just listen    # the events, as they happen
 ```
 
 If another project occupies port 55432, first `export TELCO_DEV_PG_PORT=55433`. `just` with no arguments lists every recipe.
@@ -27,7 +28,9 @@ CI also runs the packaged services in Docker.
 | Billing assurance (needs Python 3.11+ and GnuPG) | `just assurance-check` |
 | Recovery | `just recovery 180 300 --verify` — [Recovery runbook](site/content/docs/recovery.md) |
 | A private customer projection or portal operation | `cd web/desk && npm run gen:api` (source: `services/portald/contract.yaml`), then `just selfcare-check`; `just selfcare` shows the site with a seeded demo account |
-| Switch call intake | `python3 scripts/check-usage-estate.py` (its own Compose project: invoice, itemisation, purge, replay) |
+| Switch call intake | `python3 scripts/check-usage-estate.py` (its own Compose project: month, itemisation, purge, replay) |
+| The look of a screen | Component changes show up in the gallery (`/dev/gallery` under `just dev`); `just design` refreshes the shared design files from a sibling open-utility-stack checkout |
+| A page a service serves itself | `UPDATE_PAGES=1 cargo test -p <service> --lib we_serve`, then `just selfcare-check`: its browser suite checks the page |
 | An event payload | `just schemas`, then commit `schemas/` |
 
 ## The rules the guards hold
@@ -42,6 +45,9 @@ CI also runs the packaged services in Docker.
   (`check-sql-clock`); only `telco-service`'s `clock.rs` reads the wall clock.
 - **Cents come from `telco_core::money::minor_units`**, never `amount × 100` and a cast,
   which truncates a fraction of a cent (`check-cents`).
+- **Screens take their look from the shared design**: the copies of `stack.css`, `Icon.tsx`
+  and `icons.svg` are never edited; no raw colour, duration or font size in a component,
+  and accessible names come from `web/desk/src/ui/names.ts` (`check-design`).
 - **Workflows pin actions to a commit SHA** (`check-actions`).
 - **Every legal rule id is in the catalogue** with a primary source (`check-citations`).
 
@@ -56,5 +62,4 @@ Edit the Zola sources in `site/content/`. Site recipes need Zola, rsync and Pyth
 
 ## Licence
 
-By contributing you agree that your contribution is dual-licensed under MIT and
-Apache-2.0, as the project is.
+By opening a pull request, you license your contribution under the [Platform Contributor License Agreement](CLA.md).

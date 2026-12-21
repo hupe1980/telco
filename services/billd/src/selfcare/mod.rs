@@ -5,7 +5,7 @@ use axum::{
     extract::State,
     http::{StatusCode, header},
     middleware,
-    response::{Html, IntoResponse, Response},
+    response::Response,
     routing::{get, post, put},
 };
 use serde::Deserialize;
@@ -30,7 +30,6 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/selfcare/billing", get(dashboard))
         .route("/selfcare/bills/{id}", get(sealed))
-        .route("/selfcare/bills/{id}/original", get(original))
         .route("/selfcare/mailbox/{id}/read", put(objections::read))
         .route(
             "/selfcare/bills/{id}/objections/{case_id}",
@@ -242,6 +241,11 @@ fn reading(content: &Value, lang: Language) -> Value {
     };
     json!({"period":content["period"],"usage_state":usage_state,"gross":totals["gross"],"net":totals["net"],"vat":totals["vat"],"lines":lines,"prices":totals["prices"]})
 }
+/// A closed month's lines with telco's own German „Warum?" sentences, and the totals.
+pub(crate) fn told(content: &Value) -> Value {
+    reading(content, Language::German)
+}
+
 async fn sealed(
     State(s): State<AppState>,
     Extension(c): Extension<Caller>,
@@ -261,49 +265,8 @@ async fn sealed(
     result["number"] = json!(row.number);
     result["kind"] = json!(row.kind);
     result["sealed_on"] = json!(row.sealed_on.to_string());
-    let payment = &row.content["document"]["payment"];
-    result["due_on"] = payment
-        .get("due")
-        .or_else(|| payment.get("on"))
-        .cloned()
-        .unwrap_or_default();
     Ok(Json(result))
 }
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum DocumentFormat {
-    #[default]
-    Html,
-    Pdf,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OriginalQuery {
-    #[serde(default)]
-    format: DocumentFormat,
-}
-
-async fn original(
-    State(s): State<AppState>,
-    Extension(c): Extension<Caller>,
-    Id(id): Id,
-    Params(q): Params<OriginalQuery>,
-) -> Result<Response, Problem> {
-    owned(&s, id, account(&c)?).await?;
-    if matches!(q.format, DocumentFormat::Pdf) {
-        return crate::api::bill_pdf(State(s), Id(id)).await;
-    }
-    let mut document = crate::documents::html(&s.pool, id).await?;
-    if let Some(url) = s.books.invoice_url(id)
-        && let Some(svg) = telco_render::qr::svg(&url)
-    {
-        let link = maud::html! {section aria-label="Nachrechnen"{h2{"Rechnung nachrechnen"}a href=(url){"Rechnung im Kundenkonto prüfen"} div style="width:8em" aria-hidden="true"{(maud::PreEscaped(svg))}}};
-        document = document.replacen("</body>", &format!("{}</body>", link.into_string()), 1);
-    }
-    Ok(Html(document).into_response())
-}
-
 async fn dashboard(
     State(s): State<AppState>,
     Extension(c): Extension<Caller>,

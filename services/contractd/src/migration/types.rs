@@ -11,7 +11,7 @@ use telco_core::{
 use time::Date;
 
 use super::Error;
-use crate::store::{NewCustomer, NewPaymentMethod};
+use crate::store::NewCustomer;
 
 #[derive(Deserialize)]
 pub(super) struct Source {
@@ -27,7 +27,6 @@ pub(super) struct Source {
     pub accounts: Vec<Account>,
     pub contracts: Vec<Contract>,
     pub subscriptions: Vec<Subscription>,
-    pub mandates: Vec<Mandate>,
 }
 
 #[derive(Deserialize)]
@@ -52,10 +51,6 @@ pub(super) struct Account {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct AccountData {
-    pub payment_terms_days: i32,
-    pub payment_method: NewPaymentMethod,
-    pub mandate: Option<String>,
-    pub iban: Option<String>,
     pub invoice_email: Option<String>,
     pub vat_id: Option<String>,
     pub buyer_reference: Option<String>,
@@ -106,16 +101,6 @@ pub(super) struct SubscriptionData {
     pub state_on: Option<Date>,
     pub term_months: Option<u16>,
 }
-#[derive(Deserialize)]
-pub(super) struct Mandate {
-    pub id: String,
-    pub account: String,
-    pub reference: String,
-    pub sequence: String,
-    #[serde(with = "date_str")]
-    pub signed_on: Date,
-}
-
 impl Source {
     pub fn parse(value: &serde_json::Value) -> Result<Self, Error> {
         let source = Self::deserialize(value)
@@ -126,7 +111,7 @@ impl Source {
 
     fn check(&self) -> Result<(), Error> {
         let date = self.cutover_on;
-        if self.format != "telco.migration.v1"
+        if self.format != "telco.migration.v2"
             || date.day() != 1
             || self.periods.last() != Some(&Period::containing(date).previous())
             || self.cutover_history.is_none()
@@ -136,7 +121,6 @@ impl Source {
         self.check_ids()?;
         let customers: BTreeMap<_, _> = self.customers.iter().map(|c| (&c.id, &c.live)).collect();
         let accounts: BTreeMap<_, _> = self.accounts.iter().map(|a| (&a.id, &a.customer)).collect();
-        let mandates: BTreeMap<_, _> = self.mandates.iter().map(|m| (&m.id, m)).collect();
         for c in customers.values() {
             if [&c.name, &c.street, &c.postcode, &c.city]
                 .iter()
@@ -152,39 +136,12 @@ impl Source {
                 );
             }
         }
-        for a in &self.accounts {
-            if !customers.contains_key(&a.customer)
-                || !(0..=90).contains(&a.live.payment_terms_days)
-            {
-                return Err("Kontoinhaber oder Zahlungsfrist ungültig.".into());
-            }
-            match a.live.payment_method {
-                NewPaymentMethod::Transfer if a.live.mandate.is_none() && a.live.iban.is_none() => {
-                }
-                NewPaymentMethod::DirectDebit
-                    if a.live
-                        .mandate
-                        .as_ref()
-                        .and_then(|id| mandates.get(id))
-                        .is_some_and(|m| m.account == a.id)
-                        && a.live
-                            .iban
-                            .as_ref()
-                            .is_some_and(|iban| telco_core::document::check_iban(iban).is_ok()) => {
-                }
-                _ => return Err("Zahlungsart, Mandatszuordnung oder IBAN ungültig.".into()),
-            }
-        }
-        let mut refs = BTreeSet::new();
-        if self.mandates.iter().any(|m| {
-            !accounts.contains_key(&m.account)
-                || !text(&m.reference)
-                || m.reference.chars().count() > 35
-                || !refs.insert(&m.reference)
-                || m.signed_on > date
-                || !matches!(m.sequence.as_str(), "FRST" | "RCUR" | "FNAL" | "OOFF")
-        }) {
-            return Err("Mandat für die Übernahme ungültig.".into());
+        if self
+            .accounts
+            .iter()
+            .any(|a| !customers.contains_key(&a.customer))
+        {
+            return Err("Kontoinhaber fehlt.".into());
         }
         for c in &self.contracts {
             let customer = accounts
@@ -218,7 +175,6 @@ impl Source {
             || !ids(self.customers.iter().map(|x| &x.id).collect())
             || !ids(self.contracts.iter().map(|x| &x.id).collect())
             || !ids(self.subscriptions.iter().map(|x| &x.input.id).collect())
-            || !ids(self.mandates.iter().map(|x| &x.id).collect())
         {
             return Err("Quellkennungen fehlen, sind ungültig oder doppelt.".into());
         }

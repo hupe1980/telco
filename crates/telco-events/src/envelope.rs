@@ -13,7 +13,7 @@
 //!
 //! let sealed = bill::Sealed {
 //!     id: uuid::Uuid::nil(),
-//!     number: "RE-2026-000042".into(),
+//!     number: "UE-2026-000042".into(),
 //!     kind: "invoice".into(),
 //!     billing_account: uuid::Uuid::nil(),
 //! };
@@ -32,7 +32,7 @@
 //! .build()?;
 //! let bytes = cloudevents_kit::json::to_vec(&event);
 //! let read: bill::Sealed = envelope::open_as(&bytes)?;
-//! assert_eq!(read.number, "RE-2026-000042");
+//! assert_eq!(read.number, "UE-2026-000042");
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -335,7 +335,7 @@ mod tests {
     fn sealed() -> Payload {
         Payload::of(&bill::Sealed {
             id: uuid::Uuid::nil(),
-            number: "RE-2026-000001".into(),
+            number: "UE-2026-000001".into(),
             kind: "invoice".into(),
             billing_account: uuid::Uuid::nil(),
         })
@@ -391,7 +391,7 @@ mod tests {
             (&"api_key".into(), &"billing".into())
         );
         assert!(v.get("sequence").is_none());
-        assert_eq!(v["data"]["number"], "RE-2026-000001");
+        assert_eq!(v["data"]["number"], "UE-2026-000001");
     }
 
     #[test]
@@ -435,7 +435,7 @@ mod tests {
             .unwrap();
         let bytes = cloudevents_kit::json::to_vec(&e);
         let read: bill::Sealed = open_as(&bytes).unwrap();
-        assert_eq!(read.number, "RE-2026-000001");
+        assert_eq!(read.number, "UE-2026-000001");
         match open_as::<contract::Created>(&bytes) {
             Err(Opened::Data(DataError::WrongType { expected, found })) => {
                 assert_eq!(

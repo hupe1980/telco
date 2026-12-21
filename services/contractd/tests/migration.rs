@@ -10,7 +10,7 @@ fn example() -> Value {
 }
 
 #[test]
-fn missing_legal_terms_or_foreign_mandates_block_preflight() {
+fn missing_legal_terms_or_foreign_fields_block_preflight() {
     let mut p = example();
     assert!(validate_live(&p).is_ok());
     p["accounts"][0]["live"]["mandate"] = json!("unknown");
@@ -27,37 +27,27 @@ fn missing_legal_terms_or_foreign_mandates_block_preflight() {
 }
 
 #[tokio::test]
-async fn preflight_checks_the_target_and_payment_details_without_writing() {
+async fn preflight_checks_the_target_and_the_account_without_writing() {
     let on = date!(2027 - 01 - 01);
     let Some(c) = common::ctx(on).await else {
         return;
     };
     let mut p = example();
-    preflight(&c.pool, &c.state.issuer, on, &p, DIGEST)
-        .await
-        .unwrap();
-    p["accounts"][0]["live"]["iban"] = json!("DE00111222333");
-    assert!(
-        preflight(&c.pool, &c.state.issuer, on, &p, DIGEST)
-            .await
-            .is_err()
-    );
+    preflight(&c.pool, on, &p, DIGEST).await.unwrap();
+    p["accounts"][0]["live"]["invoice_email"] = json!("keine Adresse");
+    assert!(preflight(&c.pool, on, &p, DIGEST).await.is_err());
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
         .fetch_one(&c.pool)
         .await
         .unwrap();
     assert_eq!(rows, 0);
     c.signup().await;
-    assert!(
-        preflight(&c.pool, &c.state.issuer, on, &example(), DIGEST)
-            .await
-            .is_err()
-    );
+    assert!(preflight(&c.pool, on, &example(), DIGEST).await.is_err());
     c.finish().await;
 }
 
 #[tokio::test]
-async fn concurrent_initial_import_restores_the_source_dates_mandate_and_identities_once() {
+async fn concurrent_initial_import_restores_the_source_dates_and_identities_once() {
     let on = date!(2027 - 01 - 01);
     let Some(c) = common::ctx(on).await else {
         return;
@@ -74,8 +64,8 @@ async fn concurrent_initial_import_restores_the_source_dates_mandate_and_identit
     p["contracts"][0]["live"]["summary_before_conclusion"] = json!(false);
     p["contracts"][0]["live"]["approved_on"] = json!("2026-09-30");
     let (left, right) = tokio::join!(
-        apply(&c.pool, &c.state.issuer, on, &p, DIGEST),
-        apply(&c.pool, &c.state.issuer, on, &p, DIGEST)
+        apply(&c.pool, on, &p, DIGEST),
+        apply(&c.pool, on, &p, DIGEST)
     );
     let mapping = left.unwrap();
     assert_eq!(mapping, right.unwrap());
@@ -86,12 +76,6 @@ async fn concurrent_initial_import_restores_the_source_dates_mandate_and_identit
     assert_eq!(data.subscription.state, "active");
     assert_eq!(data.plans.len(), 2);
     assert_eq!(data.plans[1].from_on, date!(2026 - 12 - 05));
-    let (sequence,reference,iban):(String,String,String)=sqlx::query_as("SELECT m.sequence,m.reference,a.iban FROM migration_mandates m JOIN billing_accounts a ON a.id=m.account AND a.mandate_reference=m.reference WHERE a.id=$1")
-        .bind(mapping.accounts["K-017"]).fetch_one(&c.pool).await.unwrap();
-    assert_eq!(
-        (sequence.as_str(), reference.as_str(), iban.as_str()),
-        ("RCUR", "DEMO-MANDATE-017", "DE89370400440532013000")
-    );
     let (approved, start): (time::Date, time::Date) =
         sqlx::query_as("SELECT approved_on,start_on FROM contracts WHERE id=$1")
             .bind(mapping.contracts["V-017"])
@@ -114,15 +98,10 @@ async fn concurrent_initial_import_restores_the_source_dates_mandate_and_identit
         .unwrap();
     assert_eq!(actors, ["migration"]);
     for event in events {
-        assert!(!event.to_string().contains(&iban));
-        assert!(!event.to_string().contains(&reference));
+        assert!(!event.to_string().contains("pilot@example.org"));
     }
-    p["accounts"][0]["live"]["payment_terms_days"] = json!(10);
-    assert!(
-        apply(&c.pool, &c.state.issuer, on, &p, DIGEST)
-            .await
-            .is_err()
-    );
+    p["accounts"][0]["live"]["invoice_email"] = json!("other@example.org");
+    assert!(apply(&c.pool, on, &p, DIGEST).await.is_err());
     assert!(
         sqlx::query("DELETE FROM migration_receipts")
             .execute(&c.pool)
@@ -143,19 +122,13 @@ async fn failure_after_account_creation_rolls_back_records_facts_and_receipt() {
         .execute(&c.owner)
         .await
         .unwrap();
-    assert!(
-        apply(&c.pool, &c.state.issuer, on, &p, DIGEST)
-            .await
-            .is_err()
-    );
+    assert!(apply(&c.pool, on, &p, DIGEST).await.is_err());
     let rows:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM customers),(SELECT count(*) FROM events),(SELECT count(*) FROM migration_receipts)").fetch_one(&c.pool).await.unwrap();
     assert_eq!(rows, (0, 0, 0));
     sqlx::query("GRANT INSERT ON contracts TO contractd_app")
         .execute(&c.owner)
         .await
         .unwrap();
-    apply(&c.pool, &c.state.issuer, on, &p, DIGEST)
-        .await
-        .unwrap();
+    apply(&c.pool, on, &p, DIGEST).await.unwrap();
     c.finish().await;
 }

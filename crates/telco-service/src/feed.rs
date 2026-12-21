@@ -27,6 +27,26 @@ pub struct FeedQuery {
     pub limit: Option<i64>,
     /// A Subscriptions API filter list as JSON: `[{"prefix":{"type":"de.telco.bill."}}]`.
     pub filter: Option<String>,
+    /// Comma-separated subjects, 1–50: `contract/…,bill/…`. Selected in the database, so
+    /// the history of one object needs no walk through the feed; `filter` applies after.
+    pub subjects: Option<String>,
+}
+
+/// The most subjects one request may name.
+const MAX_SUBJECTS: usize = 50;
+
+/// Reads a `subjects` parameter; `422 request.invalid` names it.
+fn subjects(list: Option<&str>) -> Result<Option<Vec<String>>, Problem> {
+    let Some(list) = list else { return Ok(None) };
+    let subjects: Vec<String> = list.split(',').map(|s| s.trim().to_owned()).collect();
+    if subjects.len() > MAX_SUBJECTS || subjects.iter().any(String::is_empty) {
+        return Err(Problem::invalid(
+            "request.invalid",
+            format!("Der Parameter subjects nennt 1 bis {MAX_SUBJECTS} Bezugsobjekte, mit Komma getrennt."),
+        )
+        .fix("subjects z. B. als contract/…,bill/… angeben und längere Listen aufteilen."));
+    }
+    Ok(Some(subjects))
 }
 
 /// One page of the feed.
@@ -133,22 +153,24 @@ pub async fn events_on(
     after: i64,
     limit: i64,
 ) -> Result<Vec<(i64, CloudEvent)>, sqlx::Error> {
-    query(conn, source, after, limit).await
+    query(conn, source, after, None, limit).await
 }
 
 async fn query<'e>(
     ex: impl sqlx::PgExecutor<'e>,
     source: &str,
     after: i64,
+    subjects: Option<&[String]>,
     limit: i64,
 ) -> Result<Vec<(i64, CloudEvent)>, sqlx::Error> {
     let rows: Vec<EventRow> = sqlx::query_as(
         "SELECT seq, id, type AS kind, subject, partitionkey, recorded_at, business_date, data, orderref, dataschema,
                 correlationid, causationid, authtype, authid FROM events
-         WHERE seq > $1 ORDER BY seq LIMIT $2",
+         WHERE seq > $1 AND ($3::text[] IS NULL OR subject = ANY($3)) ORDER BY seq LIMIT $2",
     )
     .bind(after)
     .bind(limit)
+    .bind(subjects)
     .fetch_all(ex)
     .await?;
     rows.into_iter()
@@ -159,7 +181,8 @@ async fn query<'e>(
         .collect()
 }
 
-/// Events after `after` within `scope` and matching `filters`, at most `limit`, reading
+/// Events after `after` about `subjects` (all when `None`), within `scope` and matching
+/// `filters`, at most `limit`, reading
 /// at most [`SCAN`] stored events; with the last position read.
 ///
 /// # Errors
@@ -169,10 +192,11 @@ pub async fn select(
     source: &str,
     after: i64,
     limit: i64,
+    subjects: Option<&[String]>,
     scope: &Scope,
     filters: &Filters,
 ) -> Result<(Vec<CloudEvent>, i64), sqlx::Error> {
-    let rows = query(pool, source, after, SCAN).await?;
+    let rows = query(pool, source, after, subjects, SCAN).await?;
     let mut next = after;
     let mut events = Vec::new();
     for (seq, e) in rows {
@@ -190,7 +214,7 @@ pub async fn select(
 /// `GET /events`: one page of the events the caller may read.
 ///
 /// # Errors
-/// `422` for an invalid filter, `500` for the database.
+/// `422` for an invalid filter or subject list, `500` for the database.
 pub async fn page(
     pool: &PgPool,
     source: &str,
@@ -199,8 +223,17 @@ pub async fn page(
 ) -> Result<Feed, Problem> {
     let limit = q.limit.unwrap_or(100).clamp(1, PAGE_LIMIT);
     let filters = filters(q.filter.as_deref())?;
-    let (events, next) =
-        select(pool, source, q.after.max(0), limit, &caller.scope, &filters).await?;
+    let subjects = subjects(q.subjects.as_deref())?;
+    let (events, next) = select(
+        pool,
+        source,
+        q.after.max(0),
+        limit,
+        subjects.as_deref(),
+        &caller.scope,
+        &filters,
+    )
+    .await?;
     Ok(Feed { events, next })
 }
 

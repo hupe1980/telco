@@ -8,8 +8,8 @@ CREATE EXTENSION IF NOT EXISTS btree_gist SCHEMA public;
 
 -- ---------------------------------------------------------------- the projection
 -- What billd bills from: replaced whole from the source's current reads (the inbox),
--- never written by billd's own API. Column names follow contractd's reads. The IBAN is
--- held only masked: the bill never prints more.
+-- never written by billd's own API. Column names follow contractd's reads. How an
+-- account pays is the account system's.
 
 CREATE TABLE IF NOT EXISTS accounts (
     id                 uuid PRIMARY KEY,
@@ -22,15 +22,10 @@ CREATE TABLE IF NOT EXISTS accounts (
     country            text NOT NULL CHECK (country ~ '^[A-Z]{2}$'),
     consumer           boolean NOT NULL,
     salutation         text NOT NULL CHECK (salutation IN ('sie', 'du')),
-    payment_terms_days integer NOT NULL CHECK (payment_terms_days BETWEEN 0 AND 90),
     vat_id             text,
     buyer_reference    text,
     peppol_id          text,
     invoice_email      text,
-    payment_method     text NOT NULL CHECK (payment_method IN ('transfer', 'direct-debit')),
-    mandate_reference  text CHECK (mandate_reference IS NULL OR length(mandate_reference) BETWEEN 1 AND 35),
-    mandate_signed_on  date,
-    iban_masked        text CHECK (iban_masked IS NULL OR iban_masked ~ '^[A-Z]{2}…[A-Z0-9]{4}$'),
     source_event       text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS accounts_by_customer ON accounts (customer_id);
@@ -103,18 +98,18 @@ CREATE INDEX IF NOT EXISTS usage_unbilled ON usage (subscription_id, used_on) WH
 -- Gapless document numbers: one row per series and year, incremented inside the seal
 -- transaction after the bill was composed, so a rollback returns the number.
 CREATE TABLE IF NOT EXISTS number_series (
-    series text PRIMARY KEY CHECK (series ~ '^(RE|ST)-[0-9]{4}$'),
+    series text PRIMARY KEY CHECK (series ~ '^UE-[0-9]{4}$'),
     last   bigint NOT NULL CHECK (last >= 0)
 );
 
+-- A closed month: what telco rated and how it explains it. The invoice for it is issued by
+-- the system it is handed over to.
 CREATE TABLE IF NOT EXISTS bills (
     id                 uuid PRIMARY KEY,
     billing_account_id uuid NOT NULL REFERENCES accounts (id),
     period             date NOT NULL CHECK (extract(day FROM period) = 1),
-    number             text NOT NULL UNIQUE,
-    kind               text NOT NULL CHECK (kind IN ('invoice', 'final', 'credit-note')),
-    cites              uuid UNIQUE REFERENCES bills (id),
-    reason             text,
+    number             text NOT NULL UNIQUE CHECK (number LIKE 'UE-%'),
+    kind               text NOT NULL CHECK (kind IN ('invoice', 'final')),
     sealed_on          date NOT NULL,
     prices             text NOT NULL CHECK (prices IN ('gross', 'net')),
     net                numeric NOT NULL,
@@ -122,12 +117,9 @@ CREATE TABLE IF NOT EXISTS bills (
     gross              numeric NOT NULL,
     content            jsonb NOT NULL,
     sha256             text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
-    CHECK ((kind = 'credit-note') = (cites IS NOT NULL)),
-    CHECK (kind <> 'credit-note' OR reason IS NOT NULL)
+    UNIQUE (billing_account_id, period)
 );
 CREATE INDEX IF NOT EXISTS bills_account_number ON bills (billing_account_id, number);
-CREATE UNIQUE INDEX IF NOT EXISTS bills_one_per_month ON bills (billing_account_id, period)
-    WHERE kind <> 'credit-note';
 
 CREATE TABLE IF NOT EXISTS bill_charges (
     bill_id         uuid NOT NULL REFERENCES bills (id),
@@ -156,32 +148,54 @@ DROP TRIGGER IF EXISTS bill_replays_append_only ON bill_replays;
 CREATE TRIGGER bill_replays_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON bill_replays
     FOR EACH STATEMENT EXECUTE FUNCTION append_only();
 
--- A bill's files as first rendered: the PDF a customer received and, for business
--- bills, the e-invoice XML. Written once, never changed (GoBD).
-CREATE TABLE IF NOT EXISTS bill_files (
-    bill_id    uuid NOT NULL REFERENCES bills (id),
-    format     text NOT NULL CHECK (format IN ('pdf', 'xml')),
-    media_type text NOT NULL,
-    bytes      bytea NOT NULL,
-    sha256     text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
-    created_on date NOT NULL,
-    PRIMARY KEY (bill_id, format)
+-- What goes to the system that issues the invoices and keeps the accounts, as its signed
+-- batch; for a recipient only which version of the account to state, never the name itself.
+-- Only the delivery's state changes.
+CREATE TABLE IF NOT EXISTS handoffs (
+    seq                bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+    id                 uuid PRIMARY KEY,
+    billing_account_id uuid NOT NULL REFERENCES accounts (id),
+    -- `holder`: who the account's bills go to; `reference`: what a prepaid balance is topped
+    -- up under; the others: lines to invoice.
+    kind               text NOT NULL CHECK (kind IN ('holder', 'reference', 'month', 'prepaid', 'credit', 'compensation')),
+    reference          text NOT NULL UNIQUE,
+    bill_id            uuid UNIQUE REFERENCES bills (id),
+    lines              jsonb NOT NULL,
+    batch              jsonb NOT NULL,
+    net                numeric NOT NULL,
+    vat                numeric NOT NULL,
+    gross              numeric NOT NULL,
+    created_on         date NOT NULL,
+    state              text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'accepted', 'refused')),
+    attempts           integer NOT NULL DEFAULT 0,
+    reason             text CHECK (length(reason) <= 500),
+    accepted_on        date,
+    CHECK ((state = 'accepted') = (accepted_on IS NOT NULL)),
+    CHECK (state <> 'refused' OR reason IS NOT NULL),
+    CHECK ((bill_id IS NOT NULL) = (kind = 'month'))
 );
-DROP TRIGGER IF EXISTS bill_files_append_only ON bill_files;
-CREATE TRIGGER bill_files_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON bill_files
-    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
+CREATE INDEX IF NOT EXISTS handoffs_holders ON handoffs (billing_account_id, seq) WHERE kind = 'holder';
+CREATE INDEX IF NOT EXISTS handoffs_open ON handoffs (billing_account_id, seq) WHERE state <> 'accepted';
 
--- What the seal hands to the ledger. Only `state`, `attempts` and `reason` change.
-CREATE TABLE IF NOT EXISTS booking_drafts (
-    id          uuid PRIMARY KEY,
-    bill_id     uuid NOT NULL UNIQUE REFERENCES bills (id),
-    entry       jsonb NOT NULL,
-    state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'posted', 'parked')),
-    attempts    integer NOT NULL DEFAULT 0,
-    reason      text,
-    created_on  date NOT NULL
-);
-CREATE INDEX IF NOT EXISTS booking_drafts_unacknowledged ON booking_drafts (created_on) WHERE state IN ('open','parked');
+CREATE OR REPLACE FUNCTION handoff_delivery_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.state = 'accepted'
+       OR (NEW.seq, NEW.id, NEW.billing_account_id, NEW.kind, NEW.reference, NEW.bill_id, NEW.lines,
+           NEW.batch, NEW.net, NEW.vat, NEW.gross, NEW.created_on)
+          IS DISTINCT FROM
+          (OLD.seq, OLD.id, OLD.billing_account_id, OLD.kind, OLD.reference, OLD.bill_id, OLD.lines,
+           OLD.batch, OLD.net, OLD.vat, OLD.gross, OLD.created_on) THEN
+        RAISE EXCEPTION 'a handover changes only by its delivery, and not after it was accepted';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS handoff_delivery_only ON handoffs;
+CREATE TRIGGER handoff_delivery_only BEFORE UPDATE ON handoffs
+    FOR EACH ROW EXECUTE FUNCTION handoff_delivery_only();
+DROP TRIGGER IF EXISTS handoffs_retained ON handoffs;
+CREATE TRIGGER handoffs_retained BEFORE DELETE OR TRUNCATE ON handoffs
+    FOR EACH STATEMENT EXECUTE FUNCTION append_only();
 
 -- billd emits only bill types.
 ALTER TABLE events DROP CONSTRAINT IF EXISTS events_type_owned;
@@ -258,7 +272,7 @@ CREATE TABLE IF NOT EXISTS migration_cutover (
     singleton boolean PRIMARY KEY CHECK (singleton),
     digest text NOT NULL CHECK (digest ~ '^sha256:[0-9a-f]{64}$'),
     approval jsonb NOT NULL CHECK ((
-        approval->>'format' = 'telco.cutover-approval.v2'
+        approval->>'format' = 'telco.cutover-approval.v3'
         AND approval->>'snapshot_digest' = digest
         AND approval->>'register_digest' ~ '^sha256:[0-9a-f]{64}$'
     ) IS TRUE),
@@ -465,15 +479,26 @@ CREATE TABLE IF NOT EXISTS prepaid_ratings (
 CREATE TABLE IF NOT EXISTS prepaid_delivery (
     sequence bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     account uuid NOT NULL REFERENCES prepaid_enrollments(account),
+    -- A rating to charge, a payment to add, a payment to take back, or none: the balance
+    -- itself.
     rating uuid UNIQUE REFERENCES prepaid_ratings(id),
+    payment text UNIQUE,
+    returned text UNIQUE,
     body jsonb NOT NULL,
     received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     posted_at timestamptz,
     attempts integer NOT NULL DEFAULT 0,
     next_attempt timestamptz NOT NULL DEFAULT clock_timestamp(),
     receipt jsonb,
-    error text
+    error text,
+    CHECK (num_nonnulls(rating, payment, returned) <= 1)
 );
+-- How far the account system's feed of booked payments was read.
+CREATE TABLE IF NOT EXISTS payment_feed (
+    one boolean PRIMARY KEY DEFAULT true CHECK (one),
+    next bigint NOT NULL CHECK (next >= 0)
+);
+INSERT INTO payment_feed (next) VALUES (0) ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS prepaid_delivery_pending ON prepaid_delivery(account,sequence) WHERE posted_at IS NULL;
 DROP TRIGGER IF EXISTS prepaid_ratings_append_only ON prepaid_ratings;
 CREATE TRIGGER prepaid_ratings_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON prepaid_ratings
@@ -559,7 +584,7 @@ CREATE TABLE IF NOT EXISTS bill_objections (
 );
 CREATE TABLE IF NOT EXISTS bill_objection_answers (
     objection uuid PRIMARY KEY REFERENCES bill_objections(id), answer text NOT NULL CHECK(length(answer) BETWEEN 1 AND 2000),
-    answered_on date NOT NULL, remedy_bill uuid REFERENCES bills(id)
+    answered_on date NOT NULL, credit uuid REFERENCES agent_proposals(id)
 );
 CREATE TABLE IF NOT EXISTS bill_objection_resolutions (
     objection uuid PRIMARY KEY REFERENCES bill_objections(id),

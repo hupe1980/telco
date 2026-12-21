@@ -149,6 +149,8 @@ CREATE TABLE IF NOT EXISTS events (
     authid        text DEFAULT NULLIF(current_setting('telco.authid', true), ''),
     recorded_at   timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+-- The history of one object, in feed order.
+CREATE INDEX IF NOT EXISTS events_subject ON events (subject, seq);
 
 -- History: no role may change or remove a row.
 CREATE OR REPLACE FUNCTION append_only() RETURNS trigger LANGUAGE plpgsql AS $$

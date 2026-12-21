@@ -1,9 +1,11 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
+import { EVENTS } from "../lib/format";
 import { Problem } from "../ui/bits";
-import { BillFrame } from "../views/Rechnung";
 import { open, serve } from "./edge";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -12,21 +14,13 @@ describe("a service's problem", () => {
   it("is shown verbatim, with its code, service and fix", () => {
     render(
       <Problem
-        error={
-          new ApiError(
-            "billd",
-            422,
-            "bill.held",
-            "invoice email missing for a business account",
-            "invoice_email",
-          )
-        }
+        error={new ApiError("billd", 422, "bill.unknown-book", "the book is not loaded", "book_version")}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("invoice email missing for a business account");
-    expect(screen.getByRole("alert")).toHaveTextContent("bill.held");
+    expect(screen.getByRole("alert")).toHaveTextContent("the book is not loaded");
+    expect(screen.getByRole("alert")).toHaveTextContent("bill.unknown-book");
     expect(screen.getByRole("alert")).toHaveTextContent("billd");
-    expect(screen.getByRole("alert")).toHaveTextContent("invoice_email");
+    expect(screen.getByRole("alert")).toHaveTextContent("book_version");
   });
 
   it("names the service that cannot be reached", async () => {
@@ -39,28 +33,17 @@ describe("a service's problem", () => {
   });
 });
 
-describe("the bill frame", () => {
-  it("runs nothing: an empty sandbox and the page as srcdoc", () => {
-    render(<BillFrame html="<h1>Rechnung</h1><script>parent.x=1</script>" title="Rechnung R-1" />);
-    const frame = screen.getByTitle("Rechnung R-1");
-    expect(frame).toHaveAttribute("sandbox", "");
-    expect(frame.getAttribute("sandbox")).not.toMatch(/allow-scripts|allow-same-origin/);
-    expect(frame.getAttribute("srcdoc")).toContain("<h1>Rechnung</h1>");
-  });
-});
-
 describe("the Desk navigation", () => {
-  it("supports modified search shortcuts and leaves single-character input alone", async () => {
+  it("focuses the customer search with / from the page", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
       "/api/contractd/status": { status: "ok", subscribers: [] },
     });
     open("/");
     const main = await screen.findByRole("main");
     main.focus();
     fireEvent.keyDown(main, { key: "/" });
-    expect(main).toHaveFocus();
-    fireEvent.keyDown(main, { key: "k", ctrlKey: true });
     expect(screen.getByRole("textbox", { name: "Kunden suchen" })).toHaveFocus();
   });
 });
@@ -76,6 +59,7 @@ describe("Konten", () => {
   it("opens customer results with the search button", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
       "/api/contractd/status": { status: "ok" },
       "/api/contractd/customers": { items: [], next: null },
     });
@@ -143,6 +127,7 @@ describe("Eingang", () => {
   it("says so calmly when nothing is open", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
       "/api/contractd/status": { service: "contractd", status: "ok", clock: "test", subscribers: [] },
     });
     open("/");
@@ -150,14 +135,18 @@ describe("Eingang", () => {
   });
 
   it("keeps the billing result when delivery fails and clears the inbox after a successful retry", async () => {
-    serve({ "/api/billd/holds": { items: [], next: null } });
+    serve({
+      "/api/billd/holds": { items: [], next: null },
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
+    });
     open("/");
     expect(await screen.findByRole("alert")).toHaveTextContent("contractd");
-    expect(screen.getByText("Keine Rechnung wartet.")).toBeVisible();
+    expect(screen.getByText("Kein Monat wartet.")).toBeVisible();
     expect(screen.queryByText(/Nichts offen/)).toBeNull();
 
     serve({
       "/api/billd/holds": { items: [], next: null },
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
       "/api/contractd/status": { status: "ok", subscribers: [] },
     });
     await userEvent.click(screen.getByRole("button", { name: "Stand aktualisieren" }));
@@ -167,6 +156,7 @@ describe("Eingang", () => {
   it("does not infer an empty subscriber list from degraded delivery health", async () => {
     serve({
       "/api/billd/holds": { items: [], next: null },
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
       "/api/contractd/status": { status: "degraded", subscribers: [] },
     });
     open("/");
@@ -176,6 +166,7 @@ describe("Eingang", () => {
 
   it("shows a held month with its fix and a link to the account", async () => {
     serve({
+      "/api/billd/handoffs": { connected: true, items: [], next: null },
       "/api/billd/holds": {
         items: [
           {
@@ -183,9 +174,9 @@ describe("Eingang", () => {
             customer_number: "KD-000002",
             name: "Beispiel GmbH",
             period: "2026-10",
-            code: "bill.einvoice-invalid",
-            rules: ["BR-DE-7"],
-            fix: { field: "invoice_email", operation: "POST /billing-accounts/{id}/invoice-email" },
+            code: "bill.unknown-book",
+            rules: [],
+            fix: { field: "book_version", operation: "TELCO_PRICEBOOKS" },
             since: "2026-11-01",
           },
         ],
@@ -196,9 +187,17 @@ describe("Eingang", () => {
     open("/");
     expect(await screen.findByText("Beispiel GmbH")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Nachweis zur Sperre"));
-    expect(screen.getByText("invoice_email")).toBeVisible();
-    expect(screen.getByRole("button", { name: "E-Mail eintragen" })).toBeInTheDocument();
+    expect(screen.getByText("book_version")).toBeVisible();
     expect(screen.getAllByRole("link").some((l) => l.getAttribute("href") === "/konten/a1")).toBe(true);
+  });
+});
+
+describe("the timeline", () => {
+  it("has a German word for every event of the catalogue", () => {
+    const catalogue = readdirSync(join(process.cwd(), "../../schemas/events/v1"))
+      .map((f) => f.replace(/\.json$/, ""))
+      .filter((type) => type !== "de.telco.test.ping");
+    expect(catalogue.filter((type) => !EVENTS[type])).toEqual([]);
   });
 });
 
@@ -467,7 +466,7 @@ it("opens subscription usage for the selected month with exact units and the ass
   });
   open("/anschluesse/s1/nutzung?monat=2026-10");
   expect(await screen.findByText("9.007.199.254.740.993")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Rechnung öffnen" })).toHaveAttribute("href", "/rechnungen/b1");
+  expect(screen.getByRole("link", { name: "Abrechnung öffnen" })).toHaveAttribute("href", "/abrechnungen/b1");
   expect(seen).toContain("/api/billd/subscriptions/s1/usage?period=2026-10");
   expect(screen.getByLabelText("Nutzungsmonat")).toHaveValue("2026-10");
 });
@@ -500,25 +499,6 @@ it("keeps the server month when paging and starts a fresh list when the month ch
   expect(screen.queryByText("second-source")).toBeNull();
 });
 
-it("submits bank XML and lets finance inspect older unapplied receipts", async () => {
-  const row = { bank_ref: "B-2", booked_on: "2026-11-04", amount: "20.00", reason: "unknown-reference" };
-  const seen = serve({
-    "/api/accountingd/payment-review": { items: [row], next: "2" },
-    "/api/accountingd/payment-review?before=2": { items: [{ ...row, bank_ref: "B-1" }], next: null },
-    "/api/accountingd/bank-imports": { matched: 0, review: 0, duplicates: 1, skipped: 0 },
-  });
-  open("/zahlungen");
-  await userEvent.click(await screen.findByRole("button", { name: "Weitere Eingänge laden" }));
-  expect(await screen.findByText("B-1")).toBeVisible();
-  const submit = screen.getByRole("button", { name: "Zahlungen abgleichen" });
-  expect(submit).toBeDisabled();
-  const file = new File(["<Document/>"], "statement.xml", { type: "application/xml" });
-  await userEvent.upload(screen.getByLabelText(/Kontoauszug/), file);
-  await userEvent.click(submit);
-  expect(await screen.findByText(/Bereits importiert: 1/)).toBeVisible();
-  expect(seen).toContain("/api/accountingd/bank-imports");
-});
-
 describe("Kunde löschen", () => {
   const A = "a1";
   const C = "c1";
@@ -539,11 +519,9 @@ describe("Kunde löschen", () => {
       id: A,
       number: "KD-000001",
       customer_id: C,
-      payment_terms_days: 14,
       invoice_email: null,
-      payment_method: "transfer",
-      mandate_reference: null,
-      iban: null,
+      vat_id: null,
+      buyer_reference: null,
     },
     [`/api/contractd/customers/${C}`]: customer,
     [`/api/contractd/billing-accounts/${A}/contracts`]: [],

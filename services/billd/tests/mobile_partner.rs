@@ -1,4 +1,4 @@
-//! A split network session resolves to two scoped partner records and one sealed invoice.
+//! A split network session resolves to two scoped partner records and one sealed bill.
 mod common;
 
 use rutmf::api::{Auth, Query, ReqwestTransport, tmf635::ProductUsageClient};
@@ -34,10 +34,6 @@ async fn split_session_survives_retry_and_scoped_partner_reconciliation() {
         (
             Role::UsageReader(account.parse().unwrap()),
             "partner-key-first",
-        ),
-        (
-            Role::BillReader(account.parse().unwrap()),
-            "bill-partner-key",
         ),
         (Role::UsageReader(foreign), "partner-key-other"),
     ]
@@ -178,7 +174,7 @@ async fn verify_rated_usage(
         .await;
     assert!(s.is_success());
     assert_eq!(bill["billing_account_id"], account);
-    let statement = &bill["content"]["document"]["data_volumes"][0];
+    let statement = &bill["content"]["data_volumes"][0];
     assert_eq!(statement["used_bytes"], "26000000000");
     assert_eq!(statement["agreed_bytes"], "25000000000");
     assert!(
@@ -307,23 +303,11 @@ async fn late_and_excluded(c: &common::Ctx, original: &Value, account: &str) {
 }
 
 async fn verify_distinct_grants(host: &str) {
-    let http = reqwest::Client::new();
-    for (role, path) in [
-        (
-            "bill-partner-key",
-            "/tmf-api/productUsageManagement/v5/productUsage",
-        ),
-        (
-            "partner-key-first",
-            "/tmf-api/customerBillManagement/v5/customerBill",
-        ),
-    ] {
-        let response = http
-            .get(format!("{host}{path}"))
-            .bearer_auth(role)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
-    }
+    let response = reqwest::Client::new()
+        .get(format!("{host}/holds"))
+        .bearer_auth("partner-key-first")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
 }

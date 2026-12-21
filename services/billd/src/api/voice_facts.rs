@@ -58,12 +58,11 @@ pub(super) async fn dispatch(
     Id(bill): Id,
     Body(proof): Body<Dispatch>,
 ) -> Result<StatusCode, Problem> {
-    let sealed: Date =
-        sqlx::query_scalar("SELECT sealed_on FROM bills WHERE id=$1 AND kind<>'credit-note'")
-            .bind(bill)
-            .fetch_optional(&s.pool)
-            .await?
-            .ok_or_else(|| Problem::not_found("Rechnung"))?;
+    let sealed: Date = sqlx::query_scalar("SELECT sealed_on FROM bills WHERE id=$1")
+        .bind(bill)
+        .fetch_optional(&s.pool)
+        .await?
+        .ok_or_else(|| Problem::not_found("Rechnung"))?;
     if proof.dispatched_on < sealed
         || proof.dispatched_on > s.today()
         || !(1..=256).contains(&proof.reference.len())
@@ -99,8 +98,8 @@ pub(super) async fn dispatch(
 // Read the invoice, dispute status and exact shares in a single PostgreSQL snapshot.
 // Lookup restricts both the invoice set and its returned usage to the supplied IDs.
 const FACTS:&str="WITH selected AS (
-    SELECT b.id,b.number,b.billing_account_id,b.prices,b.period FROM bills b WHERE b.kind<>'credit-note'
-    AND (b.id=$1 OR ($1 IS NULL AND b.id IN (SELECT bill_id FROM usage WHERE usage_id=ANY($2))))
+    SELECT b.id,b.number,b.billing_account_id,b.prices,b.period FROM bills b
+    WHERE (b.id=$1 OR ($1 IS NULL AND b.id IN (SELECT bill_id FROM usage WHERE usage_id=ANY($2))))
 )
 SELECT jsonb_build_object('id',b.id,'number',b.number,'account',b.billing_account_id,'prices',b.prices,'period',b.period,
     'dispatched_on',d.dispatched_on,'records',COALESCE((

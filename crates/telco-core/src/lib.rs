@@ -85,6 +85,6 @@ mod site_doctests {
     struct Contracts;
     #[doc = include_str!("../../../site/content/docs/billing.md")]
     struct Billing;
-    #[doc = include_str!("../../../site/content/docs/documents.md")]
-    struct Documents;
+    #[doc = include_str!("../../../site/content/docs/letters.md")]
+    struct Letters;
 }

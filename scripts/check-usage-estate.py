@@ -49,7 +49,7 @@ def journey(compose, env):
 
     customer = create("/customers", name="Erika Beispiel", street="Testweg 1",
                       postcode="12345", city="Berlin", consumer=True, salutation="sie")["id"]
-    account = create("/billing-accounts", customer=customer, invoice_email="test@example.org")["id"]
+    account = create("/billing-accounts", customer=customer)["id"]
     contract = create("/contracts", customer=customer, billing_account=account, start="2026-10-01",
                       initial_months=24, notice_months=1, renews=True, summary_before_conclusion=False)["id"]
     create(f"/contracts/{contract}/approval", approved_on="2026-10-03")

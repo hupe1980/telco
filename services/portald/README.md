@@ -7,7 +7,7 @@ For a managed outage listed in the subscription's `outages`, fetch
 empty JSON object with `PUT` to the same URL plus `/claims/{request}`, using
 a UUID for the request. Reuse the UUID after a lost reply. GET that claim URL to retrieve its original
 channel, date and timestamp. A GET on the parent case returns its current
-assessment and journal status.
+assessment and whether the credit was handed over.
 
 | Setting | Purpose |
 |---|---|

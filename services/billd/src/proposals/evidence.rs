@@ -1,4 +1,5 @@
-use super::{Action, AppState, Problem, invalid, payment, stale, unavailable};
+use super::{Action, AppState, Problem, invalid, stale, unavailable};
+use crate::handoff::alone;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -19,27 +20,26 @@ pub(super) async fn read(
             if *line < 0 || *amount_cents <= 0 {
                 return Err(invalid());
             }
-            let (sha,label,limit):(String,String,i64)=sqlx::query_as("SELECT sha256,l->>'label',round((l->>'amount')::numeric * CASE prices WHEN 'gross' THEN 1 ELSE 1+(l->>'rate')::numeric/100 END * 100)::bigint FROM bills b CROSS JOIN LATERAL (SELECT content->'totals'->'lines'->$3::int AS l) x WHERE id=$1 AND billing_account_id=$2 AND kind!='credit-note' AND l IS NOT NULL AND NOT EXISTS(SELECT FROM bills r WHERE r.cites=b.id)")
-                .bind(bill).bind(account).bind(line).fetch_optional(&mut *c).await?.ok_or_else(||Problem::not_found("Rechnungsposition"))?;
-            let basis = crate::ledger::credit_basis(payment(s)?, *bill)
-                .await
-                .map_err(|_| unavailable())?;
-            if basis["account"] != json!(account) {
-                return Err(stale());
-            }
-            let due = basis["due_cents"].as_i64().ok_or_else(unavailable)?;
-            let remaining = limit
-                .checked_sub(
-                    basis["credited_lines"][line.to_string()]
-                        .as_i64()
-                        .unwrap_or(0),
-                )
+            let (sha, label, price): (String, String, i64) = sqlx::query_as(
+                "SELECT sha256,l->>'label',round((l->>'amount')::numeric * CASE prices WHEN 'gross' THEN 1 ELSE 1+(l->>'rate')::numeric/100 END * 100)::bigint
+                 FROM bills CROSS JOIN LATERAL (SELECT content->'totals'->'lines'->$3::int AS l) x
+                 WHERE id=$1 AND billing_account_id=$2 AND l IS NOT NULL",
+            )
+            .bind(bill)
+            .bind(account)
+            .bind(line)
+            .fetch_optional(&mut *c)
+            .await?
+            .ok_or_else(|| Problem::not_found("Rechnungsposition"))?;
+            let left = alone::creditable(c, account, *bill, *line)
+                .await?
+                .and_then(|l| l.cents())
                 .ok_or_else(stale)?;
-            if *amount_cents > due.min(remaining) {
+            if *amount_cents > left {
                 return Err(stale());
             }
             Ok(
-                json!({"bill":bill,"sha256":sha,"line":line,"label":label,"line_cents":limit,"remaining_line_cents":remaining,"due_cents":due,"amount_cents":amount_cents}),
+                json!({"bill":bill,"sha256":sha,"line":line,"label":label,"line_cents":price,"remaining_line_cents":left,"amount_cents":amount_cents}),
             )
         }
         Action::PlanSwitch {

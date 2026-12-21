@@ -1,6 +1,6 @@
 {
   "format": "telco.bill-replay.v1",
-  "number": "RE-2026-000002",
+  "number": "UE-2026-000002",
   "sealed_on": "2026-11-01",
   "facts": {
     "period": "2026-11",

@@ -1,5 +1,5 @@
--- Select the pair and its availability in one database snapshot. A missing or
--- cancelled previous month never falls through to an older invoice. The causes of
+-- Select the pair and its availability in one database snapshot. A missing
+-- previous month never falls through to an older one. The causes of
 -- the changes come from both bills' explanations, in Rust.
 WITH current_bill AS (
     SELECT * FROM bills WHERE id = $1
@@ -8,15 +8,13 @@ WITH current_bill AS (
            p.id AS prior_id, p.number AS prior_number, p.sha256 AS prior_hash,
            p.net AS prior_net, p.vat AS prior_vat, p.gross AS prior_gross, p.content AS prior_content,
            CASE
-             WHEN b.kind = 'credit-note' OR EXISTS (SELECT FROM bills n WHERE n.cites = b.id) THEN 'cancelled'
              WHEN p.id IS NULL THEN 'first'
-             WHEN EXISTS (SELECT FROM bills n WHERE n.cites = p.id) THEN 'cancelled'
              WHEN p.prices <> b.prices THEN 'basis'
              WHEN NOT EXISTS (SELECT FROM available_bill_replays r WHERE r.bill_id=b.id)
                OR NOT EXISTS (SELECT FROM available_bill_replays r WHERE r.bill_id=p.id) THEN 'retention'
            END AS refusal
     FROM current_bill b LEFT JOIN bills p ON p.billing_account_id=b.billing_account_id
-      AND p.period=(b.period-interval '1 month')::date AND p.kind <> 'credit-note'
+      AND p.period=(b.period-interval '1 month')::date
 ), lines AS (
     SELECT side.previous, line->>'kind' AS kind, line->>'item' AS item,
            line->>'label' AS label, (line->>'amount')::numeric AS amount,

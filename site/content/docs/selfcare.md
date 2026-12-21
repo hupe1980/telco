@@ -1,18 +1,16 @@
 +++
 title = "Host the fibre customer portal"
-description = "Embed accessible account components, let customers check a sealed invoice and provide a public cancellation form with a durable receipt."
+description = "Embed accessible account components, let customers check a closed month and provide a public cancellation form with a durable receipt."
 weight = 94
 [extra]
 topic = "Operate the services"
 +++
 
-Customers open their expected bill, inspect the dates behind a charge, check the sealed invoice, object to a single line and follow appointments, disruptions and switching progress per connection. The five web components run together or inside an existing customer website; your own application uses the same headless API. [Customer portal API](@/docs/portal-api.md)
-
-Under **Störung und Entschädigung**, open the incident to see its current status. Select an intake or look up the UUID on a saved **Eingangsbeleg**. The downloadable text identifies the selected receipt, its channel and the original Berlin time. [Outage claims and receipts](@/docs/service-status.md#resolve-a-total-fibre-outage)
+The customer portal is five native web components on portald that you host on your own customer website. Customers open their expected bill, inspect the dates behind a charge, check a closed month, object to a single line and follow appointments, disruptions and switching per connection; your own app can use the same headless API instead. [Customer portal API](@/docs/portal-api.md)
 
 ## Try a seeded fibre account
 
-Start the local estate with `just demo`. In the Desk, open a fibre customer under **Konto** and copy the billing-account UUID. Use a test account that has a sealed invoice.
+Start the local estate with `just demo`. In the Desk, open a fibre customer under **Konto** and copy the billing-account UUID. Use a test account that has a closed month.
 
 ```sh
 export TELCO_SELFCARE_ACCOUNT="replace-with-the-billing-account-uuid"
@@ -23,12 +21,13 @@ just selfcare
 
 Open `http://127.0.0.1:9407`, choose **Anmelden**, and enter the value of `TELCO_SELFCARE_PASSWORD`. The service credential stays between the sign-in adapter and the services. Use the same three variables to restart the local example. Only the selected account is available through this sign-in. [See the signed-in portal at 320 pixels](../../screenshots/selfcare-phone.png).
 
-1. Open a sealed invoice in **Meine Rechnungen**. Open the accessible HTML invoice or save the original PDF. Compare it with the English and Leichte Sprache readings. Each reading uses the same amounts, due date and line identities.
-2. The QR on the HTML invoice or printed PDF opens that invoice after sign-in. Select **Rechnung nachrechnen** to obtain a time-limited verification link. Anyone with that link can see its masked evidence. Open it to compare the sealed lines with the recalculation. The server provides the result without JavaScript. For price books the operator publishes in full, the recipient can also run the calculation locally. Revoke the link from the invoice when sharing ends.
-3. Select **Position beanstanden** on the relevant line. Save the receipt. **Mein Postfach** keeps the objection with the invoice reference and the operator's answer. The plan comparison is a preview and leaves the subscription unchanged.
-4. Under **Anschluss & Termine**, distinguish an estimated entitlement from an approved or posted credit. A selective block shows as requested until the network confirms the change. The dates and next step come from the service that received the operator's facts.
+1. Open a month in **Meine Abrechnungen**. Compare it with the English and Leichte Sprache readings. Each reading uses the same amounts and line identities.
+2. Select **Abrechnung nachrechnen** to obtain a time-limited verification link. Anyone with that link can see its masked evidence. Open it to compare the closed month's lines with the recalculation. The server provides the result without JavaScript. For price books the operator publishes in full, the recipient can also run the calculation locally. Revoke the link from the month when sharing ends.
+3. Select **Position beanstanden** on the relevant line. Save the receipt. **Mein Postfach** keeps the objection with the number of the month and the operator's answer. The plan comparison is a preview and leaves the subscription unchanged.
+4. Under **Anschluss & Termine**, distinguish an estimated entitlement from an approved credit and one the account system has taken. A selective block shows as requested until the network confirms the change. The dates and next step come from the service that received the operator's facts.
+5. Under **Störung und Entschädigung**, open the incident to see its status. Select an intake or look up the UUID on a saved **Eingangsbeleg**; the downloadable text names the receipt, its channel and the original Berlin time. [Outage claims and receipts](@/docs/service-status.md#resolve-a-total-fibre-outage)
 
-On a sealed invoice choose **Einzelverbindungsnachweis anzeigen** to see eligible calls or save the separate PDF. [Itemised calls](@/docs/voice-itemisation.md)
+On a closed month choose **Einzelverbindungsnachweis anzeigen** to see eligible calls or save the separate PDF. [Itemised calls](@/docs/voice-itemisation.md)
 
 ## Public cancellation and confirmation
 
@@ -43,15 +42,17 @@ docker compose -f compose.yaml -f deploy/selfcare/compose.yaml exec mailbox \
   cat "/home/node/outbox/$DECLARATION_ID.json"
 ```
 
+The invoice comes from [the account system](@/docs/account-system.md), and each month says so. Link to that system's customer page from yours.
+
 ## Connect an existing customer website
 
-Serve the files in `web/selfcare/public` from the customer origin. Load the stylesheet and module once. Include the components that belong on the page. Keep the public cancellation link outside regions that require sign-in.
+Serve the files in `web/selfcare/public` from the customer origin, all in one folder: `selfcare.css` loads the shared design from `stack.css`, and states take their icons from `icons.svg`. Load the stylesheet and module once. Your page keeps its own type and colours; set `--accent` and `--text-on-accent` for your brand, and `data-theme="light"` on `<html>` if your site has no dark mode. Include the components that belong on the page. Keep the public cancellation link outside regions that require sign-in.
 
 ```html
 <link rel="stylesheet" href="/selfcare.css">
 <script type="module" src="/selfcare.js"></script>
 <telco-session></telco-session>
-<h2>Meine Rechnungen</h2>
+<h2>Meine Abrechnungen</h2>
 <telco-bills></telco-bills>
 <h2>Mein Anschluss</h2>
 <telco-service></telco-service>
@@ -76,4 +77,4 @@ The development password adapter is for the loopback example. Use the operator's
 
 ## Accessibility and rollout
 
-Run `just selfcare-check` for the browser and edge checks. Before rollout, test keyboard and screen-reader use in the host page (sign-in, reading an invoice, an objection, the attachment, cancelling without JavaScript) and review the Leichte Sprache reading with intended readers. [BFSGV § 12](https://www.gesetze-im-internet.de/bfsgv/__12.html)
+Run `just selfcare-check` for the browser and edge checks. Before rollout, test keyboard and screen-reader use in the host page (sign-in, reading a closed month, an objection, the attachment, cancelling without JavaScript) and review the Leichte Sprache reading with intended readers. [BFSGV § 12](https://www.gesetze-im-internet.de/bfsgv/__12.html)

@@ -2,7 +2,7 @@
   "$id": "https://hupe1980.github.io/telco/schemas/events/v1/de.telco.bill.held.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "de.telco.bill.held",
-  "description": "A bill could not be sealed: the refusal code, the failed e-invoice rules, and the one field that fixes it.",
+  "description": "A month could not be closed: the refusal code and the one field that fixes it.",
   "type": "object",
   "properties": {
     "billing_account": {
@@ -11,7 +11,7 @@
       "format": "uuid"
     },
     "code": {
-      "description": "The refusal code (`bill.einvoice-invalid`).",
+      "description": "The refusal code (`prepaid.pending`).",
       "type": "string"
     },
     "fix": {
@@ -28,21 +28,13 @@
     "period": {
       "description": "The month, `YYYY-MM`.",
       "type": "string"
-    },
-    "rules": {
-      "description": "The failed EN 16931 / XRechnung rule ids, for an e-invoice.",
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     }
   },
   "additionalProperties": false,
   "required": [
     "billing_account",
     "period",
-    "code",
-    "rules"
+    "code"
   ],
   "$defs": {
     "Fix": {
@@ -50,7 +42,7 @@
       "type": "object",
       "properties": {
         "field": {
-          "description": "The field (`invoice_email`, `buyer_reference`, `book_version`).",
+          "description": "The field (`usage`, `book_version`).",
           "type": "string"
         },
         "operation": {

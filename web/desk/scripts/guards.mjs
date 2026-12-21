@@ -50,8 +50,8 @@ const stub = (name) =>
       res.writeHead(200, { "content-type": "application/json" }).end("{}");
     }).listen(0, "127.0.0.1", () => ok(s));
   });
-const [c, b, a, charging, usage, drafter] = await Promise.all(
-  ["contractd", "billd", "accountingd", "chargingd", "usaged", "agentd"].map(stub),
+const [c, b, charging, usage, drafter] = await Promise.all(
+  ["contractd", "billd", "chargingd", "usaged", "agentd"].map(stub),
 );
 process.env.AGENTD_URL = `http://127.0.0.1:${drafter.address().port}`;
 process.env.AGENTD_TOKEN = "drafter-guard-canary";
@@ -62,7 +62,6 @@ process.env.TELCO_DESK_OPERATOR_TOKEN = "operator-guard-canary";
 process.env.TELCO_DESK_REVIEWER_TOKEN = "review-guard-canary";
 process.env.TELCO_CONTRACTD = `http://127.0.0.1:${c.address().port}`;
 process.env.TELCO_BILLD = `http://127.0.0.1:${b.address().port}`;
-process.env.TELCO_ACCOUNTING_URL = `http://127.0.0.1:${a.address().port}`;
 const { preview } = await import("vite");
 const server = await preview({
   root: here,
@@ -78,25 +77,17 @@ try {
     "/api/billd/voice-invoice-facts/lookup",
     "/api/chargingd/nchf-convergedcharging/v3/chargingdata",
     "/api/chargingd/charging-bindings/id",
-    "/api/accountingd/prepaid/online-postings",
-    "/api/accountingd/prepaid/online-budget",
     "/api/billd/online-charging/entitlements",
     "/api/billd/online-charging/reports/id",
-    "/api/accountingd/agent-credits",
-    "/api/accountingd/agent-credit-basis/id",
     "/api/contractd/agent-plan-changes",
-    "/api/accountingd/prepaid/wallets/id/agent-evidence",
+    "/api/chargingd/prepaid/wallets/0a/agent-evidence",
     "/api/billd/agent/dispatches/id/ack",
     "/api/billd/agent/mcp",
-    "/api/accountingd/bookings",
-    "/api/accountingd/prepaid/charges",
-    "/api/accountingd/prepaid/wallets",
-    "/api/accountingd/prepaid/proposals/proposal-id/ack",
-    "/api/accountingd/prepaid/proposals/proposal-id/ack/",
-    "/api/accountingd/prepaid/proposals/?after=next",
-    "/api/accountingd/appointment-credits",
-    "/api/accountingd/outage-credits",
-    "/api/accountingd/outage-credits/case",
+    "/api/chargingd/prepaid/charges",
+    "/api/chargingd/prepaid/wallets",
+    "/api/chargingd/prepaid/top-ups/x",
+    "/api/chargingd/prepaid/proposals/proposal-id/ack",
+    "/api/contractd/appointment-cases/case/award",
     "/api/contractd/outage-cases/case/award",
     "/api/contractd/outage-claims/01234567-89ab-cdef-0123-456789abcdef",
     "/api/contractd/selfcare/subscriptions/sub/outages/case/claims/key",
@@ -111,21 +102,18 @@ try {
   }
   for (const [path, method] of [
     ["/api/usaged/voice-batches/abcd", "PUT"],
-    [
-      "/api/accountingd/finance/exports?month=2026-11&journal=telco.local%2Fbooks&adviser=12345&client=1234",
-      "GET",
-    ],
-    ["/api/accountingd/finance/exports/preview?month=2026-11", "GET"],
+    ["/api/billd/compensations/0a", "GET"],
     ["/api/billd/invoice-dispatches?seal_month=2026-11", "GET"],
     ["/api/billd/invoice-dispatches?seal_month=2026-11", "HEAD"],
-    ["/api/billd/finance-close/2026-11", "GET"],
     ["/api/chargingd/charging-sessions", "PUT"],
     ["/api/agentd/private", "GET"],
     ["/api/agentd/drafts/01234567-89ab-cdef-0123-456789abcdef/0", "GET"],
     ["/api/agentd/drafts/01234567-89ab-cdef-0123-456789abcdef/1", "POST"],
     ["/api/chargingd/charging-bindings/id", "PUT"],
-    ["/api/accountingd/prepaid/proposals", "GET"],
-    ["/api/accountingd/prepaid/proposals/receipt/ack/", "PUT"],
+    ["/api/chargingd/prepaid/proposals", "GET"],
+    ["/api/chargingd/prepaid/settlements", "GET"],
+    ["/api/chargingd/prepaid/settlements/0a", "PUT"],
+    ["/api/chargingd/prepaid/wallets/0a/agent-evidence", "GET"],
   ]) {
     const response = await fetch(base + path, { method });
     must(response.status >= 400, `the edge answered ${method} ${path} with ${response.status}`);
@@ -163,6 +151,14 @@ try {
   must(
     seen.at(-1)?.name === "chargingd" && seen.at(-1)?.auth === `Bearer ${canary}`,
     "Desk session read uses the operator credential",
+  );
+  await fetch(`${base}/api/chargingd/prepaid/top-ups`, {
+    method: "POST",
+    headers: { cookie: "private=test" },
+  });
+  must(
+    seen.at(-1)?.url === "/prepaid/top-ups" && !seen.at(-1)?.cookie,
+    "a clerk can enter a top-up through the edge",
   );
   await fetch(`${base}/api/usaged/voice-batches`, { headers: { cookie: "private=test" } });
   must(seen.at(-1)?.name === "usaged" && !seen.at(-1)?.cookie, "redacted receipts use the usage service");
@@ -213,7 +209,6 @@ try {
   await server.close();
   c.close();
   b.close();
-  a.close();
   usage.close();
   drafter.close();
   charging.close();
@@ -241,11 +236,14 @@ must(
   /host:\s*"127\.0\.0\.1"[\s\S]*preview:\s*{[\s\S]*host:\s*"127\.0\.0\.1"/.test(vite),
   "the dev edge must listen on 127.0.0.1",
 );
-must(
-  caddy.includes("/api/accountingd/prepaid/proposals /api/accountingd/prepaid/proposals/*"),
-  "Caddy must refuse the prepaid OSS queue and acknowledgements",
-);
-must(vite.includes("(inbox|mcp|bookings)"), "vite.config.ts must refuse /inbox and /mcp");
+for (const route of [
+  "charging-metrics|charging-sessions",
+  "wallets",
+  "top-ups|reversals|shortfall-resolutions|caps",
+]) {
+  must(vite.includes(route) && caddy.includes(route), `both edges must name chargingd's ${route}`);
+}
+must(vite.includes("(inbox|mcp)"), "vite.config.ts must refuse /inbox and /mcp");
 must(/@never\s+path_regexp[^\n]*\(inbox\|mcp\)/.test(caddy), "Caddyfile must refuse /inbox and /mcp");
 must(
   /header_up\s+Authorization\s+"Bearer \{env\.TELCO_TOKEN\}"/.test(caddy),

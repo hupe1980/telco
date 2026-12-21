@@ -46,7 +46,7 @@ it("opens an actionable queue item and requires the displayed revision for the n
     }),
   );
   await userEvent.click(screen.getByRole("button", { name: /Gutschrift über 20,00.*freigeben/ }));
-  expect(await screen.findByText("Die Buchungsbestätigung steht aus.")).toBeVisible();
+  expect(await screen.findByText("Das Kontosystem hat die Gutschrift noch nicht angenommen.")).toBeVisible();
   expect(reads).toEqual([{ expected_revision: 4 }]);
   expect(seen).toContain(path);
   expect(screen.queryByRole("button", { name: /Gutschrift über/ })).toBeNull();

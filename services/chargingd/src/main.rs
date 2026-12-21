@@ -50,12 +50,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             vars.get("TELCO_PRICEBOOKS")
                 .map_or("pricebooks", String::as_str),
         ))?),
-        accounting_url: peer(
-            &vars,
-            "TELCO_ACCOUNTING_URL",
-            "http://127.0.0.1:9404",
-            c.environment,
-        )?,
         billd_url: peer(
             &vars,
             "TELCO_BILLD_URL",
@@ -76,6 +70,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             interval.tick().await;
             if let Err(e) = chargingd::sweep(&worker).await {
                 tracing::warn!(code = e.code(), "charging maintenance pending");
+            }
+            if let Err(e) = chargingd::rollover(&worker).await {
+                tracing::warn!(code = e.code(), "monthly limits pending");
             }
         }
     });

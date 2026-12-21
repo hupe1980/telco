@@ -25,13 +25,13 @@ export function Preisbuecher() {
             key={b.reference}
             to="/preisbuch/$ref"
             params={{ ref: b.reference }}
-            className="min-w-0 rounded-2xl border border-line bg-paper p-4 hover:border-accent"
+            className="min-w-0 rounded-panel border border-separator bg-surface p-4 hover:border-accent"
           >
             <p className="font-semibold">{b.id}</p>
-            <p className="text-sm text-muted">
+            <p className="text-body text-text-2">
               Version {b.version} · {b.prices === "gross" ? "Bruttopreise" : "Nettopreise"}
             </p>
-            <p className="mt-2 truncate font-mono text-xs text-muted">{b.hash}</p>
+            <p className="mt-2 truncate num text-callout text-text-2">{b.hash}</p>
           </Link>
         ))}
       </div>
@@ -64,9 +64,9 @@ function Diff({ old, next }: { old: string; next: string }) {
         {d.plans_removed.length > 0 && ` Entfällt: ${d.plans_removed.join(", ")}.`}
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <caption className="sr-only">Fälle mit altem und neuem Betrag</caption>
-          <thead className="text-left text-xs text-muted">
+          <thead className="text-left text-callout text-text-2">
             <tr>
               <th scope="col" className="py-1 font-normal">
                 Fall
@@ -86,16 +86,14 @@ function Diff({ old, next }: { old: string; next: string }) {
             {d.cases.map((c) => {
               const delta = c.delta === null ? null : Number(c.delta);
               return (
-                <tr key={`${c.name}-${c.plan}-${c.period}`} className="border-t border-line">
+                <tr key={`${c.name}-${c.plan}-${c.period}`} className="border-t border-separator">
                   <td className="py-2">
                     {c.name}
-                    <span className="block text-xs text-muted">{c.plan}</span>
+                    <span className="block text-callout text-text-2">{c.plan}</span>
                   </td>
                   <td className="py-2 text-right tabular-nums">{outcome(c.old)}</td>
                   <td className="py-2 text-right tabular-nums">{outcome(c.new)}</td>
-                  <td
-                    className={`py-2 text-right font-medium tabular-nums ${delta && delta > 0 ? "text-warn" : delta && delta < 0 ? "text-ok" : "text-muted"}`}
-                  >
+                  <td className={`py-2 text-right font-semibold tabular-nums ${delta ? "" : "text-text-2"}`}>
                     {delta === null ? "—" : `${delta > 0 ? "+" : ""}${eur(delta)}`}
                   </td>
                 </tr>
@@ -134,7 +132,7 @@ export function Preisbuch() {
   const siblings = (books.data ?? []).filter((l) => self && l.id === self.id && l.reference !== ref);
   const failed = b.tests.filter((t) => !t.passed).length;
   return (
-    <Page title={b.reference} lead={<span className="font-mono text-xs">{b.hash}</span>}>
+    <Page title={b.reference} lead={<span className="num text-callout">{b.hash}</span>}>
       {siblings.length > 0 && (
         <Card title="Vergleichen" aside="was die neue Version mit den Rechnungen macht">
           <div className="mb-3 flex flex-wrap gap-2">
@@ -145,7 +143,7 @@ export function Preisbuch() {
                 onClick={() =>
                   void navigate({ to: "/preisbuch/$ref", params: { ref }, search: { gegen: s.reference } })
                 }
-                className={`rounded-full border px-3 py-1 text-sm ${gegen === s.reference ? "border-accent bg-accent-soft text-accent" : "border-line hover:border-accent"}`}
+                className={`rounded-control border px-3 py-1 text-body ${gegen === s.reference ? "border-accent bg-fill-strong text-accent" : "border-separator hover:border-accent"}`}
               >
                 gegen {s.version}
               </button>
@@ -156,12 +154,12 @@ export function Preisbuch() {
       )}
       <div className="grid gap-4 md:grid-cols-2">
         <Card title="Tarife" aside="regulärer Monat, brutto">
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-separator">
             {b.plans.map((p) => (
               <li key={p.id} className="flex items-baseline justify-between gap-3 py-2">
                 <span>
                   {p.name}
-                  <span className="block font-mono text-xs text-muted">{p.id}</span>
+                  <span className="block num text-callout text-text-2">{p.id}</span>
                 </span>
                 <span className="font-semibold tabular-nums">{eur(p.regular_month)}</span>
               </li>
@@ -170,24 +168,25 @@ export function Preisbuch() {
         </Card>
         <Card
           title="Goldene Tests"
-          aside={failed === 0 ? <Badge tone="ok">alle grün</Badge> : <Badge tone="warn">{failed} rot</Badge>}
+          aside={
+            failed === 0 ? <Badge tone="done">alle grün</Badge> : <Badge tone="critical">{failed} rot</Badge>
+          }
         >
           {b.tests.length === 0 && <Empty>Keine Tests — das Buch ist unbewiesen.</Empty>}
           <ul className="grid gap-1">
             {b.tests.map((t) => (
-              <li key={t.name} className="text-sm">
-                <span aria-hidden="true" className={t.passed ? "text-ok" : "text-warn"}>
-                  {t.passed ? "✓" : "✗"}
-                </span>{" "}
+              <li key={t.name} className="text-body">
+                <Badge tone={t.passed ? "done" : "critical"}>
+                  {t.passed ? "bestanden" : "fehlgeschlagen"}
+                </Badge>{" "}
                 {t.name}
-                <span className="sr-only">{t.passed ? " bestanden" : " fehlgeschlagen"}</span>
                 {t.diffs.length > 0 && (
                   <details className="pl-5">
-                    <summary className="cursor-pointer text-xs text-warn">
+                    <summary className="cursor-pointer text-callout text-critical">
                       {t.diffs.length} {t.diffs.length === 1 ? "Abweichung" : "Abweichungen"}
                     </summary>
                     {t.diffs.map((d) => (
-                      <span key={d} className="block font-mono text-xs text-warn">
+                      <span key={d} className="block num text-callout">
                         {d}
                       </span>
                     ))}

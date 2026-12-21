@@ -1,6 +1,6 @@
 +++
 title = "Contract law"
-description = "End of term, last day to cancel, termination dates, renewal and the bill's contract block — computed from the terms, each naming the rule that decided."
+description = "Compute end of term, last day to cancel, termination date, renewal and the invoice's contract block from German contract terms, each naming its rule."
 weight = 85
 
 [extra]
@@ -64,11 +64,12 @@ let t = termination(&terms, date!(2028 - 08 - 15), Some(date!(2028 - 12 - 31)));
 assert!(t.requested_later);
 ```
 
-## The bill's contract block (TK-TransparenzV § 4)
+## The invoice's contract block (TK-TransparenzV § 4)
 
-Every consumer bill must state the contract start, the current end of the minimum term,
+Every consumer invoice must state the contract start, the current end of the minimum term,
 the notice period and the last day a termination must arrive. `transparency(&terms, on, salutation)`
-returns those fields and the German lines, ready for the bill. Contracts with an initial
+returns those fields and the German lines; billd hands them to the account system in the
+contract's invoice section. Contracts with an initial
 term of one month or less carry no block.
 
 ```rust

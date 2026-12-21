@@ -1,27 +1,27 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import type { components } from "../api/accountingd.gen";
-import { accountingd, ok } from "../api/client";
+import type { components } from "../api/chargingd.gen";
+import { chargingd, ok } from "../api/client";
 import { date, eur } from "../lib/format";
 import { Button, Field, Problem } from "../ui/bits";
 
 type Wallet = components["schemas"]["PrepaidWallet"];
 
 export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh: () => Promise<void> }) {
-  const [receipt, setReceipt] = useState("");
+  const [payment, setPayment] = useState("");
   const [reason, setReason] = useState("");
   const [resolution, setResolution] = useState("");
   const base = { account: wallet.account, date: wallet.business_date };
   const reverse = useMutation({
     mutationFn: () =>
       ok(
-        "accountingd",
-        accountingd.POST("/prepaid/reversals", {
-          body: { ...base, receipt: receipt.trim(), reason: reason.trim() },
+        "chargingd",
+        chargingd.POST("/prepaid/reversals", {
+          body: { ...base, payment: payment.trim(), reason: reason.trim() },
         }),
       ),
     onSuccess: async () => {
-      setReceipt("");
+      setPayment("");
       setReason("");
       await refresh();
     },
@@ -29,8 +29,8 @@ export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh
   const close = useMutation({
     mutationFn: () =>
       ok(
-        "accountingd",
-        accountingd.POST("/prepaid/shortfall-resolutions", {
+        "chargingd",
+        chargingd.POST("/prepaid/shortfall-resolutions", {
           body: {
             ...base,
             id: wallet.shortfall_review ?? "",
@@ -50,14 +50,15 @@ export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh
         <summary className="cursor-pointer text-accent">Aufladung zurückbuchen</summary>
         <div className="mt-3 grid gap-3">
           <p>
-            Nur für eine bestätigte Rückbelastung. Der ursprüngliche Zahlungseingang wird vollständig
-            zurückgebucht. Reicht das Guthaben nicht aus, schlägt der Dienst eine Einschränkung vor.
+            Eine Rückgabe im Kontosystem bucht telco selbst zurück. Hier nur für eine von Hand erfasste
+            Aufladung, die zurückgegeben wurde. Sie wird vollständig vom Guthaben abgezogen. Reicht das
+            Guthaben nicht aus, schlägt der Dienst eine Einschränkung vor.
           </p>
           <Field
-            label="Beleg-ID der ursprünglichen Aufladung"
-            value={receipt}
+            label="Zahlung der ursprünglichen Aufladung"
+            value={payment}
             onChange={(v) => {
-              setReceipt(v);
+              setPayment(v);
               reverse.reset();
             }}
           />
@@ -70,7 +71,7 @@ export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh
             }}
           />
           <Button
-            isDisabled={!receipt.trim() || !reason.trim() || reverse.isPending}
+            isDisabled={!payment.trim() || !reason.trim() || reverse.isPending}
             onPress={() => reverse.mutate()}
           >
             Aufladung vollständig zurückbuchen
@@ -84,7 +85,7 @@ export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh
           <summary className="cursor-pointer text-accent">Fehlbetrag klären</summary>
           <div className="mt-3 grid gap-3">
             <p>
-              Die Buchhaltung trägt {eur(wallet.shortfall_cents / 100)}. Der Abschluss zum{" "}
+              Der Betreiber trägt {eur(wallet.shortfall_cents / 100)}. Der Abschluss zum{" "}
               {date(wallet.business_date)} beendet die Prüfung. Guthaben und Monatslimit bestimmen
               anschließend die Freigabe.
             </p>

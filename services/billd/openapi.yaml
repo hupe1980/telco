@@ -3,9 +3,10 @@ info:
   title: billd
   version: 0.1.0
   description: >-
-    Price books, usage, the open bill, sealed bills with their HTML, PDF and e-invoice,
-    Stornorechnungen and balances — billed from a projection of contract facts that arrive
-    at /inbox as signed CloudEvents and are read back from the source. Its own events
+    Price books, usage, the open month, closed months with the reason for every line, and
+    their handover to the system that issues the invoices and keeps the accounts — billed
+    from a projection of contract facts that arrive at /inbox as signed CloudEvents and are
+    read back from the source. Its own events
     (source urn:telco:billd or <TELCO_SOURCE>/billd) are on /events. Account and operator routes require bearer credentials. API descriptions and
     public tariff checks are anonymous; probes and metrics are on the operations listener. /inbox authenticates signed deliveries. Errors
     follow RFC 9457. TELCO_MCP=on enables /mcp and /agent/mcp. /clock requires a test clock.
@@ -106,6 +107,43 @@ components:
           properties:
             field: { type: string }
             operation: { type: string }
+    Handoff:
+      type: object
+      description: One handover to the system that keeps the accounts. What is sent is not shown.
+      required: [id, billing_account, customer_number, kind, reference, bill, state, blocked, attempts, reason, created_on, accepted_on, net, vat, gross, difference, lines]
+      properties:
+        id: { type: string, format: uuid }
+        billing_account: { type: string, format: uuid }
+        customer_number: { type: string }
+        kind: { type: string, enum: [holder, reference, month, prepaid, credit, compensation], description: "Who the bills go to; the payment reference of a prepaid balance; the lines of a closed month, of use the prepaid balance paid, of a reviewed credit or of a statutory compensation" }
+        reference: { type: string, description: "The month's number, guthaben/{account}/{month}/{n}, aufladung/{account}, gutschrift/{proposal}, entschaedigung/{case} or empfaenger/{account}/{version}" }
+        bill: { type: [string, 'null'], format: uuid }
+        state: { type: string, enum: [waiting, accepted, refused] }
+        blocked: { type: boolean, description: An earlier handover of the account is not accepted yet }
+        attempts: { type: integer, minimum: 0 }
+        reason: { type: [string, 'null'], maxLength: 500, description: Why the last delivery was not accepted }
+        created_on: { type: string, format: date }
+        accepted_on: { type: [string, 'null'], format: date }
+        net: { type: string, description: Exact decimal EUR amount }
+        vat: { type: string, description: Exact decimal EUR amount }
+        gross: { type: string, description: What the customer pays at the receiver }
+        difference: { type: string, description: The closed month minus gross; not zero only where a credit had already given back what a correction would }
+        lines: { type: array, items: { $ref: "#/components/schemas/HandoffLine" } }
+    HandoffLine:
+      type: object
+      required: [reference, corrects, subscription, kind, key, label, from, to, rate, prices, amount]
+      properties:
+        reference: { type: string }
+        corrects: { type: [string, 'null'], description: The line it corrects }
+        subscription: { type: string, format: uuid }
+        kind: { type: string, enum: [advance, correction, usage] }
+        key: { type: string }
+        label: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        rate: { type: string, description: VAT in percent }
+        prices: { type: string, enum: [gross, net], description: Whether the amount includes VAT }
+        amount: { type: string, description: As telco prices it and as handed over }
     SelfcareBillLine:
       type: object
       required:
@@ -153,7 +191,6 @@ components:
       - kind
       - sealed_on
       - lang
-      - due_on
       properties:
         period:
           type: string
@@ -187,11 +224,6 @@ components:
           format: date
         lang:
           type: string
-        due_on:
-          anyOf:
-          - type: string
-            format: date
-          - type: 'null'
     SelfcareBillSummary:
       type: object
       required:
@@ -236,7 +268,7 @@ components:
       - answered_on
       - read_on
       - answer
-      - remedy_bill
+      - credit
       - amount
       - currency
       - prices
@@ -274,7 +306,8 @@ components:
           anyOf:
           - type: string
           - type: 'null'
-        remedy_bill:
+        credit:
+          description: The reviewed credit that settled it
           anyOf:
           - type: string
             format: uuid
@@ -765,7 +798,7 @@ components:
           required: [kind, system, as_of]
           properties:
             kind: {const: wallet}
-            system: {const: accountingd}
+            system: {const: chargingd}
             as_of: {type: string, format: date}
     AgentEvidence:
       type: object
@@ -1161,12 +1194,6 @@ components:
               billed_units: { type: integer, minimum: 0 }
               lines: { type: array, items: { type: integer, minimum: 0 } }
               open_objection_on: { type: [string, "null"], format: date, description: Date of the earliest unresolved objection against a contributing invoice line. }
-    TmfMoney:
-      type: object
-      required: [unit, value]
-      properties:
-        unit: { const: EUR }
-        value: { type: number }
     TmfProductUsage:
       type: object
       required: ['@type', id, href, product, status, usageType, usageCharacteristic]
@@ -1181,30 +1208,6 @@ components:
           type: array
           description: Exact quantity, unit, local usageDate and customerBillId after sealing
           items: { type: object, required: [name, value], properties: { name: { type: string }, value: { type: string } } }
-    TmfCustomerBill:
-      type: object
-      required: ["@type", id, href, billNo, category, billDate, billingAccount, taxExcludedAmount, taxIncludedAmount]
-      properties:
-        "@type": { const: CustomerBill }
-        id: { type: string, format: uuid }
-        href: { type: string, format: uri-reference }
-        billNo: { type: string }
-        category: { enum: [invoice, final, credit-note] }
-        billDate: { type: string, format: date-time }
-        billingAccount:
-          type: object
-          required: ["@type", id, "@referredType"]
-          properties:
-            "@type": { const: BillingAccountRef }
-            "@referredType": { const: BillingAccount }
-            id: { type: string, format: uuid }
-        billingPeriod:
-          type: object
-          properties:
-            startDateTime: { type: string, format: date-time }
-            endDateTime: { type: string, format: date-time }
-        taxExcludedAmount: { $ref: "#/components/schemas/TmfMoney" }
-        taxIncludedAmount: { $ref: "#/components/schemas/TmfMoney" }
     Date: { type: string, format: date }
     Problem:
       type: object
@@ -1277,28 +1280,19 @@ components:
             - usage.unknown-subscription
             - bill.unknown-book
             - bill.mixed-prices
-            - bill.already-credited
-            - bill.not-creditable
-            - bill.no-einvoice
-            - bill.einvoice-invalid
-            - account.invalid-iban
-            - account.mandate-incomplete
-            - account.no-creditor-id
-            - letter.not-applicable
-            - document.issuer-invalid
-            - document.payment-invalid
+            - handoff.accepted
+            - handoff.vat-unsupported
+            - handoff.too-large
+            - handoff.incomplete
             - quote.busy
-            - render.busy
-            - render.failed
-            - ledger.unavailable
             - inbox.unauthenticated
-            - outage.credit-refused
-            - appointment.credit-refused
+            - inbox.classification
+            - inbox.conflict
             - inbox.source-unavailable
         detail: { type: string }
         rule: { type: string, description: "Legal rule id, e.g. DE-TKG-56-1-term" }
         fix: { type: string }
-        pointer: { type: string, description: "The part of the request the problem is about, as a JSON pointer (/account/iban)" }
+        pointer: { type: string, description: "The part of the request the problem is about, as a JSON pointer (/records/0/quantity)" }
     CloudEvent:
       type: object
       description: A CloudEvents 1.0 envelope; the same on the feed and on a webhook.
@@ -1323,97 +1317,6 @@ components:
         authtype: { type: string, enum: [api_key, service_account], description: "Who acted; absent on a scheduled pass's events" }
         authid: { type: string, description: "The key's or the sender's name, never a person's" }
         data: { type: object, description: "Ids, states, dates and rule ids — never a name, an address or an amount" }
-    NewCustomer:
-      type: object
-      additionalProperties: false
-      required: [name, street, postcode, city, consumer, salutation]
-      properties:
-        name: { type: string }
-        street: { type: string }
-        postcode: { type: string }
-        city: { type: string }
-        country: { type: string, pattern: "^[A-Z]{2}$" }
-        consumer: { type: boolean }
-        salutation: { type: string, enum: [sie, du] }
-    NewAccount:
-      type: object
-      additionalProperties: false
-      required: [customer]
-      properties:
-        customer: { type: string, format: uuid }
-        payment_terms_days: { type: integer, minimum: 0, maximum: 90 }
-        vat_id: { type: string }
-        buyer_reference: { type: string }
-        peppol_id: { type: string }
-        parent: { type: string, format: uuid }
-        invoice_email: { type: string, format: email, description: Where e-invoices go; XRechnung needs it }
-        payment_method: { type: string, enum: [transfer, direct-debit], default: transfer }
-        mandate_reference: { type: string, maxLength: 35, description: Required for direct-debit }
-        mandate_signed_on: { $ref: "#/components/schemas/Date" }
-        iban: { type: string, description: The debtor IBAN; required for direct-debit; answers show it masked }
-    NewContract:
-      type: object
-      additionalProperties: false
-      required: [customer, billing_account, start, initial_months, notice_months, renews, summary_before_conclusion]
-      properties:
-        customer: { type: string, format: uuid }
-        billing_account: { type: string, format: uuid }
-        start: { $ref: "#/components/schemas/Date" }
-        initial_months: { type: integer, minimum: 0, maximum: 120 }
-        notice_months: { type: integer, minimum: 0, maximum: 24 }
-        renews: { type: boolean }
-        summary_before_conclusion: { type: boolean }
-        bundle_code: { type: string }
-    Approval:
-      type: object
-      additionalProperties: false
-      required: [approved_on]
-      properties: { approved_on: { $ref: "#/components/schemas/Date" } }
-    NewTermination:
-      type: object
-      additionalProperties: false
-      required: [received_on]
-      properties:
-        received_on: { $ref: "#/components/schemas/Date" }
-        requested_on: { $ref: "#/components/schemas/Date" }
-    Termination:
-      type: object
-      properties:
-        effective: { $ref: "#/components/schemas/Date" }
-        basis: { type: string, enum: [initial-term-end, ends-without-renewal, renewed-one-month, indefinite-notice] }
-        rule: { type: [string, "null"] }
-        requested_later: { type: boolean }
-    NewSubscription:
-      type: object
-      additionalProperties: false
-      required: [product, plan, book_version]
-      properties:
-        product: { type: string }
-        plan: { type: string }
-        book_version: { type: string }
-        term_months: { type: integer, minimum: 1, maximum: 120 }
-        term_extension_consent: { type: boolean }
-    OnDate:
-      type: object
-      additionalProperties: false
-      required: ["on"]
-      properties: { "on": { $ref: "#/components/schemas/Date" } }
-    PlanChange:
-      type: object
-      additionalProperties: false
-      required: [plan, book_version, from]
-      properties:
-        plan: { type: string }
-        book_version: { type: string }
-        from: { $ref: "#/components/schemas/Date" }
-    NewIdentifier:
-      type: object
-      additionalProperties: false
-      required: [kind, value, from]
-      properties:
-        kind: { type: string, enum: [line, msisdn, imsi, api-key] }
-        value: { type: string, minLength: 1, maxLength: 128 }
-        from: { $ref: "#/components/schemas/Date" }
     OnlineReconciliationCounts:
       type: object
       required: [matched, unmatched, conflicting, pending_reports, missing_copies]
@@ -1467,11 +1370,6 @@ components:
               kind: { type: string }
               date: { $ref: "#/components/schemas/Date" }
               quantity: { type: integer, minimum: 0 }
-    CreditNoteRequest:
-      type: object
-      additionalProperties: false
-      required: [reason]
-      properties: { reason: { type: string, minLength: 1 } }
     Object: { type: object }
   responses:
     TmfUsagePage:
@@ -1481,13 +1379,6 @@ components:
       content:
         application/json:
           schema: { type: array, items: { $ref: "#/components/schemas/TmfProductUsage" } }
-    TmfBillPage:
-      description: Authorized sealed bills in invoice number order.
-      headers:
-        X-Result-Count: { schema: { type: integer } }
-      content:
-        application/json:
-          schema: { type: array, items: { $ref: "#/components/schemas/TmfCustomerBill" } }
     Problem:
       description: An RFC 9457 problem
       content:
@@ -1498,42 +1389,7 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Object" }
-    Html:
-      description: A self-contained, accessible HTML page
-      content:
-        text/html:
-          schema: { type: string }
-    Pdf:
-      description: One PDF that conforms to PDF/UA-1 and PDF/A-3b; a business bill embeds its e-invoice (ZUGFeRD). Stored at the first request; the ETag is its SHA-256.
-      content:
-        application/pdf:
-          schema: { type: string, format: binary }
 paths:
-  /finance-close/{period}:
-    get:
-      operationId: checkFinanceClose
-      summary: Count billing commands awaiting accounting acknowledgement for a booking month
-      description: >-
-        Requires the finance role. Counts committed open or parked billing drafts,
-        unacknowledged prepaid charges and approved credit commands at the time of the read.
-        Commands arriving later can produce supplemental postings.
-      parameters:
-        - name: period
-          in: path
-          required: true
-          schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
-      responses:
-        "200":
-          description: Aggregate count by intended journal date
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [period, pending]
-                properties:
-                  period: { type: string }
-                  pending: { type: integer, minimum: 0 }
-        default: { $ref: "#/components/responses/Problem" }
   /selfcare/billing:
     get:
       operationId: selfcareBilling
@@ -1590,36 +1446,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SelfcareBill'
-        default:
-          description: RFC 9457 problem
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-  /selfcare/bills/{id}/original:
-    get:
-      operationId: selfcareOriginal
-      summary: Accessible original invoice. The private verification QR opens the account when an origin is configured.
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: format
-        in: query
-        schema: { type: string, enum: [html, pdf], default: html }
-        description: Accessible HTML reading or the exact first-rendered PDF from the document archive.
-      responses:
-        '200':
-          description: Accessible original invoice. The private verification QR opens the account when an origin is configured.
-          content:
-            application/pdf:
-              schema: { type: string, format: binary }
-            text/html:
-              schema:
-                type: string
         default:
           description: RFC 9457 problem
           content:
@@ -1798,7 +1624,7 @@ paths:
   /billing-objections/{id}/decision:
     put:
       operationId: answerBillingObjection
-      summary: Record an immutable answer to an objection. Any financial remedy is a separate authorized posting.
+      summary: Record an immutable answer to an objection. A credit is a reviewed proposal of its own.
       parameters:
       - name: id
         in: path
@@ -1819,13 +1645,13 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 2000
-                remedy_bill:
+                credit:
                   type: string
                   format: uuid
-                  description: An issued credit note citing this invoice.
+                  description: An approved credit proposal on this month.
       responses:
         '204':
-          description: Record an immutable answer to an objection. Any financial remedy is a separate authorized posting.
+          description: Record an immutable answer to an objection. A credit is a reviewed proposal of its own.
         default:
           description: RFC 9457 problem
           content:
@@ -1990,7 +1816,7 @@ paths:
       responses:
         '201': {description: Source and available fields, content: {application/json: {schema: {$ref: '#/components/schemas/AgentEvidence'}}}}
         '404': {description: Evidence unavailable in this account}
-        '503': {description: Accounting service unavailable}
+        '503': {description: chargingd unavailable}
   /billing-accounts/{id}/agent-answers:
     parameters: [{$ref: '#/components/parameters/id'}]
     post:
@@ -2179,28 +2005,6 @@ paths:
           description: TMF635 ProductUsage with its assigned bill after sealing
           content: { application/json: { schema: { $ref: "#/components/schemas/TmfProductUsage" } } }
         default: { $ref: "#/components/responses/Problem" }
-  /tmf-api/customerBillManagement/v5/customerBill:
-    get:
-      operationId: listCustomerBills
-      summary: List sealed invoices and credit notes visible to this credential
-      parameters:
-        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
-        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 4294967295, default: 0 } }
-        - { in: query, name: billingAccount.id, schema: { type: string, format: uuid } }
-      responses:
-        "200": { $ref: "#/components/responses/TmfBillPage" }
-        "206": { $ref: "#/components/responses/TmfBillPage" }
-        default: { $ref: "#/components/responses/Problem" }
-  /tmf-api/customerBillManagement/v5/customerBill/{id}:
-    get:
-      operationId: retrieveCustomerBill
-      summary: Retrieve a sealed bill by its UUID within the caller's scope
-      parameters: [{ $ref: "#/components/parameters/id" }]
-      responses:
-        "200":
-          description: Sealed TMF678 CustomerBill
-          content: { application/json: { schema: { $ref: "#/components/schemas/TmfCustomerBill" } } }
-        default: { $ref: "#/components/responses/Problem" }
   /openapi.yaml:
     get:
       operationId: getOpenApi
@@ -2355,7 +2159,7 @@ paths:
     get:
       operationId: reviewInvoiceDispatches
       summary: Export a closed seal month for dispatch reconciliation
-      description: Operator only. One installation and one database snapshot. Includes zero invoices, final invoices and subsequently credited originals. Counts credit notes separately. The limit is 10000 eligible documents.
+      description: Operator only. One installation and one database snapshot. Includes months with nothing to pay and final ones. The limit is 10000 documents.
       parameters:
         - in: query
           name: seal_month
@@ -2372,7 +2176,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [format, estate, seal_month, from, until, captured_on, eligible_count, excluded_credit_count, invoices]
+                required: [format, estate, seal_month, from, until, captured_on, eligible_count, invoices]
                 properties:
                   format: { const: telco.dispatch-snapshot.v1 }
                   estate: { type: string, format: uuid }
@@ -2381,7 +2185,6 @@ paths:
                   until: { type: string, format: date, description: Exclusive end of the seal month. }
                   captured_on: { type: string, format: date }
                   eligible_count: { type: integer, minimum: 0, maximum: 10000 }
-                  excluded_credit_count: { type: integer, minimum: 0 }
                   invoices:
                     type: array
                     maxItems: 10000
@@ -2405,7 +2208,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/id" }]
     put:
       operationId: recordInvoiceDispatch
-      summary: Record proof of actual dispatch for a sealed invoice
+      summary: Record proof of actual dispatch for a sealed bill
       description: Operator only. Record the delivery system's opaque handoff reference. An identical command is replay-safe.
       requestBody:
         required: true
@@ -2441,7 +2244,7 @@ paths:
   /voice-invoice-facts/lookup:
     post:
       operationId: lookupVoiceInvoiceFacts
-      summary: Resolve opaque call keys to their sealed invoice facts
+      summary: Resolve opaque call keys to their sealed bill facts
       description: Mediation only. Returns only matching invoices and records.
       requestBody:
         required: true
@@ -2638,14 +2441,6 @@ paths:
         - { $ref: "#/components/parameters/id" }
         - { name: period, in: query, schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } }
       responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
-  /billing-accounts/{id}/open-bill/html:
-    get:
-      operationId: getOpenBillPage
-      description: The open month as the bill page, marked „Vorschau" — never stored, no number, no payment request, no GiroCode.
-      parameters:
-        - $ref: "#/components/parameters/id"
-        - { name: period, in: query, schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } }
-      responses: { "200": { $ref: "#/components/responses/Html" }, default: { $ref: "#/components/responses/Problem" } }
   /billing-accounts/{id}/bills:
     get:
       operationId: listBills
@@ -2654,13 +2449,7 @@ paths:
   /billing-accounts/{id}/holds:
     get:
       operationId: listHolds
-      description: The months that wait, each with its code, the failed e-invoice rules and `fix` — the one field to fix and the operation that fixes it. A month leaves the list when it is sealed.
-      parameters: [{ $ref: "#/components/parameters/id" }]
-      responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
-  /billing-accounts/{id}/balance:
-    get:
-      operationId: getBalance
-      description: The receivable, read from the ledger.
+      description: The months that wait, each with its code and `fix` — the one field to fix and the operation that fixes it. A month leaves the list when it is sealed.
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
   /bills/{id}/explanation:
@@ -2705,7 +2494,7 @@ paths:
                   previous_seal: {type: [string, 'null']}
                   prices: {enum: [gross, net]}
                   gross_delta: {type: [string, 'null']}
-                  refusal: {enum: [null, first, cancelled, basis, retention, size, totals]}
+                  refusal: {enum: [null, first, basis, retention, size, totals]}
                   reconciliation:
                     type: [object, 'null']
                     required: [previous_gross, current_gross, position_delta, additional_vat_delta]
@@ -2735,29 +2524,60 @@ paths:
       operationId: getBill
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
-  /bills/{id}/credit-note:
-    post:
-      operationId: issueCreditNote
-      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/idempotency" }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreditNoteRequest" } } } }
-      responses: { "201": { $ref: "#/components/responses/Ok" }, default: { $ref: "#/components/responses/Problem" } }
-  /bills/{id}/html:
+  /bills/{id}/handoff:
     get:
-      operationId: getBillHtml
-      parameters: [{ $ref: "#/components/parameters/id" }]
-      responses: { "200": { $ref: "#/components/responses/Html" }, default: { $ref: "#/components/responses/Problem" } }
-  /bills/{id}/pdf:
-    get:
-      operationId: getBillPdf
-      parameters: [{ $ref: "#/components/parameters/id" }]
-      responses: { "200": { $ref: "#/components/responses/Pdf" }, default: { $ref: "#/components/responses/Problem" } }
-  /bills/{id}/xml:
-    get:
-      operationId: getBillEInvoice
-      description: The business bill's EN 16931 e-invoice — XRechnung (UBL) when the account has a Leitweg-ID, ZUGFeRD (CII) otherwise. Consumer bills answer 409 bill.no-einvoice.
+      operationId: getBillHandoff
+      description: The handover of a closed month.
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "200": { description: "The e-invoice, stored at the first request", content: { application/xml: { schema: { type: string } } } }
+        "200": { description: Current state, content: { application/json: { schema: { $ref: "#/components/schemas/Handoff" } } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /handoffs:
+    get:
+      operationId: listOpenHandoffs
+      description: Read up to 50 handovers the account system has not accepted, the oldest first.
+      parameters:
+        - { name: after, in: query, description: Continuation returned in next., schema: { type: string, pattern: "^[1-9][0-9]*$" } }
+      responses:
+        "200":
+          description: Matching rows and the continuation for the next page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connected, items, next]
+                properties:
+                  connected: { type: boolean, description: "Whether an account system is configured; without one, in development, handovers wait" }
+                  items: { type: array, items: { $ref: "#/components/schemas/Handoff" } }
+                  next: { type: [string, 'null'] }
+        default: { $ref: "#/components/responses/Problem" }
+  /handoffs/{id}/retry:
+    post:
+      operationId: retryHandoff
+      description: Operator sends a refused handover again, with everything that waits.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: State after the delivery, content: { application/json: { schema: { $ref: "#/components/schemas/Handoff" } } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /compensations/{id}:
+    get:
+      operationId: getCompensationReceipt
+      description: The receipt of a statutory compensation the account system has accepted, by case. 404 until then. For contractd's own key.
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200":
+          description: What was accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, account, amount, reference, accepted_on]
+                properties:
+                  id: { type: string, format: uuid, description: The case }
+                  account: { type: string, format: uuid }
+                  amount: { type: string, description: Decimal EUR amount }
+                  reference: { type: string, description: The line's name at the account system }
+                  accepted_on: { $ref: "#/components/schemas/Date" }
         default: { $ref: "#/components/responses/Problem" }
   /price-books:
     get:
@@ -2846,6 +2666,7 @@ paths:
         - { name: after, in: query, schema: { type: integer, minimum: 0 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
         - { name: filter, in: query, description: "A CloudEvents Subscriptions API filter list as URL-encoded JSON, e.g. [{\"prefix\":{\"type\":\"de.telco.bill.\"}}]. A page reads at most 1000 stored events, so it may be empty while next moves on.", schema: { type: string } }
+        - { name: subjects, in: query, description: "1 to 50 comma-separated subjects, e.g. contract/…,bill/…: the history of these objects, selected before filter applies.", schema: { type: string } }
       description: The event feed as CloudEvents 1.0 envelopes (structured JSON), oldest first. `next` is the cursor for the following page. Types are a public contract — never renamed; `data` only gains optional fields.
       responses:
         "200":

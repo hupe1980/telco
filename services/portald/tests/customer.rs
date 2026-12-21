@@ -54,11 +54,14 @@ async fn handle(State(peer): State<Peer>, req: Request) -> Response {
     if parts.headers["authorization"] != "Bearer customer" {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if parts.uri.path().ends_with("/original") {
+    if parts.uri.path().starts_with("/evn/") {
         return (
             [
                 (header::CONTENT_TYPE, "application/pdf"),
-                (header::CONTENT_DISPOSITION, "attachment; filename=bill.pdf"),
+                (
+                    header::CONTENT_DISPOSITION,
+                    "attachment; filename=calls.pdf",
+                ),
                 (header::ETAG, "\"proof\""),
                 (header::SET_COOKIE, "private-peer=secret"),
             ],
@@ -83,7 +86,7 @@ struct Estate {
 }
 impl Estate {
     async fn new() -> Self {
-        let (billing,b)=Peer::start(json!({"account":ACCOUNT,"bills":[{"id":BILL,"number":"RE-17","sealed_on":"2026-11-01"}],"objections":[{"id":CASE,"line":1,"answered_on":"2026-11-10","status":"answered"}]})).await;
+        let (billing,b)=Peer::start(json!({"account":ACCOUNT,"bills":[{"id":BILL,"number":"UE-17","kind":"invoice","period":"2026-10-01","sealed_on":"2026-11-01"}],"objections":[{"id":CASE,"line":1,"answered_on":"2026-11-10","status":"answered"}]})).await;
         let (service,s)=Peer::start(json!({"account":ACCOUNT,"receipts":[{"id":DOC,"date":"2026-11-02","type":"notice","sender":"Anbieter"}]})).await;
         let (usage, u) = Peer::start(json!({})).await;
         Self {
@@ -140,7 +143,7 @@ async fn two_owners_compose_one_account_and_each_document_marks_its_own_version(
     assert_eq!(docs.len(), 3);
     assert_eq!(docs[0]["ref"], format!("objection:{CASE}"));
     assert_eq!(docs[1]["sender"], "Anbieter");
-    assert_eq!(docs[2]["title"], "Rechnung RE-17");
+    assert_eq!(docs[2]["title"], "Abrechnung Oktober 2026");
     for doc in docs {
         let action = doc["read_path"]
             .as_str()
@@ -258,7 +261,7 @@ async fn relay_preserves_artifacts_and_commands_and_limits_the_private_surface()
     let file = e
         .call(
             "GET",
-            &format!("/bills/{BILL}/original?format=pdf"),
+            &format!("/bills/{BILL}/itemisation?format=pdf"),
             Some("customer"),
             "",
         )
@@ -268,7 +271,7 @@ async fn relay_preserves_artifacts_and_commands_and_limits_the_private_surface()
     assert_eq!(file.headers()[header::ETAG], "\"proof\"");
     assert_eq!(
         file.headers()[header::CONTENT_DISPOSITION],
-        "attachment; filename=bill.pdf"
+        "attachment; filename=calls.pdf"
     );
     assert!(!file.headers().contains_key(header::SET_COOKIE));
     assert_eq!(
@@ -297,13 +300,13 @@ async fn relay_preserves_artifacts_and_commands_and_limits_the_private_surface()
         204
     );
     let calls = e.billing.calls.lock().unwrap();
-    assert_eq!(calls[2], calls[3]);
-    assert_eq!(calls[2].0, format!("/selfcare{objection}"));
+    assert_eq!(calls[1], calls[2]);
+    assert_eq!(calls[1].0, format!("/selfcare{objection}"));
     assert_eq!(
-        calls[2].1,
+        calls[1].1,
         json!({"method":"PUT","body":request,"authorization":"Bearer customer","cookie":false,"forwarded":false,"idempotency":"retry-17"})
     );
-    assert_eq!(calls[4].1["idempotency"], "retry-17");
+    assert_eq!(calls[3].1["idempotency"], "retry-17");
 }
 #[tokio::test]
 async fn outage_claim_and_recovery_forward_only_the_customer_identity() {
@@ -454,7 +457,6 @@ fn each_private_operation_targets_customer_only_routes_in_the_authoritative_role
         Role::Switch,
         Role::Field,
         Role::Carrier,
-        Role::BillReader(account),
         Role::UsageReader(account),
     ];
     for &(method, path) in ROUTES {

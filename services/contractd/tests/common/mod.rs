@@ -44,7 +44,7 @@ pub async fn with_subscribers(today: Date, subscribers: Vec<Subscriber>) -> Opti
     let (owner, pool) = db.service(&SCHEMA).await;
     let clock = Arc::new(TestClock::new(today));
     let state = AppState {
-        accounting: None,
+        billing: None,
         inbox: Arc::new(
             [
                 ("crm", CRM_INBOX_SECRET),
@@ -60,7 +60,7 @@ pub async fn with_subscribers(today: Date, subscribers: Vec<Subscriber>) -> Opti
         pool: pool.clone(),
         clock: clock.clone(),
         lead_days: 30,
-        issuer: Arc::new(operator()),
+        operator: Arc::new(operator()),
         hub: telco_service::testing::hub(contractd::api::SOURCE, subscribers),
     };
     let s = state.clone();
@@ -168,9 +168,9 @@ impl Ctx {
 }
 
 /// The example operator from `deploy/operator.example.toml`.
-pub fn operator() -> telco_core::document::Issuer {
-    let issuer: telco_core::document::Issuer =
+pub fn operator() -> telco_core::document::Operator {
+    let operator: telco_core::document::Operator =
         toml::from_str(include_str!("../../../../deploy/operator.example.toml")).unwrap();
-    issuer.validate().unwrap();
-    issuer
+    operator.validate().unwrap();
+    operator
 }

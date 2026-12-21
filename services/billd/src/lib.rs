@@ -1,6 +1,6 @@
-//! `billd`: price books, usage, the open bill, the seal, documents and e-invoices,
-//! credit notes and ledger posting — billed from a projection of contract facts that
-//! arrive as signed events at `/inbox` and are read back from their source.
+//! `billd`: price books, usage, the open bill, closing months and handing them over to be
+//! invoiced — billed from a projection of contract facts that arrive as signed events at
+//! `/inbox` and are read back from their source.
 //!
 //! The source is contractd or anything standing where it stands. The library target
 //! exists so the integration tests drive the same router the binary serves.
@@ -9,10 +9,10 @@ pub(crate) mod answers;
 pub mod api;
 pub mod billing;
 pub mod books;
+pub mod chargingd;
 pub mod config;
 pub(crate) mod contacts;
-pub mod documents;
-pub mod ledger;
+pub mod handoff;
 pub mod mcp;
 pub mod migration;
 pub(crate) mod mobile_policy;
@@ -57,7 +57,6 @@ pub const SCHEMA: telco_service::db::Schema = telco_service::db::Schema {
         "prepaid_subscriptions",
         "bills",
         "bill_charges",
-        "bill_files",
         "bill_replays",
         "bill_objections",
         "bill_objection_answers",

@@ -1,6 +1,6 @@
 +++
 title = "Rate a month"
-description = "Apply a price book to a subscription and carry allowance and tier usage across batches."
+description = "How telco_core::rate prices one subscription for one month: recurring, one-off, discount and usage charges, with allowances and tiers across batches."
 weight = 30
 
 [extra]

@@ -192,24 +192,7 @@ async fn measured_threshold_preference_and_dispatch_are_independent_of_cost_warn
         .await
         .1;
     let last = bills.as_array().unwrap().last().unwrap();
-    assert_eq!(
-        last["content"]["document"]["data_volumes"],
-        closed["volumes"]
-    );
-    let bytes = c
-        .bytes(&format!("/bills/{}/html", last["id"].as_str().unwrap()))
-        .await
-        .3;
-    assert!(
-        String::from_utf8(bytes)
-            .unwrap()
-            .contains("100000000000 von 25000000000 Byte")
-    );
-    let (status, _, _, pdf) = c
-        .bytes(&format!("/bills/{}/pdf", last["id"].as_str().unwrap()))
-        .await;
-    assert_eq!(status, 200);
-    assert!(pdf.starts_with(b"%PDF-"));
+    assert_eq!(last["content"]["data_volumes"], closed["volumes"]);
     add(&c, &sub, "dec", "2026-12-01", "data", 20_000_000_000).await;
     assert_eq!(queue(&c, "suppressed").await.len(), 1);
     assert_eq!(pref(true).await.0, 200);

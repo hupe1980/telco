@@ -1,13 +1,13 @@
 +++
 title = "Resolve a missed appointment"
-description = "Record field evidence, resolve responsibility, approve compensation and trace the credit to the account journal."
+description = "Compensate a missed installation or service appointment under § 58 TKG: record field evidence, settle responsibility, approve and hand over the credit."
 weight = 97
 
 [extra]
 topic = "Operate the services"
 +++
 
-A customer pays a fixed €60 per month. The installation firm confirms it missed an agreed visit. In **Terminfälle**, support can see the agreement and the failed visit, review the €12 proposal and follow the approved credit into the account journal.
+A missed agreed visit earns the consumer the higher of €10 and 20% of the monthly fee. In **Terminfälle**, support records or receives the visit evidence, approves the proposed amount and sees when the account system has the credit: for a €60 monthly fee, €12.
 
 ## Open and review a case
 
@@ -19,9 +19,9 @@ For an eligible missed appointment, the rule compares €10 with 20% of the fixe
 
 ## From approval to the account
 
-Approval freezes the amount, rule, business date and approving principal. contractd emits a signed event containing the subscription and case IDs. billd reads the immutable award from the configured contract source and submits it to accountingd. The case shows the journal reference once posted; an interrupted delivery retries with the same identity.
+Approval freezes the amount, rule, business date and approving principal. contractd emits a signed event containing the subscription and case IDs. billd reads the immutable award from the configured contract source and hands it to [the account system](@/docs/account-system.md) as a line outside the scope of VAT, `entschaedigung/<case>`. The case shows **Übergeben** with that reference once it is accepted; an interrupted delivery retries with the same reference.
 
-For the €60 example, the account receivable decreases by €12 and compensation expense increases by €12. The original invoice retains its charges, VAT and document number. If the account has no receivable yet, the entry produces a credit balance. No funds are transferred by this workflow.
+For the €60 example, the customer's next invoice carries a credit of €12. The closed months stay as they are.
 
 ## Connect a field system
 
@@ -116,4 +116,4 @@ Keep the same `source` and `id` on retry. An identical retry returns the same re
 
 ## Replace a service
 
-The contract source must expose the approved award at `GET /appointment-cases/{id}/award` to billd’s dedicated `billing-source` credential. The accounting interface accepts `POST /appointment-credits` with the private booking key. A retry of the same award has one financial effect. A different award under the same ID returns a conflict. A posted credit can be read at `GET /appointment-credits/{id}`. [Contract API](../../schemas/contract.openapi.yaml) · [Accounting API](../../schemas/accounting.openapi.yaml)
+The contract source must expose the approved award at `GET /appointment-cases/{id}/award` to billd’s dedicated `billing-source` credential. The same award is handed over once; a different award under the same ID is refused. contractd reads its state from billd at `GET /compensations/{id}` with an `outage-receipt` key. [Contract API](../../schemas/contract.openapi.yaml) · [Billing API](../../schemas/bill.openapi.yaml)

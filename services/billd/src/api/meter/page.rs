@@ -1,19 +1,15 @@
 //! Accessible customer view. Only the fixed styles and script are trusted markup.
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use telco_core::period::german;
+use telco_render::view::data_volume;
 
 use super::Meter;
 
-fn grouped(digits: &str) -> String {
-    let mut output = String::new();
-    for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            output.push('.');
-        }
-        output.push(ch);
-    }
-    output
-}
+/// The shared design and the look of a consumer page; the document stays self-contained.
+const STYLE: &str = concat!(
+    include_str!("../../../../../web/selfcare/public/stack.css"),
+    include_str!("../../../../../web/selfcare/public/page.css")
+);
 
 pub(super) fn render(m: &Meter, editable: bool) -> Markup {
     html! {
@@ -23,7 +19,7 @@ pub(super) fn render(m: &Meter, editable: bool) -> Markup {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { "Datenverbrauch · " (m.period.german()) }
-                style { (PreEscaped(include_str!("page.css"))) }
+                style { (PreEscaped(STYLE)) }
             }
             body { main {
                 header {
@@ -41,9 +37,9 @@ pub(super) fn render(m: &Meter, editable: bool) -> Markup {
                     article {
                         h2 { (v.label) }
                         p { (german(v.from)) " – " (german(v.to)) }
-                        p class="share" { (v.percent.replace('.',",")) " %" }
+                        p class="amount" { (v.percent.replace('.',",")) " %" }
                         meter min="0" max=(v.agreed_bytes) value=(v.used_bytes) aria-label=(v.label) {}
-                        p { strong { (grouped(&v.used_bytes)) " Byte" } " von " (grouped(&v.agreed_bytes)) " Byte verbraucht." }
+                        p { strong { (data_volume(&v.used_bytes)) } " von " (data_volume(&v.agreed_bytes)) " verbraucht." }
                     }
                 }
                 section {
@@ -82,5 +78,50 @@ pub(super) fn render(m: &Meter, editable: bool) -> Markup {
             @if editable { script { (PreEscaped(include_str!("preference.js"))) } }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The browser suite of the self-care kit checks this page in light, dark and at 320 px.
+    #[test]
+    fn the_page_the_browser_checks_is_the_page_we_serve() {
+        let volume = json!({
+            "subscription":"00000000-0000-7000-8000-000000000001","allowance":"data",
+            "label":"Datenvolumen 20 GB","from":"2026-11-01","to":"2026-11-30",
+            "agreed_bytes":"20000000000","used_bytes":"16400000000","percent":"82.0"
+        });
+        let page = render(
+            &Meter {
+                subscription: uuid::Uuid::from_u128(1),
+                period: "2026-11".parse().unwrap(),
+                closed: false,
+                volumes: vec![serde_json::from_value(volume).unwrap()],
+                notices: Vec::new(),
+                notice_enabled: true,
+                last_usage_on: Some("2026-11-20".into()),
+                last_received_on: Some("2026-11-21".into()),
+                coverage_through: Some("2026-11-20".into()),
+                feed_state: "complete",
+            },
+            true,
+        )
+        .into_string();
+        let page = page.replace(STYLE, "");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../web/selfcare/tests/pages/meter.html"
+        );
+        if std::env::var_os("UPDATE_PAGES").is_some() {
+            std::fs::write(path, &page).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(path).unwrap(),
+            page,
+            "UPDATE_PAGES=1 rewrites it"
+        );
     }
 }

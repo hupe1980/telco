@@ -1,5 +1,5 @@
-//! Bills end to end: sealing on the test clock, corrections, the open bill, the final bill,
-//! credit notes, usage, gapless numbers and the ledger.
+//! Closed months end to end: the test clock, corrections, the open month, the final one,
+//! usage and gapless numbers.
 
 mod common;
 #[path = "billing/usage_door.rs"]
@@ -99,7 +99,7 @@ async fn the_first_two_bills() {
     assert_eq!(b.len(), 2);
     assert_eq!(
         (b[0]["number"].as_str(), b[0]["gross"].as_str()),
-        (Some("RE-2026-000001"), Some("96.10"))
+        (Some("UE-2026-000001"), Some("96.10"))
     );
     assert_eq!(
         lines(&b[0]),
@@ -113,7 +113,7 @@ async fn the_first_two_bills() {
     );
     assert_eq!(
         (b[1]["number"].as_str(), b[1]["gross"].as_str()),
-        (Some("RE-2026-000002"), Some("32.44"))
+        (Some("UE-2026-000002"), Some("32.44"))
     );
     assert!(lines(&b[1]).contains(&s("Anrufe in Mobilfunknetze (13 Min.)", "2.47")));
     c.finish().await;
@@ -179,17 +179,6 @@ async fn explain_lines_and_compare_adjacent_seals_by_rules() {
     assert_eq!(totals["current_gross"], list[3]["gross"]);
     assert_eq!(totals["position_delta"], discount["delta"]);
     assert_eq!(totals.get("additional_vat_delta"), Some(&Value::Null));
-    let (_, note) = c
-        .call(
-            "POST",
-            &format!("/bills/{}/credit-note", list[2]["id"].as_str().unwrap()),
-            Some(json!({"reason":"Prüffall"})),
-        )
-        .await;
-    assert_eq!(note["kind"], "credit-note", "{note}");
-    let (_, withdrawn) = c.call("GET", &path(3), None).await;
-    assert_eq!(withdrawn["refusal"], "cancelled");
-    assert_eq!(withdrawn["changes"], json!([]));
     c.finish().await;
 }
 
@@ -282,8 +271,10 @@ async fn the_final_bill_credits_unused_days_and_ends_billing() {
     assert_eq!(b.len(), 28);
     let last = b.last().unwrap();
     assert_eq!(last["kind"], "final");
-    let settlement = c.settlement(last["id"].as_str().unwrap()).await;
-    assert_eq!(settlement["open"], last["gross"]);
+    let handed = format!("/bills/{}/handoff", last["id"].as_str().unwrap());
+    let handover = c.call("GET", &handed, None).await.1;
+    assert_eq!(handover["state"], "accepted", "{handover}");
+    assert_eq!(handover["gross"], last["gross"]);
     let path = format!("/bill-replays/{}", last["number"].as_str().unwrap());
     let (status, case) = c.call("GET", &path, None).await;
     assert_eq!(status, StatusCode::OK);
@@ -304,8 +295,8 @@ async fn the_final_bill_credits_unused_days_and_ends_billing() {
         ]
     );
     let numbers: Vec<&str> = b.iter().map(|x| x["number"].as_str().unwrap()).collect();
-    let mut expected: Vec<String> = (1..=27).map(|n| format!("RE-2028-{n:06}")).collect();
-    expected.push("RE-2029-000001".into());
+    let mut expected: Vec<String> = (1..=27).map(|n| format!("UE-2028-{n:06}")).collect();
+    expected.push("UE-2029-000001".into());
     assert_eq!(numbers, expected, "gapless series per year");
     c.set_today(date!(2029 - 04 - 01)).await;
     assert_eq!(
@@ -316,160 +307,6 @@ async fn the_final_bill_credits_unused_days_and_ends_billing() {
     let (status, refusal) = usage(&c, &sub, "after-final", "2029-04-01", 61).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(refusal["code"], "usage.period-closed");
-    c.finish().await;
-}
-
-#[tokio::test]
-async fn credit_notes_reverse_once_and_the_ledger_follows() {
-    let c = ctx!(date!(2026 - 10 - 01));
-    let (account, _, sub) = fibre(&c, "2026-10-05", BOOK).await;
-    c.set_today(date!(2026 - 10 - 05)).await;
-    usage(&c, &sub, "c1", "2026-10-12", 754).await;
-    c.set_today(date!(2026 - 11 - 01)).await;
-    let (_, bal) = c
-        .call("GET", &format!("/billing-accounts/{account}/balance"), None)
-        .await;
-    assert_eq!(
-        bal["receivable"], "128.54",
-        "96,10 + 32,44, read from the ledger"
-    );
-
-    let nov = bills(&c, &account).await[1]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let (st, p) = c
-        .call(
-            "POST",
-            &format!("/bills/{nov}/credit-note"),
-            Some(json!({ "reason": "  " })),
-        )
-        .await;
-    assert_eq!(
-        (st, p["code"].clone()),
-        (StatusCode::UNPROCESSABLE_ENTITY, json!("request.invalid"))
-    );
-    let (st, note) = c
-        .call(
-            "POST",
-            &format!("/bills/{nov}/credit-note"),
-            Some(json!({ "reason": "Doppelt versandt" })),
-        )
-        .await;
-    assert_eq!(st, StatusCode::CREATED, "{note}");
-    assert_eq!(
-        (
-            note["number"].clone(),
-            note["kind"].clone(),
-            note["gross"].clone()
-        ),
-        (
-            json!("ST-2026-000001"),
-            json!("credit-note"),
-            json!("-32.44")
-        )
-    );
-    assert_eq!(note["content"]["cites"], "RE-2026-000002");
-    let (st, p) = c
-        .call(
-            "POST",
-            &format!("/bills/{nov}/credit-note"),
-            Some(json!({ "reason": "again" })),
-        )
-        .await;
-    assert_eq!(
-        (st, p["code"].clone()),
-        (StatusCode::CONFLICT, json!("bill.already-credited"))
-    );
-    let (st, p) = c
-        .call(
-            "POST",
-            &format!("/bills/{}/credit-note", note["id"].as_str().unwrap()),
-            Some(json!({ "reason": "x" })),
-        )
-        .await;
-    assert_eq!(
-        (st, p["code"].clone()),
-        (StatusCode::CONFLICT, json!("bill.not-creditable"))
-    );
-
-    let r = c.set_today(date!(2026 - 11 - 02)).await;
-    assert_eq!(r["passes"]["posted"], 1);
-    let r = c.set_today(date!(2026 - 11 - 02)).await;
-    assert_eq!(r["passes"]["posted"], 0, "nothing is booked twice");
-    let (_, bal) = c
-        .call("GET", &format!("/billing-accounts/{account}/balance"), None)
-        .await;
-    assert_eq!(bal["receivable"], "96.10");
-    let settlement = c.settlement(&nov).await;
-    assert_eq!(settlement["credits"], "-32.44");
-    assert_eq!(settlement["open"], "0.00");
-    c.ledger.audit().await.expect("the ledger audit passes");
-    c.finish().await;
-}
-
-#[tokio::test]
-async fn a_refused_booking_is_parked_not_lost() {
-    let c = ctx!(date!(2026 - 10 - 01));
-    let (account, _, _) = fibre(&c, "2026-10-01", BOOK).await;
-    let bill = uuid::Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO bills (id, billing_account_id, period, number, kind, sealed_on, prices, net, vat, gross, content, sha256)
-         VALUES ($1, $2::uuid, '2030-01-01', 'RE-2099-000001', 'invoice', '2030-01-01', 'gross', 0, 0, 1, '{}', repeat('0', 64))",
-    )
-    .bind(bill)
-    .bind(&account)
-    .execute(&c.pool)
-    .await
-    .unwrap();
-    let unbalanced = json!({ "key": "RE-2099-000001", "date": "2026-09-30", "kind": "invoice", "reference": "RE-2099-000001", "sha256": "0".repeat(64),
-        "postings": [{ "account": "Assets:Receivables:Atest", "side": "debit", "amount": "1.00" }] });
-    sqlx::query("INSERT INTO booking_drafts (id, bill_id, entry, created_on) VALUES ($1, $2, $3, '2026-10-01')")
-        .bind(uuid::Uuid::now_v7())
-        .bind(bill)
-        .bind(&unbalanced)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    c.assert_pending_finance("2026-09", 1).await;
-    assert_eq!(c.call("GET", "/finance-close/2026-09", None).await.0, 403);
-    assert_eq!(
-        c.raw(
-            "GET",
-            "/finance-close/2030-13",
-            None,
-            Some("test-finance-token")
-        )
-        .await
-        .0,
-        422
-    );
-    let r = c.set_today(date!(2026 - 10 - 02)).await;
-    assert_eq!(r["passes"]["parked"], 1, "{r}");
-    let (state, reason): (String, Option<String>) =
-        sqlx::query_as("SELECT state, reason FROM booking_drafts WHERE bill_id = $1")
-            .bind(bill)
-            .fetch_one(&c.pool)
-            .await
-            .unwrap();
-    assert_eq!(state, "parked");
-    assert!(reason.is_some_and(|r| !r.is_empty()));
-    c.assert_pending_finance("2026-09", 1).await;
-    c.assert_pending_finance("2030-02", 0).await;
-    let preview = reqwest::Client::new()
-        .get(format!(
-            "{}/finance/exports/preview?month=2026-09",
-            c.accounting_url
-        ))
-        .bearer_auth(common::PREPARER_TOKEN)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(preview.status(), StatusCode::CONFLICT);
-    assert_eq!(
-        preview.json::<Value>().await.unwrap()["code"],
-        "datev.pending"
-    );
     c.finish().await;
 }
 
@@ -553,7 +390,7 @@ async fn a_held_bill_leaves_no_gap_and_concurrent_seals_bill_once() {
         .collect();
     assert_eq!(
         numbers,
-        ["RE-2026-000001", "RE-2026-000002"],
+        ["UE-2026-000001", "UE-2026-000002"],
         "one bill per month, no gap from the held account"
     );
     assert!(bills(&c, &held).await.is_empty());
@@ -825,7 +662,7 @@ async fn a_replay_storage_failure_rolls_back_the_seal_and_number() {
         billd::billing::seal(
             &c.pool,
             &c.billd_state.books,
-            &c.billd_state.issuer,
+            &c.billd_state.hub.source,
             account,
             "2026-10".parse().unwrap(),
             date!(2026 - 10 - 01),
@@ -838,15 +675,19 @@ async fn a_replay_storage_failure_rolls_back_the_seal_and_number() {
     .await
     .unwrap();
     assert!(seal().await.is_err());
-    let remaining: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM bills), (SELECT count(*) FROM bill_files), (SELECT count(*) FROM booking_drafts)")
-        .fetch_one(&c.pool).await.unwrap();
-    assert_eq!(remaining, (0, 0, 0));
+    let remaining: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM bills), (SELECT count(*) FROM handoffs WHERE kind = 'month')",
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining, (0, 0));
     sqlx::query("ALTER TABLE bill_replays DROP CONSTRAINT simulated_failure")
         .execute(&c.owner)
         .await
         .unwrap();
     assert!(
-        matches!(seal().await.unwrap(), billd::billing::Sealed::Bill {number,..} if number == "RE-2026-000001")
+        matches!(seal().await.unwrap(), billd::billing::Sealed::Bill {number,..} if number == "UE-2026-000001")
     );
     assert_eq!(seal().await.unwrap(), billd::billing::Sealed::AlreadyBilled);
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM bill_replays")
@@ -977,7 +818,7 @@ async fn compare_net_bills_with_tax_only_offsets_and_unbalanced_totals() {
         .bind(id)
         .bind(account)
         .bind(month)
-        .bind(format!("NET-{month}"))
+        .bind(format!("UE-NET-{month}"))
         .bind(net)
         .bind(vat)
         .bind(gross)
@@ -1031,40 +872,29 @@ async fn dispatch_snapshot_covers_the_seal_month_and_matches_the_sender() {
     let account = uuid::Uuid::parse_str(&account).unwrap();
     let original = uuid::Uuid::now_v7();
     let final_bill = uuid::Uuid::now_v7();
-    let credit = uuid::Uuid::now_v7();
-    for (id, kind, period, seal, cites) in [
+    for (id, kind, period, seal) in [
         (
             original,
             "invoice",
             date!(2026 - 10 - 01),
             date!(2026 - 11 - 01),
-            None,
         ),
         (
             final_bill,
             "final",
             date!(2026 - 11 - 01),
             date!(2026 - 11 - 30),
-            None,
-        ),
-        (
-            credit,
-            "credit-note",
-            date!(2026 - 10 - 01),
-            date!(2026 - 11 - 30),
-            Some(original),
         ),
         (
             uuid::Uuid::now_v7(),
             "invoice",
             date!(2026 - 12 - 01),
             date!(2026 - 12 - 01),
-            None,
         ),
     ] {
-        sqlx::query("INSERT INTO bills (id,billing_account_id,period,number,kind,sealed_on,cites,reason,prices,net,vat,gross,content,sha256)
-            VALUES ($1,$2,$3,$1::text,$4,$5,$6,'Korrektur','gross',0,0,0,'{}',repeat('a',64))")
-            .bind(id).bind(account).bind(period).bind(kind).bind(seal).bind(cites).execute(&c.owner).await.unwrap();
+        sqlx::query("INSERT INTO bills (id,billing_account_id,period,number,kind,sealed_on,prices,net,vat,gross,content,sha256)
+            VALUES ($1,$2,$3,'UE-'||$1::text,$4,$5,'gross',0,0,0,'{}',repeat('a',64))")
+            .bind(id).bind(account).bind(period).bind(kind).bind(seal).execute(&c.owner).await.unwrap();
     }
     let path = "/invoice-dispatches?seal_month=2026-11";
     for (token, expected) in [
@@ -1083,7 +913,6 @@ async fn dispatch_snapshot_covers_the_seal_month_and_matches_the_sender() {
     let (status, first) = c.call("GET", path, None).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first["eligible_count"], 2);
-    assert_eq!(first["excluded_credit_count"], 1);
     assert!(
         first["invoices"]
             .as_array()
@@ -1108,7 +937,7 @@ async fn dispatch_snapshot_covers_the_seal_month_and_matches_the_sender() {
         .await;
     assert_eq!(open["code"], "dispatch.month-open");
     sqlx::query("INSERT INTO bills (id,billing_account_id,period,number,kind,sealed_on,prices,net,vat,gross,content,sha256)
-        SELECT gen_random_uuid(),$1,(date '3000-01-01'+ n * interval '1 month')::date,'D-'||n,'invoice',date '2026-11-15','gross',0,0,0,'{}',repeat('a',64) FROM generate_series(1,9999) n")
+        SELECT gen_random_uuid(),$1,(date '3000-01-01'+ n * interval '1 month')::date,'UE-'||n,'invoice',date '2026-11-15','gross',0,0,0,'{}',repeat('a',64) FROM generate_series(1,9999) n")
         .bind(account).execute(&c.owner).await.unwrap();
     let (_, over) = c.call("GET", path, None).await;
     assert_eq!(over["code"], "dispatch.scope-limit");

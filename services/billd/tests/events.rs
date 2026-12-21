@@ -1,9 +1,15 @@
 //! Every event type is spelled once, in `telco-events`; a type literal here is a type the
-//! catalogue does not know. A prefix (ending in `.`) is not a type, and the one role type
-//! billd reads is contractd's (a test in `inbox.rs` holds the two equal).
+//! catalogue does not know. A prefix (ending in `.`) is not a type, and the role types
+//! billd reads or hands over are shared contracts (a test in `inbox.rs` holds the one it
+//! reads equal to contractd's).
 
-/// The role type billd consumes.
-const ROLE: &str = "de.telco.customer.erased";
+/// The role type billd consumes, and the two its handovers carry: shared contracts that
+/// never enter telco's feed.
+const ROLES: [&str; 3] = [
+    "de.telco.customer.erased",
+    billd::handoff::CHARGE.0,
+    billd::handoff::SECTION.0,
+];
 
 /// Literal `"de.telco.…"` type strings in `text`.
 fn type_literals(text: &str) -> Vec<String> {
@@ -12,7 +18,7 @@ fn type_literals(text: &str) -> Vec<String> {
             let rest = &text[i + 1..];
             let end = rest.find('"')?;
             let lit = &rest[..end];
-            (!lit.ends_with('.') && lit != ROLE).then(|| lit.to_owned())
+            (!lit.ends_with('.') && !ROLES.contains(&lit)).then(|| lit.to_owned())
         })
         .collect()
 }

@@ -27,7 +27,6 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/portal/service"),
     ("GET", "/api/v1/portal/preview"),
     ("GET", "/api/v1/portal/bills/{id}"),
-    ("GET", "/api/v1/portal/bills/{id}/original"),
     ("GET", "/api/v1/portal/bills/{id}/itemisation"),
     ("PUT", "/api/v1/portal/bills/{id}/objections/{case_id}"),
     ("POST", "/api/v1/portal/bills/{id}/verification"),

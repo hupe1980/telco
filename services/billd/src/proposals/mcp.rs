@@ -100,7 +100,7 @@ impl Handler {
         )
     }
     #[tool(
-        description = "Prepare a goodwill credit on a sealed invoice line for human review.",
+        description = "Prepare a goodwill credit on a sealed bill line for human review.",
         annotations(
             read_only_hint = false,
             idempotent_hint = true,

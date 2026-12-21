@@ -25,18 +25,16 @@ macro_rules! ctx {
 
 const NAME: &str = "Erika Mustermann";
 const STREET: &str = "Hauptstr. 1";
-const IBAN: &str = "DE02120300000000202051";
 const EMAIL: &str = "erika@example.org";
 
-/// A sold contract, handed over by the `crm` key: direct debit, invoice address.
+/// A sold contract, handed over by the `crm` key: with an invoice address.
 async fn handover(c: &common::Ctx, order: &str) -> Value {
     let body = json!({
         "order_reference": order,
         "concluded_on": "2026-11-20",
         "customer": { "name": NAME, "street": STREET, "postcode": "12345",
                       "city": "Kleinwalde", "consumer": true, "salutation": "sie" },
-        "account": { "invoice_email": EMAIL, "payment_method": "direct-debit",
-                     "mandate_reference": "MANDAT-0001", "mandate_signed_on": "2026-11-20", "iban": IBAN },
+        "account": { "invoice_email": EMAIL },
         "contract": { "start": "2026-12-01", "initial_months": 24, "notice_months": 1, "renews": true,
                       "summary_before_conclusion": false, "approved_on": "2026-11-20" },
         "subscriptions": [{ "product": "Glasfaser 1000", "plan": "example-fibre@2026-11/glasfaser-1000" }]
@@ -258,9 +256,7 @@ async fn nothing_is_left(c: &common::Ctx, customer: &str, account: &str, contrac
         "Mustermann",
         STREET,
         "Kleinwalde",
-        IBAN,
         EMAIL,
-        "MANDAT-0001",
         "Elektro Muster",
         "Ausland",
     ] {
@@ -282,13 +278,10 @@ async fn nothing_is_left(c: &common::Ctx, customer: &str, account: &str, contrac
         ),
         (Value::Null, Value::Null, json!("2028-12-01"))
     );
-    let (_, paying) = c
+    let (_, billed) = c
         .call("GET", &format!("/billing-accounts/{account}"), None)
         .await;
-    assert_eq!(
-        (paying["iban"].clone(), paying["payment_method"].clone()),
-        (Value::Null, json!("transfer"))
-    );
+    assert_eq!(billed["invoice_email"], Value::Null);
     let (_, ended) = c.call("GET", &format!("/contracts/{contract}"), None).await;
     assert_eq!(ended["state"], "ended");
     let receipt: String = sqlx::query_scalar("SELECT receipt FROM cancellation_declarations")
@@ -356,8 +349,7 @@ async fn the_operator_erases_a_former_customer_everywhere_once() {
     assert_eq!(
         erased["retained"],
         json!([
-            {"category": "invoices", "basis": "Art. 17(3)(b) GDPR with § 14b UStG, § 147 AO", "until": "2036-12-31"},
-            {"category": "ledger", "basis": "Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB", "until": "2038-12-31"}
+            {"category": "billing records", "basis": "Art. 17(3)(b) GDPR with § 147 AO, § 257 HGB", "until": "2036-12-31"}
         ])
     );
 
