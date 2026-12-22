@@ -3,6 +3,7 @@
   { "why": "PEPPOL delivery without a participant id", "set": { "delivery": { "channel": "peppol" } } },
   { "why": "a participant id on a channel that is not PEPPOL", "set": { "delivery": { "channel": "post", "peppol_id": "0204:991-12345-67" } } },
   { "why": "a person without a family name", "set": { "party": { "kind": "individual", "given_name": "Erika" } } },
+  { "why": "a person's whole name beside its parts", "set": { "party": { "kind": "individual", "given_name": "Erika", "full_name": "Erika Mustermann" } } },
   { "why": "an organization given as a person's name", "set": { "party": { "kind": "organization", "family_name": "Muster GmbH" } } },
   { "why": "a contract reference without the producer prefix", "set": { "contracts": ["V-77"] } },
   { "why": "no contract at all", "set": { "contracts": [] } },

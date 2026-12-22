@@ -10,6 +10,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
+use billd::handoff::payments::OUTCOME;
 use billd::handoff::{CHARGE, SECTION};
 use serde_json::{Value, json};
 use telco_service::webhook::{self, Secret};
@@ -41,8 +42,8 @@ pub struct Accounts {
     pub holders: Mutex<BTreeMap<String, Vec<Value>>>,
     /// Which account and contract each payment reference belongs to.
     pub payment_references: Mutex<BTreeMap<String, Value>>,
-    /// The payments booked under them, by id.
-    pub payments: Mutex<BTreeMap<String, Value>>,
+    /// The payments booked under them, by id, as their `booked` outcome.
+    payments: Mutex<BTreeMap<String, Value>>,
     /// The feed's events by position, and the oldest position still kept.
     feed: Mutex<(Vec<Value>, i64)>,
     pub schemas: Schemas,
@@ -65,29 +66,45 @@ impl Accounts {
     /// A transfer under the reference `rf` arrives and is booked for its contract.
     pub fn transfer(&self, rf: &str, id: &str, amount: &str, date: &str) {
         let owner = self.payment_references.lock().unwrap()[rf].clone();
-        let payment = json!({"payment": id, "account": owner["account"], "contract": owner["contract"],
-            "date": date, "amount": amount, "open": amount, "reserved": true});
-        self.payments.lock().unwrap().insert(id.to_owned(), payment);
-        self.booked(
-            &json!({"creditor": "c", "account": owner["account"], "payment": id,
-            "value_date": date, "contract": owner["contract"]}),
-        );
+        let booked = json!({"profile": "payment-outcome@1", "client_reference": format!("{id}-booked"),
+            "account": owner["account"], "payment": id, "state": "booked", "direction": "in",
+            "on": date, "amount": {"currency": "EUR", "value": amount, "scale": 2},
+            "contract": owner["contract"], "rf_reference": rf});
+        self.payments
+            .lock()
+            .unwrap()
+            .insert(id.to_owned(), booked.clone());
+        self.outcome(&booked);
     }
 
-    /// The feed says that a payment was booked.
-    pub fn booked(&self, data: &Value) {
-        let event = json!({"specversion": "1.0", "type": "de.konto.payment.booked", "data": data});
+    /// The feed states an outcome, which must be one the profile allows.
+    pub fn outcome(&self, data: &Value) {
+        let faults: Vec<String> = self
+            .schemas
+            .outcome
+            .iter_errors(data)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(faults.is_empty(), "{faults:?}: {data}");
+        self.state(data);
+    }
+
+    /// The feed carries `data` as an outcome, whatever it is.
+    pub fn state(&self, data: &Value) {
+        // Its type is the account system's own name; telco routes on the dataschema alone.
+        let event = json!({"specversion": "1.0", "type": "example.payment.outcome",
+            "dataschema": OUTCOME, "subject": data["payment"], "partitionkey": data["account"], "data": data.clone()});
         self.feed.lock().unwrap().0.push(event);
     }
 
     /// The account system takes a payment back, as the bank returned it for `reason`.
     pub fn take_back(&self, id: &str, reason: &str, on: &str) {
-        let payment = self.payments.lock().unwrap()[id].clone();
-        let data = json!({"creditor": "c", "account": payment["account"], "payment": id,
-            "contract": payment["contract"], "reason": reason, "on": on});
-        let event =
-            json!({"specversion": "1.0", "type": "de.konto.payment.returned", "data": data});
-        self.feed.lock().unwrap().0.push(event);
+        let mut back = self.payments.lock().unwrap()[id].clone();
+        back["client_reference"] = json!(format!("{id}-returned"));
+        back["state"] = json!("returned");
+        back["on"] = json!(on);
+        back["reason"] = json!(reason);
+        self.outcome(&back);
     }
 
     /// The feed forgets its first `n` events.
@@ -253,7 +270,7 @@ async fn register(
     axum::Json(json!({"replayed": false})).into_response()
 }
 
-/// Whether a request carries telco's token; the feed and payments are read with nothing else.
+/// Whether a request carries telco's token; the feed is read with nothing else.
 fn bearer(headers: &HeaderMap) {
     assert_eq!(headers["authorization"], format!("Bearer {HANDOFF_TOKEN}"));
 }
@@ -269,7 +286,8 @@ async fn feed(
     }
     assert_eq!(
         serde_json::from_str::<Value>(&q["filter"]).unwrap(),
-        json!([{"prefix": {"type": "de.konto.payment."}}])
+        json!([{"exact": {"dataschema": OUTCOME}}]),
+        "the shared profile, by its dataschema, and nothing else"
     );
     let after: i64 = q["after"].parse().unwrap();
     let (events, oldest) = &*s.feed.lock().unwrap();
@@ -286,18 +304,6 @@ async fn feed(
         .collect();
     let next = after + i64::try_from(page.len()).unwrap();
     axum::Json(json!({"events": page, "next": next})).into_response()
-}
-
-async fn payment(
-    State(s): State<Arc<Accounts>>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-) -> Response {
-    bearer(&headers);
-    match s.payments.lock().unwrap().get(&id) {
-        Some(p) => axum::Json(p.clone()).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
 }
 
 pub async fn start() -> (Arc<Accounts>, String) {
@@ -318,7 +324,6 @@ pub async fn start() -> (Arc<Accounts>, String) {
         .route("/accounts/{account}/holder", post(state_holder))
         .route("/payment-references/{rf}", put(register))
         .route("/feed", get(feed))
-        .route("/payments/{id}", get(payment))
         .with_state(state.clone());
     tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
     (state, url)
@@ -329,6 +334,7 @@ pub struct Schemas {
     pub holder: jsonschema::Validator,
     pub charge: jsonschema::Validator,
     pub section: jsonschema::Validator,
+    pub outcome: jsonschema::Validator,
 }
 
 pub fn profile(name: &str) -> Value {
@@ -348,20 +354,17 @@ impl Schemas {
         }
         let registry = registry.prepare().unwrap();
         let build = |name: &str| {
-            let mut schema = profile(name);
-            if name == "rated-charge@1.schema.json" {
-                or_gross(&mut schema);
-            }
             jsonschema::options()
                 .with_registry(&registry)
                 .should_validate_formats(true)
-                .build(&schema)
+                .build(&profile(name))
                 .unwrap()
         };
         Self {
             holder: build("account-holder@1.schema.json"),
             charge: build("rated-charge@1.schema.json"),
             section: build("bill-section@1.schema.json"),
+            outcome: build("payment-outcome@1.schema.json"),
         }
     }
 
@@ -381,21 +384,6 @@ impl Schemas {
             .collect();
         assert!(faults.is_empty(), "{faults:?} in {}", event["data"]);
     }
-}
-
-/// konto takes a price with VAT as `gross_amount` in place of `net_amount`; the shared
-/// profile does not say so yet. Once it does, this function has nothing left to add.
-fn or_gross(schema: &mut Value) {
-    let properties = schema["properties"].as_object_mut().unwrap();
-    assert!(
-        !properties.contains_key("gross_amount"),
-        "the shared profile has gross_amount now: remove or_gross"
-    );
-    let money = properties["net_amount"].clone();
-    properties.insert("gross_amount".to_owned(), money);
-    let required = schema["required"].as_array_mut().unwrap();
-    required.retain(|r| r != "net_amount");
-    schema["oneOf"] = json!([{"required": ["net_amount"]}, {"required": ["gross_amount"]}]);
 }
 
 /// What a line states: its price with VAT or without.

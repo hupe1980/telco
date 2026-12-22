@@ -3,8 +3,14 @@
   "client_reference": "holder-H-4711-2027-01-01",
   "producer": "mako",
   "holder": "mako:holder/H-4711",
-  "party": { "kind": "individual", "given_name": "Erika", "family_name": "Mustermann" },
-  "contracts": ["mako:vertrag/V-77"],
+  "party": {
+    "kind": "individual",
+    "given_name": "Erika",
+    "family_name": "Mustermann"
+  },
+  "contracts": [
+    "mako:vertrag/V-77"
+  ],
   "postal_address": {
     "street": "Lindenstraße",
     "house_number": "12",
@@ -12,8 +18,13 @@
     "city": "München",
     "country": "DE"
   },
-  "contact": { "email": "erika.mustermann@example.org" },
-  "delivery": { "channel": "email" },
+  "contact": {
+    "email": "erika.mustermann@example.org"
+  },
+  "delivery": {
+    "channel": "email",
+    "consented_on": "2026-11-28"
+  },
   "language": "de",
   "valid_from": "2027-01-01"
 }

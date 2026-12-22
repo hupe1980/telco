@@ -1,7 +1,8 @@
-/* The self-care kit on the shared tokens. One accent per operator: set `--accent` (a
+/* The self-care kit on the shared tokens, without the stack's base styles: it styles its own
+   elements and never the operator's page. One accent per operator: set `--accent` (a
    light-dark() pair, and `--text-on-accent` with it) after this file. The kit follows the
    page: a page that is only light sets data-theme="light" on its html element. */
-@import url("stack.css");
+@import url("tokens.css");
 
 :root {
   --page-text: 1rem;
@@ -10,12 +11,6 @@
   --page-section: 1.375rem;
   --page-amount: 2rem;
   --control-edge: light-dark(#86868b, #7c7c80);
-}
-/* The shared base sets a desk's type on the page; the operator's page keeps its own. */
-:where(html) {
-  font: revert;
-  color: revert;
-  background: revert;
 }
 .sc-page {
   margin: 0;
@@ -90,6 +85,12 @@
 .sc-kit h4,
 .sc-kit p {
   margin: 0;
+}
+.sc-kit :is(h3, h4) {
+  text-wrap: balance;
+}
+.sc-kit :is(p, li, dd) {
+  text-wrap: pretty;
 }
 .sc-page h1 {
   font-size: var(--page-title);

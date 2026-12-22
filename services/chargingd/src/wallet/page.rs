@@ -119,6 +119,9 @@ fn statement(w: &Value) -> Markup {
                             @if let Some(month) = row["service_month"].as_str().and_then(|date| date.get(..7)) {
                                 small { "Leistungsmonat " (month) }
                             }
+                            @if let Some(reason) = row["reason"].as_str() {
+                                small { (reason) }
+                            }
                             @if row["exposure_cents"].as_i64().is_some_and(|cents| cents > 0) {
                                 small { "Vom Betreiber übernommen: " (euros(&row["exposure_cents"])) }
                             }
@@ -159,6 +162,8 @@ mod tests {
                 "ready_at":"2026-11-04T11:30:00Z",
                 "last_confirmed_action":"release","last_confirmed_at":"2026-11-04T11:37:24Z"},
             "movements":[
+                {"date":"2026-11-06","kind":"reversal","delta_cents":-500,"exposure_cents":0,
+                    "reason":"Von der Bank zurückgebucht: Verdacht auf Betrug (FRAD)"},
                 {"date":"2026-11-04","kind":"fund","delta_cents":2000,"exposure_cents":0},
                 {"date":"2026-11-03","kind":"charge","delta_cents":-180,"exposure_cents":60,"service_month":"2026-11-01"}],
             "last_processed_at":"2026-11-04T11:37:24Z", "last_rated_at":"2026-11-04T11:00:00Z"
@@ -184,7 +189,8 @@ mod tests {
         let page = statement(&json!({
             "available_cents":1500, "spent_cents":500, "cap_cents":500,
             "restriction":{"action":"release","status":"pending","reason":"cleared","last_confirmed_action":"restrict"},
-            "movements":[{"date":"<test>","kind":"charge","delta_cents":-180,"exposure_cents":60,"service_month":"2026-11-01","actor":"private-finance","input":{"reference":"secret"}}],
+            "movements":[{"date":"<test>","kind":"charge","delta_cents":-180,"exposure_cents":60,"service_month":"2026-11-01","actor":"private-finance","input":{"reference":"secret"}},
+                {"date":"2026-11-06","kind":"reversal","delta_cents":-500,"reason":"<b>Rückgabe</b>"}],
             "last_processed_at":"2026-11-04T11:37:24Z"
         })).into_string();
         for visible in [
@@ -198,10 +204,12 @@ mod tests {
             "11:37 UTC",
             "0,60 €",
             "Leistungsmonat 2026-11",
+            "Rückbuchung",
+            "&lt;b&gt;Rückgabe&lt;/b&gt;",
         ] {
             assert!(page.contains(visible), "{visible}");
         }
-        for private in ["private-finance", "secret", "<test>"] {
+        for private in ["private-finance", "secret", "<test>", "<b>"] {
             assert!(!page.contains(private));
         }
     }

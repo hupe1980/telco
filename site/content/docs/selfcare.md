@@ -46,7 +46,7 @@ The invoice comes from [the account system](@/docs/account-system.md), and each 
 
 ## Connect an existing customer website
 
-Serve the files in `web/selfcare/public` from the customer origin, all in one folder: `selfcare.css` loads the shared design from `stack.css`, and states take their icons from `icons.svg`. Load the stylesheet and module once. Your page keeps its own type and colours; set `--accent` and `--text-on-accent` for your brand, and `data-theme="light"` on `<html>` if your site has no dark mode. Include the components that belong on the page. Keep the public cancellation link outside regions that require sign-in.
+Serve the files in `web/selfcare/public` from the customer origin, all in one folder: `selfcare.css` loads the shared tokens from `tokens.css` and styles only the kit's own elements, and states take their icons from `icons.svg`. Load the stylesheet and module once. Your page keeps its own type, colours and focus ring: the kit sets nothing on `html` or `body`. Set `--accent` and `--text-on-accent` for your brand, and `data-theme="light"` on `<html>` if your site has no dark mode. Include the components that belong on the page. Keep the public cancellation link outside regions that require sign-in.
 
 ```html
 <link rel="stylesheet" href="/selfcare.css">

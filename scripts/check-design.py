@@ -17,11 +17,12 @@ COPIES = [
     "web/desk/src/design/stack.css",
     "web/desk/src/design/Icon.tsx",
     "web/selfcare/public/stack.css",
+    "web/selfcare/public/tokens.css",
     "web/selfcare/public/icons.svg",
 ]
 LOCK = "design.sha256"
 STYLES = ["web/desk/src/design/tokens.css", "web/selfcare/public/selfcare.css", "web/selfcare/public/page.css"]
-STAMP = re.compile(r"\b(?:stack\.css|Icon\.tsx|icons\.svg) ([0-9a-f]{12}):")
+STAMP = re.compile(r"\b(?:stack\.css|tokens\.css|Icon\.tsx|icons\.svg) ([0-9a-f]{12}):")
 COLOUR = r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\("
 NAMED = r"(?:colou?r|background(?:-color)?|border(?:-[a-z]+)?|fill|stroke|outline)\s*:[^;]*\b(?:white|black|gr[ae]y|red|green|blue|orange)\b"
 RAW_TIME = r"\b\d+(?:\.\d+)?m?s\b"
@@ -47,6 +48,8 @@ CLASS = re.compile(
 NOT_COLOURS = set(
     "transparent current none t r b l x y s e left right center start end auto dashed solid dotted wrap nowrap balance pretty ellipsis clip collapse separate".split()
 )
+# The customer kit sits in an operator's page: it takes the tokens alone and styles only itself.
+KIT = "web/selfcare/public/selfcare.css"
 # The one delay the guide gives in words: loading shows nothing for its first 300 ms.
 ALLOWED = {("web/desk/src/design/tokens.css", "300ms both")}
 
@@ -86,6 +89,19 @@ def unknown_colours(root: Path, name: str, known: set[str]) -> list[str]:
     return found
 
 
+def embedded(root: Path) -> list[str]:
+    """The kit loads tokens.css, never stack.css, and styles nothing of the host page."""
+    text = without_comments((root / KIT).read_text())
+    found = [] if re.search(r'@import\s+url\("tokens\.css"\)', text) else [f"{KIT}: does not load tokens.css"]
+    for number, line in enumerate(text.splitlines(), 1):
+        if "stack.css" in line:
+            found.append(f"{KIT}:{number}: loads stack.css, whose base styles change the operator's page; load tokens.css")
+        for selector in re.findall(r"^([^{}@]*)\{", line):
+            if re.search(r"(?<![\w.-])(?:html|body)(?![\w-])", selector):
+                found.append(f"{KIT}:{number}: styles the operator's page ({selector.strip()}); style the kit only")
+    return found
+
+
 def check(root: Path) -> list[str]:
     problems, stamps = [], {}
     lock = root / LOCK
@@ -108,6 +124,7 @@ def check(root: Path) -> list[str]:
     tokens = set(re.findall(r"(?m)^\s*(--[\w-]+)\s*:", shared.read_text())) if shared.exists() else set()
     for name in STYLES:
         problems += lint(root, name, IN_STYLES, tokens)
+    problems += embedded(root)
     source = root / "web/desk/src"
     themes = [p.read_text() for p in (shared, root / STYLES[0]) if p.exists()]
     known = {t for text in themes for t in re.findall(r"--(?:color|text)-([a-z][a-z0-9-]*?)(?:--[\w-]+)?\s*:", text)}
@@ -132,7 +149,7 @@ def main() -> int:
     for problem in problems:
         print(f"✗ {problem}", file=sys.stderr)
     if not problems:
-        print("✓ design: copies unchanged and of one version; colours, times, sizes and names from the tokens")
+        print("✓ design: copies unchanged and of one version; colours, times, sizes and names from the tokens; the kit styles itself only")
     return 1 if problems else 0
 
 

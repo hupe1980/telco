@@ -11,7 +11,6 @@
     "product",
     "section",
     "service_period",
-    "net_amount",
     "tax_category",
     "description",
     "rating_evidence_digest"
@@ -53,10 +52,14 @@
     },
     "net_amount": {
       "$ref": "urn:open-utility-stack:common:money:1#/$defs/Money",
-      "description": "Signed net amount at full precision; negative is a credit. Rounded once, on the bill."
+      "description": "Signed net amount at full precision; negative is a credit. Rounded once, on the bill. A line states this or `gross_amount`, never both."
+    },
+    "gross_amount": {
+      "$ref": "urn:open-utility-stack:common:money:1#/$defs/Money",
+      "description": "Signed end price including VAT at full precision, instead of `net_amount`, for a price set to the cent with VAT (39.99 EUR a month): the customer pays exactly this. With it, `unit_price` includes VAT too. The account system takes the VAT out per rate on the bill."
     },
     "quantity": {
-      "description": "The rated quantity, where the line has one: 312.4 kWh, 1 month.",
+      "description": "The rated quantity, where the line has one: 312.4 kWh, 1 month. To credit part of a line, send a line with a negative quantity at the same unit price; a correction (`corrects`) replaces the whole line.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -76,7 +79,7 @@
       }
     },
     "unit_price": {
-      "description": "Net price per one `quantity.unit`, at full precision: 0.3120 EUR per KWH. Never negative (EN 16931 BR-27): a credit has a negative quantity.",
+      "description": "Price per one `quantity.unit` at full precision, net, or including VAT on a `gross_amount` line: 0.3120 EUR per KWH. Never negative (EN 16931 BR-27): a credit has a negative quantity.",
       "allOf": [
         {
           "$ref": "urn:open-utility-stack:common:money:1#/$defs/Money"
@@ -227,6 +230,20 @@
           "quantity"
         ]
       }
+    },
+    {
+      "oneOf": [
+        {
+          "required": [
+            "net_amount"
+          ]
+        },
+        {
+          "required": [
+            "gross_amount"
+          ]
+        }
+      ]
     }
   ],
   "description": "One rated line for one settlement period, before invoice rounding. A profile of TMF635 Usage v5 (RatedProductUsage). The rating engine emits it; the account system (konto) bills it. A line is never edited: a re-rating is a new line that `corrects` the old one."

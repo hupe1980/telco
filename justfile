@@ -148,7 +148,7 @@ profiles stack="../open-utility-stack/contracts":
     cp {{stack}}/profiles/appointment@1.schema.json {{stack}}/profiles/appointment@1.example.json {{stack}}/profiles/appointment@1.invalid.json schemas/profiles/
     cp {{stack}}/profiles/erasure@1.schema.json {{stack}}/profiles/erasure@1.example.json {{stack}}/profiles/erasure@1.invalid.json {{stack}}/profiles/erasure@1.confirmation.example.json {{stack}}/profiles/erasure@1.confirmation.invalid.json schemas/profiles/
     cp {{stack}}/profiles/order@1.schema.json {{stack}}/profiles/order@1.example.json {{stack}}/profiles/order@1.invalid.json {{stack}}/profiles/product-lifecycle@1.schema.json {{stack}}/profiles/product-lifecycle@1.example.json {{stack}}/profiles/product-lifecycle@1.invalid.json schemas/profiles/
-    cp {{stack}}/profiles/rated-charge@1.*json {{stack}}/profiles/bill-section@1.*json {{stack}}/profiles/account-holder@1.*json schemas/profiles/
+    cp {{stack}}/profiles/rated-charge@1.*json {{stack}}/profiles/bill-section@1.*json {{stack}}/profiles/account-holder@1.*json {{stack}}/profiles/payment-outcome@1.*json schemas/profiles/
     cp {{stack}}/common/money.schema.json schemas/profiles/common-money@1.schema.json
     cp {{stack}}/common/time.schema.json schemas/profiles/common-time@1.schema.json
     cp {{stack}}/common/reference.schema.json schemas/profiles/common-reference@1.schema.json
@@ -156,7 +156,7 @@ profiles stack="../open-utility-stack/contracts":
 # 🎨 Refresh the shared design files from a sibling open-utility-stack checkout
 design stack="../open-utility-stack/design":
     cp {{stack}}/stack.css {{stack}}/Icon.tsx web/desk/src/design/
-    cp {{stack}}/stack.css {{stack}}/icons.svg web/selfcare/public/
+    cp {{stack}}/stack.css {{stack}}/tokens.css {{stack}}/icons.svg web/selfcare/public/
     python3 -B scripts/check-design.py --write
 
 # 🐘 Start PostgreSQL for development and the database tests (127.0.0.1:55432)

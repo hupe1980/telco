@@ -1,6 +1,6 @@
 +++
 title = "Connect the account system"
-description = "Connect billd to konto or another account system that issues the invoice: settings, the requests it must answer, what is handed over and retries."
+description = "Connect billd to konto or another account system that issues the invoice: settings, the requests it must answer, what is handed over, and how prepaid top-ups come back."
 weight = 89
 
 [extra]
@@ -20,7 +20,7 @@ Outside development, billd does not start without an account system.
 
 ## Connect konto
 
-[konto](https://hupe1980.github.io/konto/) 0.19 or later accepts these handovers. `just dev` and `just demo` start it beside telco, already connected ([deploy/konto](https://github.com/hupe1980/telco/tree/main/deploy/konto)); `just invoices` lets it issue the invoices of the demo year and prints where the customer reads them.
+[konto](https://hupe1980.github.io/konto/) 0.19 or later accepts these handovers; prepaid top-ups need a konto that states [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) on its feed. `just dev` and `just demo` start it beside telco, already connected ([deploy/konto](https://github.com/hupe1980/telco/tree/main/deploy/konto)); `just invoices` lets it issue the invoices of the demo year and prints where the customer reads them.
 
 On billd:
 
@@ -39,17 +39,23 @@ telco charges the base fee in advance. konto bills only what ends within the bil
 
 ## Connect another system
 
-Any system that answers these requests can stand in konto's place. The last three are needed only for [prepaid](@/docs/prepaid.md):
+Any system that answers these requests can stand in konto's place. The last two are needed only for [prepaid](@/docs/prepaid.md):
 
 | Request | Carries | Sent |
 |---|---|---|
 | `POST {url}/accounts/{account}/holder` | [`account-holder@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/): name, address, contracts and how the invoice is delivered. With the token as `Bearer` and an `Idempotency-Key` | before an account's first lines, and after a change of address or contract |
 | `POST {url}/events` | [`bill-section@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) per contract and [`rated-charge@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) per line, as one signed CloudEvents batch ([Standard Webhooks](@/docs/webhooks.md) headers) | for everything below |
 | `PUT {url}/payment-references/{RF}` | The account and the contract `telco:prepaid/<account>` that payments with this RF reference are for | once, when a prepaid balance is set up |
-| `GET {url}/feed?after={n}&filter=…` | Answers `{"events": […], "next": n}`; telco reads `de.konto.payment.booked` and `de.konto.payment.returned` with `account`, `payment` and `contract`, and the return's `reason` and `on`. A pruned cursor answers `410` with `next` (an RFC 9457 extension member); telco goes on from there and logs that missing top-ups must be entered by hand | every ten seconds, once a balance exists |
-| `GET {url}/payments/{payment}` | Answers `contract`, `amount` and `date` | once per payment |
+| `GET {url}/feed?after={n}&filter=[{"exact":{"dataschema":"urn:open-utility-stack:payment-outcome:1"}}]` | Answers `{"events": […], "next": n}` with [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) as `data`, whatever the events' `type`. A pruned cursor answers `410` with `next` (an RFC 9457 extension member); telco goes on from there and logs that missing top-ups must be entered by hand | every ten seconds, once a balance exists |
 
-The account is telco's billing-account UUID everywhere. A booked top-up adds to the prepaid balance by itself; a payment the account system takes back comes off it again, once per payment.
+The account is telco's billing-account UUID everywhere. telco reads two outcomes and ignores the rest:
+
+| Outcome | Counts when | Effect on the balance |
+|---|---|---|
+| `booked` | `contract` is `telco:prepaid/<account>`, money came in, in euro, to the cent and above zero, and `rf_reference`, if stated, is the one registered | rises by `amount`, dated on `on` (not later than today, not before the balance began) |
+| `returned` | that payment reached the balance | falls by what the payment brought, on `on`; what was spent already waits as a shortfall |
+
+Each counts once per payment, however often it is stated. The balance's history names a return's ISO 20022 reason in German.
 
 ## What is handed over
 
@@ -68,7 +74,7 @@ The account is telco's billing-account UUID everywhere. A booked top-up adds to 
 
 ### The invoice recipient
 
-Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post.
+Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `full_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post.
 
 billd reads the name when it sends the statement and keeps no copy in its queue, so [erasing a customer](@/docs/erasure.md) also covers what is still waiting. The account system keeps its own copy: deliver it [the erasure event](@/docs/erasure.md#the-event) too. Correct a recipient in contractd: the next statement replaces what the account system has.
 

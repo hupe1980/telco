@@ -1,0 +1,108 @@
+[
+  {
+    "why": "a payout without its direction",
+    "drop": [
+      "direction"
+    ]
+  },
+  {
+    "why": "a payout going in",
+    "set": {
+      "direction": "in"
+    }
+  },
+  {
+    "why": "a negative amount instead of a direction",
+    "set": {
+      "amount": {
+        "currency": "EUR",
+        "value": "-212.40",
+        "scale": 2
+      }
+    }
+  },
+  {
+    "why": "a return reason on a payout that was not returned",
+    "set": {
+      "reason": "AC04"
+    }
+  },
+  {
+    "why": "a payout without the charges it settled",
+    "drop": [
+      "settled"
+    ]
+  },
+  {
+    "why": "an empty list of settled charges",
+    "set": {
+      "settled": []
+    }
+  },
+  {
+    "why": "a negative part of a charge",
+    "set": {
+      "settled": [
+        {
+          "charge": "mako:einspeisung-2027-01",
+          "amount": {
+            "currency": "EUR",
+            "value": "-212.40",
+            "scale": 2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "why": "a state outside the list",
+    "set": {
+      "state": "pending"
+    }
+  },
+  {
+    "why": "a set-off that names a direction",
+    "set": {
+      "state": "set_off"
+    }
+  },
+  {
+    "why": "an RF reference without its contract",
+    "set": {
+      "rf_reference": "RF18539007547034"
+    }
+  },
+  {
+    "why": "a malformed RF reference",
+    "set": {
+      "contract": "mako:einspeisung/E-311",
+      "rf_reference": "18539007547034"
+    }
+  },
+  {
+    "why": "a contract without the producer prefix",
+    "set": {
+      "contract": "E-311"
+    }
+  },
+  {
+    "why": "a released payment without its contract",
+    "set": {
+      "state": "released",
+      "direction": "in"
+    }
+  },
+  {
+    "why": "the customer's IBAN in the event (G7)",
+    "set": {
+      "iban": "DE02120300000000202051"
+    },
+    "for": "producer"
+  },
+  {
+    "why": "no value date",
+    "drop": [
+      "on"
+    ]
+  }
+]

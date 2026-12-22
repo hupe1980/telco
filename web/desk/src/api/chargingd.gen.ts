@@ -1353,6 +1353,8 @@ export interface components {
                 service_month?: string | null;
                 /** @description Signed change in operator coverage */
                 exposure_cents?: number;
+                /** @description Why a reversal took the money back; shown to the customer */
+                reason?: string | null;
                 input?: {
                     payment?: string;
                     evidence?: string;

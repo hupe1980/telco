@@ -1,0 +1,25 @@
+{
+  "profile": "payment-outcome@1",
+  "client_reference": "payout-P-2027-02-118-paid",
+  "account": "VK-1000789",
+  "payment": "P-2027-02-118",
+  "state": "paid_out",
+  "direction": "out",
+  "on": "2027-02-15",
+  "amount": {
+    "currency": "EUR",
+    "value": "212.40",
+    "scale": 2
+  },
+  "settled": [
+    {
+      "charge": "mako:einspeisung-2027-01",
+      "contract": "mako:einspeisung/E-311",
+      "amount": {
+        "currency": "EUR",
+        "value": "212.40",
+        "scale": 2
+      }
+    }
+  ]
+}

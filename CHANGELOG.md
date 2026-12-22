@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.6.0 — 2026-12-22
+
+A hard cut: prepaid top-ups need an account system that states `payment-outcome@1` on its feed.
+
+### Changed
+
+- billd reads top-ups and their returns only from `payment-outcome@1`, selected by its
+  `dataschema`; konto's own `de.konto.payment.*` events and `GET /payments/{id}` are no
+  longer used. A top-up counts only for the balance's own contract, in euro, to the cent and
+  under its registered RF reference.
+- A return names its ISO 20022 reason in German on the customer's statement and in the Desk.
+- `account-holder@1` sends a person's whole name as `full_name`.
+- Shared design 31dab65b844a. The customer kit loads `tokens.css` and no longer styles the
+  host page; `check-design` refuses a kit stylesheet that does.
+- The vendored `rated-charge@1` carries `gross_amount`; the local patch is gone.
+
 ## 0.5.0 — 2026-12-21
 
 A hard cut: telco rates, explains every line and hands each closed month to the account

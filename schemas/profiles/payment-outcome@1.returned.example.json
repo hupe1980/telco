@@ -1,0 +1,37 @@
+{
+  "profile": "payment-outcome@1",
+  "client_reference": "payment-Z-88411-returned",
+  "account": "VK-1000456",
+  "payment": "Z-88411",
+  "state": "returned",
+  "direction": "in",
+  "on": "2027-02-10",
+  "amount": {
+    "currency": "EUR",
+    "value": "57.58",
+    "scale": 2
+  },
+  "contract": "telco:contract/C-2201",
+  "rf_reference": "RF18539007547034",
+  "settled": [
+    {
+      "charge": "telco-2027-01-anschluss",
+      "contract": "telco:contract/C-2201",
+      "amount": {
+        "currency": "EUR",
+        "value": "47.59",
+        "scale": 2
+      }
+    },
+    {
+      "charge": "telco-2027-01-tv",
+      "contract": "telco:contract/C-2201",
+      "amount": {
+        "currency": "EUR",
+        "value": "9.99",
+        "scale": 2
+      }
+    }
+  ],
+  "reason": "FRAD"
+}

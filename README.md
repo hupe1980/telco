@@ -21,7 +21,7 @@ Open [the Desk](http://localhost:9400). The demo plays a year of activity throug
 
 ## How billing works
 
-[contractd](services/contractd) owns the customer, contract and subscription and sends signed events to [billd](services/billd). billd reads the contract facts, applies the assigned price book, closes the month and hands its lines to [the account system](site/content/docs/account-system.md), which issues the invoice, keeps the account and books payments. [konto](https://github.com/hupe1980/konto) is that system; another one that accepts the same signed handover works too. [usaged](services/usaged) imports fixed-line calls, [chargingd](services/chargingd) reserves online quota and keeps prepaid balances, and [portald](services/portald) serves the customer API. Electricity, water and internet can then share one invoice. A CRM can supply the same events and reads; the [conformance kit](tools/telco-conformance) checks the boundary.
+[contractd](services/contractd) owns the customer, contract and subscription and sends signed events to [billd](services/billd). billd reads the contract facts, applies the assigned price book, closes the month and hands its lines to [the account system](site/content/docs/account-system.md), which issues the invoice, keeps the account, books payments and reports prepaid top-ups back. [konto](https://github.com/hupe1980/konto) is that system; another one that accepts the same signed handover works too. [usaged](services/usaged) imports fixed-line calls, [chargingd](services/chargingd) reserves online quota and keeps prepaid balances, and [portald](services/portald) serves the customer API. Electricity, water and internet can then share one invoice. A CRM can supply the same events and reads; the [conformance kit](tools/telco-conformance) checks the boundary.
 
 | To | Start here |
 |---|---|
@@ -75,7 +75,7 @@ Use Rust 1.94 or later. `just doctor` checks local prerequisites.
 telco is the telecom platform of the [Open Utility Stack](https://hupe1980.github.io/open-utility-stack/),
 open source for energy, e-mobility and telco. It speaks the stack's role contracts
 (`product-lifecycle@1`, `order@1`, `appointment@1`, `erasure@1`, `rated-charge@1`,
-`bill-section@1`), so any system that speaks them can work beside a telco service or replace it.
+`bill-section@1`, `account-holder@1`, `payment-outcome@1`), so any system that speaks them can work beside a telco service or replace it.
 See the [platforms](https://hupe1980.github.io/open-utility-stack/docs/platforms/) and the
 [contracts](https://hupe1980.github.io/open-utility-stack/docs/contracts/).
 

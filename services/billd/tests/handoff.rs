@@ -18,6 +18,8 @@ fn the_schemas_accept_the_examples_and_refuse_the_invalid_ones() {
     for (name, validator) in [
         ("rated-charge@1", &schemas.charge),
         ("bill-section@1", &schemas.section),
+        ("account-holder@1", &schemas.holder),
+        ("payment-outcome@1", &schemas.outcome),
     ] {
         let example = profile(&format!("{name}.example.json"));
         assert!(validator.is_valid(&example), "{name}");
@@ -484,7 +486,9 @@ async fn the_receiver_learns_whose_account_it_is_and_of_every_change() {
     assert_eq!(s["holder"], format!("telco:holder/{account}"));
     assert_eq!(s["party"]["kind"], "individual");
     assert_eq!(s["valid_from"], "2026-11-01");
-    let name = s["party"]["family_name"].as_str().unwrap().to_owned();
+    // The whole name as telco keeps it, never split into parts it does not know.
+    assert!(s["party"]["family_name"].is_null() && s["party"]["given_name"].is_null());
+    let name = s["party"]["full_name"].as_str().unwrap().to_owned();
     let street = s["postal_address"]["street"].as_str().unwrap().to_owned();
     assert!(!name.is_empty() && !street.is_empty());
 
@@ -706,7 +710,7 @@ async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
         .unwrap()
         .to_owned();
     // The feed forgot everything before the first reference: nothing of ours was in it.
-    accounts.booked(&json!({"account": account, "payment": "old", "contract": null}));
+    accounts.outcome(&paid(&account, "old", "booked", &json!({})));
     accounts.forget(1);
     c.set_today(date!(2026 - 11 - 05)).await;
     assert_eq!(
@@ -716,10 +720,14 @@ async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
     let balance = async || wallet::wallet(&c, &account).await["balance_cents"].clone();
     assert_eq!(balance().await, 0);
 
-    // Several at once, one of them for another contract of the customer.
+    // Several at once, and around them what is no top-up of this balance: a payment for another
+    // contract, one under a reference it never registered, one in francs, a payout, the
+    // account's own release, and a document that is no outcome at all.
     accounts.transfer(&rf, "bank:2026-11-05/1", "20.00", "2026-11-05");
-    accounts.booked(&json!({"account": account, "payment": "deposit",
-        "contract": format!("telco:contract/{account}")}));
+    for stranger in strangers(&account) {
+        accounts.outcome(&stranger);
+    }
+    accounts.state(&json!({"account": account, "payment": "broken", "state": "booked"}));
     accounts.transfer(&rf, "bank:2026-11-05/2", "5.50", "2026-11-01");
     c.set_today(date!(2026 - 11 - 05)).await;
     assert_eq!(balance().await, 2550);
@@ -758,13 +766,11 @@ async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
 
     // The bank takes one back: the balance goes down by itself, on the bank's day, once.
     accounts.take_back("bank:2026-11-05/1", "FRAD", "2026-11-06");
-    // One the balance never had leaves it alone.
-    accounts.payments.lock().unwrap().insert(
-        "lost".into(),
-        json!({"account": account,
-        "contract": format!("telco:prepaid/{account}")}),
-    );
-    accounts.take_back("lost", "DUPL", "2026-11-06");
+    // One the balance never had leaves it alone, and so does a payout taken back.
+    let own = json!({"contract": format!("telco:prepaid/{account}"), "reason": "DUPL"});
+    accounts.outcome(&paid(&account, "lost", "returned", &own));
+    let payout = json!({"contract": format!("telco:prepaid/{account}"), "reason": "DUPL", "direction": "out"});
+    accounts.outcome(&paid(&account, "payout", "returned", &payout));
     c.set_today(date!(2026 - 11 - 07)).await;
     assert_eq!(balance().await, 1650);
     let w = wallet::wallet(&c, &account).await;
@@ -775,6 +781,14 @@ async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
         .find(|m| m["kind"] == "reversal")
         .expect("the return is in the balance's history");
     assert_eq!(back["date"], "2026-11-06");
+    assert_eq!(
+        back["delta_cents"], -2000,
+        "exactly what the payment brought"
+    );
+    assert_eq!(
+        back["reason"],
+        "Von der Bank zurückgebucht: Verdacht auf Betrug (FRAD)"
+    );
     sqlx::query("UPDATE payment_feed SET next = 0")
         .execute(&c.pool)
         .await
@@ -782,4 +796,58 @@ async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
     c.set_today(date!(2026 - 11 - 07)).await;
     assert_eq!(balance().await, 1650);
     c.finish().await;
+}
+
+/// A `payment-outcome@1` of 20 € for `account` in `state`, changed by `change`.
+fn paid(account: &str, payment: &str, state: &str, change: &Value) -> Value {
+    let mut o = json!({"profile": "payment-outcome@1", "client_reference": format!("{payment}-{state}"),
+        "account": account, "payment": payment, "state": state, "direction": "in", "on": "2026-11-05",
+        "amount": {"currency": "EUR", "value": "20.00", "scale": 2}});
+    for (k, v) in change.as_object().unwrap() {
+        o[k] = v.clone();
+    }
+    o
+}
+
+/// Outcomes for the account that are no top-up of its balance: a payment for another
+/// contract, one under a reference it never registered, one in francs, a payout, and the
+/// account's own release.
+fn strangers(account: &str) -> Vec<Value> {
+    let own = json!({"contract": format!("telco:prepaid/{account}")});
+    [
+        (
+            "deposit",
+            "booked",
+            json!({"contract": format!("telco:contract/{account}")}),
+        ),
+        (
+            "foreign-rf",
+            "booked",
+            json!({"rf_reference": "RF0399999999"}),
+        ),
+        (
+            "francs",
+            "booked",
+            json!({"amount": {"currency": "CHF", "value": "20.00", "scale": 2}}),
+        ),
+        (
+            "payout",
+            "paid_out",
+            json!({"direction": "out", "settled": [{"charge": "gutschrift/1",
+            "amount": {"currency": "EUR", "value": "20.00", "scale": 2}}]}),
+        ),
+        ("released", "released", json!({})),
+    ]
+    .into_iter()
+    .map(|(id, state, mut change)| {
+        for (k, v) in own.as_object().unwrap() {
+            change
+                .as_object_mut()
+                .unwrap()
+                .entry(k)
+                .or_insert(v.clone());
+        }
+        paid(account, id, state, &change)
+    })
+    .collect()
 }

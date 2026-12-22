@@ -160,5 +160,21 @@
         "code": "VATEX-EU-O"
       }
     }
+  },
+  {
+    "why": "both a net and a gross amount",
+    "set": {
+      "gross_amount": {
+        "currency": "EUR",
+        "value": "-17.63",
+        "scale": 2
+      }
+    }
+  },
+  {
+    "why": "neither a net nor a gross amount",
+    "drop": [
+      "net_amount"
+    ]
   }
 ]

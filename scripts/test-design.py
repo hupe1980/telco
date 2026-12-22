@@ -56,6 +56,10 @@ class Design(unittest.TestCase):
             (KIT, "\n.x { transition: opacity 90ms; }\n", "a raw duration"),
             (KIT, "\n.x { font-size: 17px; }\n", "a raw font size"),
             (KIT, "\n:root {\n  --critical: green;\n}\n", "redefines the shared token --critical"),
+            (KIT, "\n:where(html) {\n  font: revert;\n}\n", "styles the operator's page"),
+            (KIT, "\nbody .x {\n  margin: 0;\n}\n", "styles the operator's page"),
+            (KIT, '\n@import url("stack.css");\n', "loads stack.css"),
+            ("web/selfcare/public/tokens.css", " ", "differs from design.sha256"),
         ]:
             with self.subTest(text=text.strip() or name):
                 before = (self.root / name).read_bytes()

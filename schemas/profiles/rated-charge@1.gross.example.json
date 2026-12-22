@@ -1,0 +1,30 @@
+{
+  "profile": "rated-charge@1",
+  "client_reference": "telco-2027-01-internet-500",
+  "source_reference": "telco:contract/C-2201",
+  "product": "INTERNET_500",
+  "section": "internet",
+  "service_period": {
+    "from": "2027-01-01",
+    "to": "2027-01-31",
+    "zone": "Europe/Berlin"
+  },
+  "gross_amount": {
+    "currency": "EUR",
+    "value": "39.99",
+    "scale": 2
+  },
+  "quantity": {
+    "value": "1",
+    "unit": "MON"
+  },
+  "unit_price": {
+    "currency": "EUR",
+    "value": "39.99",
+    "scale": 2
+  },
+  "tax_rate": "0.19",
+  "tax_category": "S",
+  "description": "Internet 500, Januar",
+  "rating_evidence_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+}

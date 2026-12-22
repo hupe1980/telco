@@ -270,6 +270,7 @@ export function Guthaben({
                       {row.date}
                       {row.input?.month && ` · Leistungsmonat ${row.input.month.slice(0, 7)}`}
                     </span>
+                    {row.reason && <span>{row.reason}</span>}
                     {!!row.exposure_cents && (
                       <span>Vom Betreiber getragen: {eur(row.exposure_cents / 100)}</span>
                     )}

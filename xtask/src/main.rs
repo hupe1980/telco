@@ -896,6 +896,8 @@ mod estate_tests {
             ["TELCO_", "ACCOUNTS"].concat(),
             ["TELCO_", "ACCOUNTING_URL"].concat(),
             ["docs/invoice-", "issuer"].concat(),
+            // The account system's own payment events: telco reads the shared outcome.
+            ["de.konto.", "payment."].concat(),
         ];
         let mut found = Vec::new();
         for file in super::tracked_files(&root) {

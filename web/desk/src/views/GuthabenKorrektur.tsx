@@ -63,7 +63,7 @@ export function GuthabenKorrektur({ wallet, refresh }: { wallet: Wallet; refresh
             }}
           />
           <Field
-            label="Grund der Rückbuchung"
+            label="Grund der Rückbuchung (steht im Guthabenauszug des Kunden)"
             value={reason}
             onChange={(v) => {
               setReason(v);

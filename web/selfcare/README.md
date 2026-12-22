@@ -30,7 +30,7 @@ Serve the contents of [public](public) from the customer origin, either as the r
 | `telco-plan-preview` | Select an active line, a tariff and a date. Compare both paths for the switch month and the following month. The quote has no contract effect. |
 | `telco-mailbox` | Read bill, objection, cancellation, notice and block records. A successful open records the read state. Issuer and dispatch evidence come from the source record. |
 
-Each element uses native controls and light DOM. Keep the surrounding page's heading hierarchy, language and skip navigation. The look is the Open Utility Stack's shared design: `selfcare.css` loads `stack.css`, and states use `icons.svg`, so serve all three from the same folder. Your page keeps its own type and colours.
+Each element uses native controls and light DOM. Keep the surrounding page's heading hierarchy, language and skip navigation. The look is the Open Utility Stack's shared design: `selfcare.css` loads `tokens.css`, the shared tokens without base styles, and states use `icons.svg`, so serve the three from the same folder. The kit styles only its own elements; `stack.css` is for the pages the services serve themselves.
 
 To apply your brand, set one accent after the stylesheet, with its light and dark value and the text on it, and check 4.5:1 for both:
 

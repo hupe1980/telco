@@ -242,7 +242,8 @@ async fn get(
         "SELECT jsonb_build_object(
              'kind', m.kind, 'date', m.business_date, 'delta_cents', m.delta_cents,
              'service_month', m.input->>'month', 'exposure_cents', m.exposure_cents,
-             'recorded_at', m.recorded_at
+             'recorded_at', m.recorded_at,
+             'reason', CASE WHEN m.kind='reversal' THEN m.input->>'reason' END
          ) || CASE WHEN $2 THEN jsonb_build_object(
              'input', m.input, 'result', m.result, 'actor', m.actor
          ) ELSE '{}'::jsonb END

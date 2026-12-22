@@ -50,6 +50,7 @@ components:
               actor: {type: string, description: Visible to finance}
               service_month: {type: [string, 'null'], format: date}
               exposure_cents: {type: integer, description: Signed change in operator coverage}
+              reason: {type: [string, 'null'], description: Why a reversal took the money back; shown to the customer}
               input:
                 type: object
                 properties:
