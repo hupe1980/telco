@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agentd"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "agentplane",
  "async-trait",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "billd"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "chargingd",
@@ -583,7 +583,7 @@ dependencies = [
 
 [[package]]
 name = "chargingd"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -820,7 +820,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "contractd"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3127,7 +3127,7 @@ dependencies = [
 
 [[package]]
 name = "portald"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "reqwest",
@@ -4693,7 +4693,7 @@ dependencies = [
 
 [[package]]
 name = "telco"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "clap",
@@ -4719,7 +4719,7 @@ dependencies = [
 
 [[package]]
 name = "telco-conformance"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "clap",
  "reqwest",
@@ -4732,7 +4732,7 @@ dependencies = [
 
 [[package]]
 name = "telco-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "billing",
  "proptest",
@@ -4747,7 +4747,7 @@ dependencies = [
 
 [[package]]
 name = "telco-cutover"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "billd",
@@ -4773,7 +4773,7 @@ dependencies = [
 
 [[package]]
 name = "telco-events"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "cloudevents-kit",
  "schemars",
@@ -4785,7 +4785,7 @@ dependencies = [
 
 [[package]]
 name = "telco-render"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "maud",
  "qrcodegen",
@@ -4802,7 +4802,7 @@ dependencies = [
 
 [[package]]
 name = "telco-service"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -4834,7 +4834,7 @@ dependencies = [
 
 [[package]]
 name = "telco-wasm"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5736,7 +5736,7 @@ dependencies = [
 
 [[package]]
 name = "usaged"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "csv",

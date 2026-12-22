@@ -140,6 +140,9 @@ pub struct BillingAccount {
     pub buyer_reference: Option<String>,
     pub peppol_id: Option<String>,
     pub invoice_email: Option<String>,
+    /// The day the invoice e-mail was set: the holder's consent to invoices by e-mail.
+    #[serde(with = "opt_date_str")]
+    pub invoice_email_since: Option<Date>,
     #[serde(with = "date_str")]
     pub created_on: Date,
 }
@@ -235,8 +238,8 @@ pub async fn create_account_in(
         }
     }
     let a: BillingAccount = sqlx::query_as(
-        "INSERT INTO billing_accounts (id, customer_id, parent_id, vat_id, buyer_reference, peppol_id, created_on, invoice_email)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+        "INSERT INTO billing_accounts (id, customer_id, parent_id, vat_id, buyer_reference, peppol_id, created_on, invoice_email, invoice_email_since)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8::text IS NULL THEN NULL ELSE $7 END) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(n.customer)
@@ -1415,13 +1418,19 @@ pub async fn change_invoice_email(
         email.as_deref(),
     )
     .await?;
-    let a: BillingAccount =
-        sqlx::query_as("UPDATE billing_accounts SET invoice_email = $2 WHERE id = $1 RETURNING *")
-            .bind(id)
-            .bind(&email)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| Problem::not_found("billing account"))?;
+    let a: BillingAccount = sqlx::query_as(
+        "UPDATE billing_accounts SET invoice_email = $2, invoice_email_since = CASE
+                 WHEN $2::text IS NULL THEN NULL
+                 WHEN invoice_email IS NOT DISTINCT FROM $2 THEN invoice_email_since
+                 ELSE $3 END
+             WHERE id = $1 RETURNING *",
+    )
+    .bind(id)
+    .bind(&email)
+    .bind(today)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| Problem::not_found("billing account"))?;
     record(
         &mut tx,
         changed(

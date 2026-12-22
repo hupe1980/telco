@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.8.0 — 2026-12-22
+
+For konto 0.21, which takes a person's name in one piece. Recreate a local database with
+`just db-reset`.
+
+### Changed
+
+- `account-holder@1` sends a person's whole name as `full_name`, as telco keeps it.
+- An invoice by e-mail states the day the address was given as `delivery.consented_on`, the
+  customer's consent (§ 14 Abs. 1 UStG). contractd keeps it as `invoice_email_since`; the
+  Desk shows it beside the address.
+- konto 0.21 in `just dev` and `just demo`.
+
 ## 0.7.0 — 2026-12-22
 
 For konto 0.20, which states `payment-outcome@1` and sends a business no paper alone.

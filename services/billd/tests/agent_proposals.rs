@@ -193,7 +193,7 @@ async fn dispute(c: &Ctx, account: &str, contact: Uuid, bill: &str) {
     )
     .await;
     let reply = json!({"kind":"dispute-answer","answer_id":answer["id"]});
-    sqlx::query("UPDATE billing_accounts SET invoice_email='mail@example.test' WHERE id=$1")
+    sqlx::query("UPDATE billing_accounts SET invoice_email='mail@example.test', invoice_email_since=created_on WHERE id=$1")
         .bind(account.parse::<Uuid>().unwrap())
         .execute(&c.contracts_owner)
         .await

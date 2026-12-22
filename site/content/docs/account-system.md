@@ -20,7 +20,7 @@ Outside development, billd does not start without an account system.
 
 ## Connect konto
 
-[konto](https://hupe1980.github.io/konto/) 0.20 or later accepts these handovers and states [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) for prepaid top-ups. `just dev` and `just demo` start it beside telco, already connected ([deploy/konto](https://github.com/hupe1980/telco/tree/main/deploy/konto)). `just invoices` lets it issue the invoices of the demo year and prints where the customer reads them; `just topup` books a bank transfer to a prepaid balance and has the bank return it as fraud (`FRAD`). `just demo` runs both.
+[konto](https://hupe1980.github.io/konto/) 0.21 or later accepts these handovers and states [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) for prepaid top-ups. `just dev` and `just demo` start it beside telco, already connected ([deploy/konto](https://github.com/hupe1980/telco/tree/main/deploy/konto)). `just invoices` lets it issue the invoices of the demo year and prints where the customer reads them; `just topup` books a bank transfer to a prepaid balance and has the bank return it as fraud (`FRAD`). `just demo` runs both.
 
 On billd:
 
@@ -74,7 +74,7 @@ Each counts once per payment, however often it is stated. The balance's history 
 
 ### The invoice recipient
 
-Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `family_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post. A business in Germany receives e-invoices only, so contractd refuses its account without one of the three (`account.einvoice-route-missing`).
+Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `full_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post. For e-mail, the day the address was given goes as `consented_on`: the customer's consent to invoices by e-mail (§ 14 Abs. 1 UStG). A business in Germany receives e-invoices only, so contractd refuses its account without one of the three (`account.einvoice-route-missing`).
 
 billd reads the name when it sends the statement and keeps no copy in its queue, so [erasing a customer](@/docs/erasure.md) also covers what is still waiting. The account system keeps its own copy: deliver it [the erasure event](@/docs/erasure.md#the-event) too. Correct a recipient in contractd: the next statement replaces what the account system has.
 

@@ -249,6 +249,7 @@ const EDGE = {
     vat_id: null,
     buyer_reference: null,
     invoice_email: null,
+    invoice_email_since: null,
   },
   [`/api/contractd/customers/${C}`]: {
     id: C,

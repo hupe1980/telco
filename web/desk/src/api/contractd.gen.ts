@@ -1413,7 +1413,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets (or with null removes) where the invoices go; the account system learns it before the next handover. */
+        /** @description Sets (or with null removes) where the invoices go; the account system learns it before the next handover. A new address records the day as `invoice_email_since`, the holder's consent to invoices by e-mail. */
         post: operations["changeInvoiceEmail"];
         delete?: never;
         options?: never;

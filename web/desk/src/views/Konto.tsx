@@ -286,7 +286,12 @@ export function Konto() {
         <Card title="Rechnungsversand">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body">
             <dt className="text-text-2">Rechnungs-E-Mail</dt>
-            <dd className="break-all">{a.invoice_email ?? "— (Post)"}</dd>
+            <dd className="break-all">
+              {a.invoice_email ?? "— (Post)"}
+              {a.invoice_email_since && (
+                <span className="block text-text-2">zugestimmt am {date(a.invoice_email_since)}</span>
+              )}
+            </dd>
             {a.vat_id && (
               <>
                 <dt className="text-text-2">USt-IdNr.</dt>

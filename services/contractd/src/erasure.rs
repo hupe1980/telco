@@ -310,7 +310,7 @@ async fn clear(tx: &mut PgConnection, today: Date, customer: Uuid) -> Result<(),
     .bind(today)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE billing_accounts SET invoice_email = NULL WHERE customer_id = $1")
+    sqlx::query("UPDATE billing_accounts SET invoice_email = NULL, invoice_email_since = NULL WHERE customer_id = $1")
         .bind(customer)
         .execute(&mut *tx)
         .await?;

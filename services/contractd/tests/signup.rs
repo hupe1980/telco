@@ -293,7 +293,7 @@ async fn a_business_account_needs_an_einvoice_route() {
     let (s, taken) = c.call("POST", "/signups", Some(business)).await;
     assert_eq!(s, StatusCode::CREATED, "{taken}");
     let account = taken["billing_account"]["id"].as_str().unwrap();
-    let (s, _) = c
+    let (s, changed) = c
         .call(
             "POST",
             &format!("/billing-accounts/{account}/invoice-email"),
@@ -301,6 +301,10 @@ async fn a_business_account_needs_an_einvoice_route() {
         )
         .await;
     assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        changed["invoice_email_since"], "2026-11-20",
+        "the day of the address is the consent to e-mail"
+    );
     let (s, p) = c
         .call(
             "POST",
@@ -309,6 +313,7 @@ async fn a_business_account_needs_an_einvoice_route() {
         )
         .await;
     assert_eq!(s, StatusCode::OK, "the Leitweg-ID still routes it: {p}");
+    assert_eq!(p["invoice_email_since"], Value::Null);
     let mut by_mail = order("SHOP-firm-mail");
     by_mail["customer"]["consumer"] = json!(false);
     by_mail["account"] = json!({ "invoice_email": "rechnung@firma.example" });

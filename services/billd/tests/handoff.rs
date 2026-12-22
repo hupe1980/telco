@@ -486,10 +486,9 @@ async fn the_receiver_learns_whose_account_it_is_and_of_every_change() {
     assert_eq!(s["holder"], format!("telco:holder/{account}"));
     assert_eq!(s["party"]["kind"], "individual");
     assert_eq!(s["valid_from"], "2026-11-01");
-    // The whole name as telco keeps it, never split into parts it does not know; konto 0.20
-    // refuses `full_name`, so it goes as the family name.
-    assert!(s["party"]["full_name"].is_null() && s["party"]["given_name"].is_null());
-    let name = s["party"]["family_name"].as_str().unwrap().to_owned();
+    // The whole name as telco keeps it, never split into parts it does not know.
+    assert!(s["party"]["family_name"].is_null() && s["party"]["given_name"].is_null());
+    let name = s["party"]["full_name"].as_str().unwrap().to_owned();
     let street = s["postal_address"]["street"].as_str().unwrap().to_owned();
     assert!(!name.is_empty() && !street.is_empty());
 
@@ -557,6 +556,7 @@ async fn the_receiver_learns_whose_account_it_is_and_of_every_change() {
     );
     assert_eq!(now.len(), 3, "the refused one is dropped, not sent late");
     assert_eq!(get(&c, "/handoffs").await["items"], json!([]));
+    by_email(&c, &account).await;
 
     // An erased customer is not stated any more, and what waits behind goes on.
     sqlx::query("UPDATE accounts SET name = '', street = '', postcode = '', city = '', source_event = 'erased' WHERE id = $1")
@@ -568,6 +568,32 @@ async fn the_receiver_learns_whose_account_it_is_and_of_every_change() {
     assert_eq!(report["passes"]["refused"], 0, "{report}");
     assert_eq!(stated(&other).len(), 1);
     c.finish().await;
+}
+
+/// Invoices by e-mail from the day the address was given: that day is the consent.
+async fn by_email(c: &Ctx, account: &str) {
+    c.set_today(date!(2026 - 11 - 20)).await;
+    let path = format!("/billing-accounts/{account}/invoice-email");
+    ok(
+        c,
+        "POST",
+        &path,
+        json!({"invoice_email": "erika@example.org"}),
+    )
+    .await;
+    c.set_today(date!(2026 - 11 - 21)).await;
+    let last = c.accounts.holders.lock().unwrap()[account]
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (&last["delivery"], &last["contact"]["email"]),
+        (
+            &json!({"channel": "email", "consented_on": "2026-11-20"}),
+            &json!("erika@example.org")
+        ),
+        "{last}"
+    );
 }
 
 /// Without an account system, as in development, months close and wait; none is lost.

@@ -32,6 +32,7 @@ export type Account = {
   vat_id: string | null;
   buyer_reference: string | null;
   invoice_email: string | null;
+  invoice_email_since: string | null;
 };
 
 export type ContractView = {

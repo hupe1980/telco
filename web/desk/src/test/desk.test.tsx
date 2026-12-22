@@ -520,6 +520,7 @@ describe("Kunde löschen", () => {
       number: "KD-000001",
       customer_id: C,
       invoice_email: null,
+      invoice_email_since: null,
       vat_id: null,
       buyer_reference: null,
     },

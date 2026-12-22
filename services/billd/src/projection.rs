@@ -32,6 +32,8 @@ pub struct Account {
     pub buyer_reference: Option<String>,
     pub peppol_id: Option<String>,
     pub invoice_email: Option<String>,
+    /// The day the holder agreed to invoices by e-mail.
+    pub invoice_email_since: Option<Date>,
     pub source_event: String,
 }
 
@@ -98,6 +100,8 @@ struct AccountRead {
     buyer_reference: Option<String>,
     peppol_id: Option<String>,
     invoice_email: Option<String>,
+    #[serde(default, with = "opt_date_str")]
+    invoice_email_since: Option<Date>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -307,7 +311,7 @@ async fn customer(
     .await?;
     // The erasure cleared the invoice address at the source too.
     if c.erased_on.is_some() {
-        sqlx::query("UPDATE accounts SET invoice_email = NULL WHERE customer_id = $1")
+        sqlx::query("UPDATE accounts SET invoice_email = NULL, invoice_email_since = NULL WHERE customer_id = $1")
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -336,8 +340,8 @@ async fn account(
     sqlx::query(
         "INSERT INTO accounts (id, customer_number, customer_id, name, street, postcode, city,
             country, consumer, salutation, vat_id, buyer_reference, peppol_id, invoice_email,
-            source_event)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            invoice_email_since, source_event)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $15)
          ON CONFLICT (id) DO UPDATE SET customer_number = EXCLUDED.customer_number,
             customer_id = EXCLUDED.customer_id, name = EXCLUDED.name,
             street = EXCLUDED.street, postcode = EXCLUDED.postcode, city = EXCLUDED.city,
@@ -345,7 +349,7 @@ async fn account(
             salutation = EXCLUDED.salutation,
             vat_id = EXCLUDED.vat_id, buyer_reference = EXCLUDED.buyer_reference,
             peppol_id = EXCLUDED.peppol_id, invoice_email = EXCLUDED.invoice_email,
-            source_event = EXCLUDED.source_event",
+            invoice_email_since = EXCLUDED.invoice_email_since, source_event = EXCLUDED.source_event",
     )
     .bind(a.id)
     .bind(&a.number)
@@ -362,6 +366,7 @@ async fn account(
     .bind(&a.peppol_id)
     .bind(&a.invoice_email)
     .bind(event)
+    .bind(a.invoice_email_since)
     .execute(&mut *tx)
     .await?;
     Ok(true)

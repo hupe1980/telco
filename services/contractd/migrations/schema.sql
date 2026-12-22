@@ -37,7 +37,10 @@ CREATE TABLE IF NOT EXISTS billing_accounts (
     buyer_reference    text,
     peppol_id          text,
     invoice_email      text CHECK (invoice_email IS NULL OR invoice_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
-    created_on         date NOT NULL
+    -- The day the holder agreed to invoices by e-mail [UStG § 14 Abs. 1 Satz 5].
+    invoice_email_since date,
+    created_on         date NOT NULL,
+    CHECK ((invoice_email IS NULL) = (invoice_email_since IS NULL))
 );
 
 CREATE INDEX IF NOT EXISTS customer_name_substring ON customers USING gin (name public.gin_trgm_ops);

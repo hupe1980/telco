@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     buyer_reference    text,
     peppol_id          text,
     invoice_email      text,
+    invoice_email_since date,
     source_event       text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS accounts_by_customer ON accounts (customer_id);

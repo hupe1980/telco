@@ -237,18 +237,25 @@ async fn state_holder(
         .map(|e| e.to_string())
         .collect();
     assert!(errors.is_empty(), "{errors:?}: {statement}");
-    // As strict as konto 0.20: it knows a person only by `family_name`, and sends a
-    // business in Germany no paper alone.
+    // As strict as konto 0.21: a person by one name form, a consent only to e-mail, and no
+    // paper alone for a business in Germany.
     assert!(
-        statement["party"]["full_name"].is_null(),
-        "konto 0.20 refuses full_name: {statement}"
+        statement["party"]["kind"] != "individual"
+            || statement["party"]["full_name"].is_null()
+                != statement["party"]["family_name"].is_null(),
+        "konto 0.21 refuses both name forms, or neither: {statement}"
+    );
+    assert!(
+        statement["delivery"]["consented_on"].is_null()
+            || statement["delivery"]["channel"] == "email",
+        "konto 0.21 refuses consented_on outside email: {statement}"
     );
     assert!(
         statement["party"]["kind"] != "organization"
             || statement["postal_address"]["country"] != "DE"
             || statement["delivery"]["channel"] != "post"
             || statement["contact"]["email"].is_string(),
-        "konto 0.20 refuses einvoice_route_missing: {statement}"
+        "konto 0.21 refuses einvoice_route_missing: {statement}"
     );
     s.holders
         .lock()
