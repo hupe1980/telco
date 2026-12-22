@@ -88,8 +88,9 @@ pub(super) async fn document(
 
 fn compose(a: &Account, contracts: &[Uuid], reference: &str, valid_from: Date) -> Value {
     // telco keeps a person's name as one text, so it goes whole: splitting it would guess.
+    // konto 0.19 takes a person's name only as `family_name`, not yet as `full_name`.
     let party = if a.consumer {
-        json!({"kind": "individual", "full_name": a.name})
+        json!({"kind": "individual", "family_name": a.name})
     } else {
         let mut p = json!({"kind": "organization", "name": a.name});
         if let Some(vat_id) = &a.vat_id {

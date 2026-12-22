@@ -74,7 +74,7 @@ Each counts once per payment, however often it is stated. The balance's history 
 
 ### The invoice recipient
 
-Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `full_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post.
+Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `family_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post.
 
 billd reads the name when it sends the statement and keeps no copy in its queue, so [erasing a customer](@/docs/erasure.md) also covers what is still waiting. The account system keeps its own copy: deliver it [the erasure event](@/docs/erasure.md#the-event) too. Correct a recipient in contractd: the next statement replaces what the account system has.
 

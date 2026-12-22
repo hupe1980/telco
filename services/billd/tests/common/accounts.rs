@@ -237,6 +237,11 @@ async fn state_holder(
         .map(|e| e.to_string())
         .collect();
     assert!(errors.is_empty(), "{errors:?}: {statement}");
+    // As strict as konto 0.19, whose parser knows a person only by `family_name`.
+    assert!(
+        statement["party"]["full_name"].is_null(),
+        "konto 0.19 refuses full_name: {statement}"
+    );
     s.holders
         .lock()
         .unwrap()

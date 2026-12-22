@@ -10,12 +10,15 @@ import datetime
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from decimal import Decimal
 
 CLERK = "dev-konto-clerk-0123456789"
+# billd sends closed months in the background; right after the seed some are still on the way.
+PATIENCE = 120
 PORTAL = "dev-konto-portal-0123456789"
 
 
@@ -53,6 +56,17 @@ def accounts(contractd, token):
     return found
 
 
+def handed_over(billd, token, bill, deadline):
+    """The bill's handover once konto accepted it; a reason if it does not by the deadline."""
+    while True:
+        handed = call(f"{billd}/bills/{bill['id']}/handoff", token)
+        if handed["state"] == "accepted":
+            return handed
+        if time.monotonic() > deadline:
+            sys.exit(f"✗ {bill['number']} has not reached konto after {PATIENCE} s: {handed.get('reason') or handed['state']}")
+        time.sleep(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--edge", help="the Desk's address; default: the services of just dev")
@@ -64,12 +78,11 @@ def main():
 
     # What telco closed, by the day it closed it: one konto invoice per account and day.
     due = {}
+    deadline = time.monotonic() + PATIENCE
     names = accounts(contractd, token)
     for account in names:
         for bill in call(f"{billd}/billing-accounts/{account}/bills", token):
-            handed = call(f"{billd}/bills/{bill['id']}/handoff", token)
-            if handed["state"] != "accepted":
-                sys.exit(f"✗ {bill['number']} has not reached konto yet: {handed.get('reason')}")
+            handed = handed_over(billd, token, bill, deadline)
             day = datetime.date.fromisoformat(bill["sealed_on"])
             due.setdefault((day, account), []).append(Decimal(handed["gross"]))
     if not due:

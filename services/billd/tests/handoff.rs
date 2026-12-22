@@ -486,9 +486,10 @@ async fn the_receiver_learns_whose_account_it_is_and_of_every_change() {
     assert_eq!(s["holder"], format!("telco:holder/{account}"));
     assert_eq!(s["party"]["kind"], "individual");
     assert_eq!(s["valid_from"], "2026-11-01");
-    // The whole name as telco keeps it, never split into parts it does not know.
-    assert!(s["party"]["family_name"].is_null() && s["party"]["given_name"].is_null());
-    let name = s["party"]["full_name"].as_str().unwrap().to_owned();
+    // The whole name as telco keeps it, never split into parts it does not know; konto 0.19
+    // refuses `full_name`, so it goes as the family name.
+    assert!(s["party"]["full_name"].is_null() && s["party"]["given_name"].is_null());
+    let name = s["party"]["family_name"].as_str().unwrap().to_owned();
     let street = s["postal_address"]["street"].as_str().unwrap().to_owned();
     assert!(!name.is_empty() && !street.is_empty());
 

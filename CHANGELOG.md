@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.6.1 — 2026-12-22
+
+### Fixed
+
+- konto 0.19 refused the holder sent with `full_name`, so no month reached it. A person's
+  whole name goes as `family_name` again until konto takes `full_name`.
+- `just demo` and `just invoices` wait up to two minutes for months still on their way to konto.
+
 ## 0.6.0 — 2026-12-22
 
 A hard cut: prepaid top-ups need an account system that states `payment-outcome@1` on its feed.
