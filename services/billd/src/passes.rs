@@ -78,6 +78,20 @@ async fn release(
     Ok(())
 }
 
+/// Sends the waiting handovers now when a new balance's payment reference is among them: the
+/// customer may transfer as soon as the balance shows its reference, not at the next pass.
+pub async fn hand_over_references(state: &crate::AppState) -> Result<(), Problem> {
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM handoffs WHERE kind = 'reference' AND state = 'waiting' AND attempts = 0)",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if waiting {
+        hand_over(state, state.today()).await?;
+    }
+    Ok(())
+}
+
 /// Sends the waiting handovers.
 pub(crate) async fn hand_over(state: &crate::AppState, today: Date) -> Result<Report, Problem> {
     let Some(receiver) = &state.receiver else {

@@ -213,6 +213,14 @@ pub async fn create_account_in(
 ) -> Result<BillingAccount, Problem> {
     n.check()?;
     customer_exists(&mut *tx, n.customer).await?;
+    einvoice_route(
+        &mut *tx,
+        n.customer,
+        n.peppol_id.as_deref(),
+        n.buyer_reference.as_deref(),
+        n.invoice_email.as_deref(),
+    )
+    .await?;
     if let Some(parent) = n.parent {
         let owner: Option<Uuid> =
             sqlx::query_scalar("SELECT customer_id FROM billing_accounts WHERE id = $1")
@@ -263,6 +271,33 @@ pub async fn account(pool: &PgPool, id: Uuid) -> Result<BillingAccount, Problem>
         .fetch_optional(pool)
         .await?
         .ok_or_else(|| Problem::not_found("billing account"))
+}
+
+/// A business in Germany receives its invoice electronically (§ 14 UStG): an account of one
+/// names a PEPPOL participant, a Leitweg-ID or an invoice e-mail.
+async fn einvoice_route(
+    conn: &mut PgConnection,
+    customer: Uuid,
+    peppol_id: Option<&str>,
+    buyer_reference: Option<&str>,
+    invoice_email: Option<&str>,
+) -> Result<(), Problem> {
+    let business_in_germany: bool =
+        sqlx::query_scalar("SELECT NOT consumer AND country = 'DE' FROM customers WHERE id = $1")
+            .bind(customer)
+            .fetch_optional(&mut *conn)
+            .await?
+            .unwrap_or(false);
+    if business_in_germany
+        && !telco_core::delivery::has_einvoice_route(peppol_id, buyer_reference, invoice_email)
+    {
+        return Err(Problem::invalid(
+            "account.einvoice-route-missing",
+            "Ein Geschäftskunde in Deutschland erhält seine Rechnung elektronisch: Rechnungs-E-Mail, PEPPOL-ID oder Leitweg-ID angeben.",
+        )
+        .pointer("/invoice_email"));
+    }
+    Ok(())
 }
 
 async fn customer_exists(conn: &mut PgConnection, id: Uuid) -> Result<bool, Problem> {
@@ -1366,6 +1401,20 @@ pub async fn change_invoice_email(
         ));
     }
     let mut tx = telco_service::provenance::begin(pool).await?;
+    let before: BillingAccount =
+        sqlx::query_as("SELECT * FROM billing_accounts WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| Problem::not_found("billing account"))?;
+    einvoice_route(
+        &mut tx,
+        before.customer_id,
+        before.peppol_id.as_deref(),
+        before.buyer_reference.as_deref(),
+        email.as_deref(),
+    )
+    .await?;
     let a: BillingAccount =
         sqlx::query_as("UPDATE billing_accounts SET invoice_email = $2 WHERE id = $1 RETURNING *")
             .bind(id)

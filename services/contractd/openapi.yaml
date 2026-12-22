@@ -791,6 +791,7 @@ components:
             - identifier.taken
             - account.parent-mismatch
             - account.customer-mismatch
+            - account.einvoice-route-missing
             - letter.not-applicable
             - operator.invalid
             - render.busy

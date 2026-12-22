@@ -35,7 +35,8 @@ export function EmailDialog({
       <Button onPress={() => setOpen(true)}>Rechnungs-E-Mail</Button>
       <Sheet isOpen={open} onOpenChange={setOpen} title="Rechnungs-E-Mail">
         <p className="text-text-2">
-          Dorthin schickt das Kontosystem die Rechnungen. Ohne Adresse gehen sie mit der Post.
+          Dorthin schickt das Kontosystem die Rechnungen. Ohne Adresse gehen sie mit der Post, an
+          Geschäftskunden nur per PEPPOL.
         </p>
         <Field label="E-Mail" type="email" value={email} onChange={setEmail} autoFocus />
         {save.isError && <Problem error={save.error} />}

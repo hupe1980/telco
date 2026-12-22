@@ -486,7 +486,7 @@ async fn the_receiver_learns_whose_account_it_is_and_of_every_change() {
     assert_eq!(s["holder"], format!("telco:holder/{account}"));
     assert_eq!(s["party"]["kind"], "individual");
     assert_eq!(s["valid_from"], "2026-11-01");
-    // The whole name as telco keeps it, never split into parts it does not know; konto 0.19
+    // The whole name as telco keeps it, never split into parts it does not know; konto 0.20
     // refuses `full_name`, so it goes as the family name.
     assert!(s["party"]["full_name"].is_null() && s["party"]["given_name"].is_null());
     let name = s["party"]["family_name"].as_str().unwrap().to_owned();
@@ -689,6 +689,22 @@ async fn what_the_prepaid_balance_paid_is_handed_over_once() {
     c.finish().await;
 }
 
+/// The reference goes out at once, not at the next pass: the customer may pay right away.
+async fn at_once(c: &Ctx, rf: &str) {
+    let known = || {
+        c.accounts
+            .payment_references
+            .lock()
+            .unwrap()
+            .contains_key(rf)
+    };
+    assert!(!known());
+    billd::passes::hand_over_references(&c.billd_state)
+        .await
+        .unwrap();
+    assert!(known());
+}
+
 /// A transfer under the balance's reference tops it up without anyone typing it in.
 #[tokio::test]
 async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
@@ -710,6 +726,7 @@ async fn a_transfer_tops_the_balance_up_and_a_return_takes_it_off_once() {
         .as_str()
         .unwrap()
         .to_owned();
+    at_once(&c, &rf).await;
     // The feed forgot everything before the first reference: nothing of ours was in it.
     accounts.outcome(&paid(&account, "old", "booked", &json!({})));
     accounts.forget(1);

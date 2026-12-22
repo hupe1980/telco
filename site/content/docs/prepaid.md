@@ -22,7 +22,7 @@ With [online charging](@/docs/online-charging.md), the customer statement distin
 
 The payment belongs in [the account system](@/docs/account-system.md), the balance in telco:
 
-1. billd registers the balance's RF reference at the account system, for the contract `telco:prepaid/<account>`.
+1. billd registers the balance's RF reference at the account system, for the contract `telco:prepaid/<account>`, as soon as the balance exists.
 2. The customer transfers money with that reference, from any bank account. The account system books the payment for this contract only: no fee and no other invoice can use it up.
 3. telco learns of the payment within seconds of its booking, reads the amount and raises the balance. A payment counts once, however often it is reported.
 4. After the month, billd hands over what the balance has paid as one line, `guthaben/<account>/<month>/<n>`, on the same contract. The invoice carries it with its VAT, and the payment from step 2 settles it.
@@ -43,7 +43,7 @@ After the last invoice, release what is left of the payments in the account syst
 
 ### Take back a returned payment
 
-When the bank returns a top-up, or a clerk takes one back in the account system (konto: **Zurücknehmen**), telco takes it off the balance by itself, on the day it was returned, by what that payment brought, and names the reason in the history the customer reads: „Von der Bank zurückgebucht: Verdacht auf Betrug (FRAD)". For a top-up entered by hand, open **Aufladung zurückbuchen** (the customer sees the reason you give), or send its name with `account`, `date` and `reason` to `POST /prepaid/reversals`. telco removes at most what is available. What was already spent is a shortfall: it stops further spending until someone has reviewed it. A later top-up stays in the wallet meanwhile.
+When the bank returns a top-up, or a clerk takes one back in the account system (konto: **Zurücknehmen**), telco takes it off the balance by itself, on the day it was returned, by what that payment brought, and names the reason in the history the customer reads: „Von der Bank zurückgebucht: Verdacht auf Betrug (FRAD)". For a top-up entered by hand, open **Aufladung zurückbuchen** (the customer sees the reason you give), or send its name with `account`, `date` and `reason` to `POST /prepaid/reversals`. With the demo running, `just topup` plays a transfer and its return through konto. telco removes at most what is available. What was already spent is a shortfall: it stops further spending until someone has reviewed it. A later top-up stays in the wallet meanwhile.
 
 Once the loss is decided, use **Fehlbetrag klären** and record the decision. Through the API, read `shortfall_review` and `shortfall_cents` from the operator's view of the wallet and send the review UUID as `id` with `account`, `shortfall_cents`, `date` and `reason` to `POST /prepaid/shortfall-resolutions`. The limit and the available funds still decide whether to release the service.
 

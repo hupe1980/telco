@@ -237,10 +237,18 @@ async fn state_holder(
         .map(|e| e.to_string())
         .collect();
     assert!(errors.is_empty(), "{errors:?}: {statement}");
-    // As strict as konto 0.19, whose parser knows a person only by `family_name`.
+    // As strict as konto 0.20: it knows a person only by `family_name`, and sends a
+    // business in Germany no paper alone.
     assert!(
         statement["party"]["full_name"].is_null(),
-        "konto 0.19 refuses full_name: {statement}"
+        "konto 0.20 refuses full_name: {statement}"
+    );
+    assert!(
+        statement["party"]["kind"] != "organization"
+            || statement["postal_address"]["country"] != "DE"
+            || statement["delivery"]["channel"] != "post"
+            || statement["contact"]["email"].is_string(),
+        "konto 0.20 refuses einvoice_route_missing: {statement}"
     );
     s.holders
         .lock()

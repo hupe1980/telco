@@ -89,6 +89,7 @@ demo:
     echo "${dim}› playing a year through the APIs${off}"
     docker compose --progress quiet run --rm --no-deps seed
     python3 -B deploy/konto/invoices.py --edge "http://$(docker compose port desk 9400)"
+    python3 -B deploy/konto/topup.py --edge "http://$(docker compose port desk 9400)"
     desk_address=$(docker compose port desk 9400)
     portal_address=$(docker compose port portald 9406)
     echo "🎬 http://localhost:${desk_address##*:}   Kunden-API http://127.0.0.1:${portal_address##*:}/api/v1/portal/openapi.yaml   ${dim}just listen · telco --edge http://localhost:${desk_address##*:} why <bill> · just demo-down${off}"
@@ -112,6 +113,10 @@ seed:
 # 🧾 Let konto issue the invoices of the played year and print where a customer reads them
 invoices:
     python3 -B deploy/konto/invoices.py
+
+# 💶 Top up a prepaid balance at the bank through konto, then have the bank return it as fraud
+topup:
+    python3 -B deploy/konto/topup.py
 
 # 👂 Follow contract, billing and usage events: just listen bill contract.ended
 listen *types:

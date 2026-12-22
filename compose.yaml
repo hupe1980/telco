@@ -156,7 +156,7 @@ services:
   # Issues the invoices and keeps the accounts. Another system that accepts the same
   # handovers can take its place: see TELCO_HANDOFF_URL.
   konto:
-    image: ghcr.io/hupe1980/konto-kontod:v0.19.0@sha256:6b858b53fb5c16e2d7635f3721c8d325a01f2b8942eb13dd2798bb0bb83766fe
+    image: ghcr.io/hupe1980/konto-kontod:v0.20.0@sha256:029e5813d5f13879f698a1d7be1de66d123f37dd044f52623084a0b2e6640f19
     env_file: deploy/konto/konto.env
     ports:
       - "127.0.0.1:${TELCO_KONTO_PORT:-9409}:8080"

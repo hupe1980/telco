@@ -210,6 +210,8 @@ export function Neukunde() {
     street.trim() &&
     postcode.trim() &&
     city.trim() &&
+    // A business in Germany receives e-invoices only; the Desk takes them by e-mail.
+    (consumer || email.trim()) &&
     today &&
     quote.isSuccess &&
     !sign.isPending;
@@ -265,7 +267,12 @@ export function Neukunde() {
                       { value: "du", label: "du" },
                     ]}
                   />
-                  <Field label="Rechnungs-E-Mail (optional)" type="email" value={email} onChange={setEmail} />
+                  <Field
+                    label={consumer ? "Rechnungs-E-Mail (optional)" : "Rechnungs-E-Mail für die E-Rechnung"}
+                    type="email"
+                    value={email}
+                    onChange={setEmail}
+                  />
                 </div>
                 <Check
                   label="Verbraucher (§ 13 BGB)"

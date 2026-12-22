@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may break).
 
+## 0.7.0 — 2026-12-22
+
+For konto 0.20, which states `payment-outcome@1` and sends a business no paper alone.
+
+### Added
+
+- `just topup`, run by `just demo`: a bank transfer tops up a prepaid balance through konto,
+  and the bank returns it as fraud (`FRAD`); the balance is back at zero and says why.
+- `telco_core::delivery`: whether a business can receive its e-invoice (PEPPOL, Leitweg-ID,
+  e-mail).
+
+### Changed
+
+- contractd refuses a business account in Germany without an invoice e-mail, a PEPPOL id or
+  a Leitweg-ID (`account.einvoice-route-missing`); the Desk asks for the e-mail of a business.
+- billd registers a new balance's payment reference with the account system at once, not at
+  the next hourly pass.
+- konto 0.20 in `just dev` and `just demo`; shared design 0701943357d9.
+
 ## 0.6.1 — 2026-12-22
 
 ### Fixed

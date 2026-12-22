@@ -186,5 +186,11 @@ async fn proposal_worker(state: AppState) {
         {
             tracing::error!(code = error.code(), "prepaid delivery failed");
         }
+        if let Err(error) = billd::passes::hand_over_references(&state).await {
+            tracing::error!(
+                code = error.code(),
+                "handing over a payment reference failed"
+            );
+        }
     }
 }

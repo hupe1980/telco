@@ -14,7 +14,7 @@ With Docker Compose and `just` installed, from a checkout:
 just demo
 ```
 
-Open [the Desk](http://localhost:9400). The demo plays a year of activity through the APIs. Search for “Demo”, open a closed month and ask any line **Warum?**. The demo also starts [konto](https://github.com/hupe1980/konto), which issues the invoices, and prints a link to each customer’s.
+Open [the Desk](http://localhost:9400). The demo plays a year of activity through the APIs. Search for “Demo”, open a closed month and ask any line **Warum?**. The demo also starts [konto](https://github.com/hupe1980/konto), which issues the invoices, and prints a link to each customer’s. It ends with a prepaid top-up that the bank returns as fraud: the balance goes back to zero and says why.
 
 [![Every line recomputed, one opened with Warum? to its evidence](site/static/screenshots/desk-warum-light.thumb.png)](site/static/screenshots/desk-warum-light.png)
 [![A closed month in the Desk, with what was handed over](site/static/screenshots/desk-rechnung.thumb.png)](site/static/screenshots/desk-rechnung.png)

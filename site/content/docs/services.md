@@ -253,6 +253,7 @@ Errors are `application/problem+json` (RFC 9457) with `code`, `detail`, and wher
 | <a id="identifier.taken"></a>`identifier.taken` | 409 | Another subscription holds this identifier in that period |
 | <a id="account.parent-mismatch"></a>`account.parent-mismatch` | 422 | The parent account must belong to the same customer |
 | <a id="account.customer-mismatch"></a>`account.customer-mismatch` | 422 | The billing account must belong to the customer |
+| <a id="account.einvoice-route-missing"></a>`account.einvoice-route-missing` | 422 | A business in Germany needs an invoice e-mail, a PEPPOL id or a Leitweg-ID |
 | <a id="letter.not-applicable"></a>`letter.not-applicable` | 409 | No renewal notice: business, non-renewing or terminated contract, or past the last day to cancel |
 | <a id="operator.invalid"></a>`operator.invalid` | 422 | The `TELCO_OPERATOR` file lacks a field a letter must show, or a field is invalid |
 | <a id="voice.delivery-pending"></a>`voice.delivery-pending` | 503 | billd is unavailable; retry the same batch and bytes |

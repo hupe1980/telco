@@ -20,7 +20,7 @@ Outside development, billd does not start without an account system.
 
 ## Connect konto
 
-[konto](https://hupe1980.github.io/konto/) 0.19 or later accepts these handovers; prepaid top-ups need a konto that states [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) on its feed. `just dev` and `just demo` start it beside telco, already connected ([deploy/konto](https://github.com/hupe1980/telco/tree/main/deploy/konto)); `just invoices` lets it issue the invoices of the demo year and prints where the customer reads them.
+[konto](https://hupe1980.github.io/konto/) 0.20 or later accepts these handovers and states [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) for prepaid top-ups. `just dev` and `just demo` start it beside telco, already connected ([deploy/konto](https://github.com/hupe1980/telco/tree/main/deploy/konto)). `just invoices` lets it issue the invoices of the demo year and prints where the customer reads them; `just topup` books a bank transfer to a prepaid balance and has the bank return it as fraud (`FRAD`). `just demo` runs both.
 
 On billd:
 
@@ -45,7 +45,7 @@ Any system that answers these requests can stand in konto's place. The last two 
 |---|---|---|
 | `POST {url}/accounts/{account}/holder` | [`account-holder@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/): name, address, contracts and how the invoice is delivered. With the token as `Bearer` and an `Idempotency-Key` | before an account's first lines, and after a change of address or contract |
 | `POST {url}/events` | [`bill-section@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) per contract and [`rated-charge@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) per line, as one signed CloudEvents batch ([Standard Webhooks](@/docs/webhooks.md) headers) | for everything below |
-| `PUT {url}/payment-references/{RF}` | The account and the contract `telco:prepaid/<account>` that payments with this RF reference are for | once, when a prepaid balance is set up |
+| `PUT {url}/payment-references/{RF}` | The account and the contract `telco:prepaid/<account>` that payments with this RF reference are for | at once, when a prepaid balance is set up |
 | `GET {url}/feed?after={n}&filter=[{"exact":{"dataschema":"urn:open-utility-stack:payment-outcome:1"}}]` | Answers `{"events": […], "next": n}` with [`payment-outcome@1`](https://hupe1980.github.io/open-utility-stack/docs/contracts/) as `data`, whatever the events' `type`. A pruned cursor answers `410` with `next` (an RFC 9457 extension member); telco goes on from there and logs that missing top-ups must be entered by hand | every ten seconds, once a balance exists |
 
 The account is telco's billing-account UUID everywhere. telco reads two outcomes and ignores the rest:
@@ -74,7 +74,7 @@ Each counts once per payment, however often it is stated. The balance's history 
 
 ### The invoice recipient
 
-Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `family_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post.
+Nobody types a customer twice. telco states the recipient when a contract is concluded, and again after each change. A person's name goes whole, as `family_name`; telco never splits it. The invoice goes by PEPPOL if the account has a PEPPOL or Leitweg-ID, else by e-mail if it has an invoice address, else by post. A business in Germany receives e-invoices only, so contractd refuses its account without one of the three (`account.einvoice-route-missing`).
 
 billd reads the name when it sends the statement and keeps no copy in its queue, so [erasing a customer](@/docs/erasure.md) also covers what is still waiting. The account system keeps its own copy: deliver it [the erasure event](@/docs/erasure.md#the-event) too. Correct a recipient in contractd: the next statement replaces what the account system has.
 

@@ -18,6 +18,7 @@
 //! - [`contract`] computes the dates contract law derives from a contract's terms —
 //!   end of term, last day to cancel, termination, renewal, the bill's contract block —
 //!   each naming the rule that decided, and the subscription lifecycle.
+//! - [`delivery`] says where a business's e-invoice can go: PEPPOL, a Leitweg-ID or e-mail.
 //!
 //! The crate reads no clock, file, environment or network, contains no `unsafe` and no
 //! floating point, and iterates only ordered collections: equal inputs give
@@ -28,6 +29,7 @@
 pub mod bill;
 pub mod book;
 pub mod contract;
+pub mod delivery;
 pub mod diff;
 pub mod document;
 pub mod explain;

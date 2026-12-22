@@ -271,3 +271,62 @@ async fn concurrent_sales_of_the_same_order_create_one_contract() {
     }
     c.finish().await;
 }
+
+/// A business in Germany is never sent paper alone: an e-mail, PEPPOL or a Leitweg-ID.
+#[tokio::test]
+async fn a_business_account_needs_an_einvoice_route() {
+    let c = ctx!(date!(2026 - 11 - 20));
+    let mut business = order("SHOP-firm");
+    business["customer"]["consumer"] = json!(false);
+    business["account"] = json!({ "buyer_reference": "Bestellung 4711" });
+    let (s, p) = c.call("POST", "/signups", Some(business.clone())).await;
+    assert_eq!(
+        (s, p["code"].clone(), p["pointer"].clone()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!("account.einvoice-route-missing"),
+            json!("/account/invoice_email")
+        ),
+        "{p}"
+    );
+    business["account"] = json!({ "buyer_reference": "991-12345-67" });
+    let (s, taken) = c.call("POST", "/signups", Some(business)).await;
+    assert_eq!(s, StatusCode::CREATED, "{taken}");
+    let account = taken["billing_account"]["id"].as_str().unwrap();
+    let (s, _) = c
+        .call(
+            "POST",
+            &format!("/billing-accounts/{account}/invoice-email"),
+            Some(json!({ "invoice_email": "rechnung@firma.example" })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, p) = c
+        .call(
+            "POST",
+            &format!("/billing-accounts/{account}/invoice-email"),
+            Some(json!({ "invoice_email": null })),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "the Leitweg-ID still routes it: {p}");
+    let mut by_mail = order("SHOP-firm-mail");
+    by_mail["customer"]["consumer"] = json!(false);
+    by_mail["account"] = json!({ "invoice_email": "rechnung@firma.example" });
+    let (_, taken) = c.call("POST", "/signups", Some(by_mail)).await;
+    let account = taken["billing_account"]["id"].as_str().unwrap();
+    let (s, p) = c
+        .call(
+            "POST",
+            &format!("/billing-accounts/{account}/invoice-email"),
+            Some(json!({ "invoice_email": null })),
+        )
+        .await;
+    assert_eq!(
+        (s, p["code"].clone()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!("account.einvoice-route-missing")
+        ),
+        "the e-mail was its only route: {p}"
+    );
+}

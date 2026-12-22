@@ -88,7 +88,7 @@ pub(super) async fn document(
 
 fn compose(a: &Account, contracts: &[Uuid], reference: &str, valid_from: Date) -> Value {
     // telco keeps a person's name as one text, so it goes whole: splitting it would guess.
-    // konto 0.19 takes a person's name only as `family_name`, not yet as `full_name`.
+    // konto 0.20 takes a person's name only as `family_name`, not yet as `full_name`.
     let party = if a.consumer {
         json!({"kind": "individual", "family_name": a.name})
     } else {
@@ -127,46 +127,12 @@ fn compose(a: &Account, contracts: &[Uuid], reference: &str, valid_from: Date) -
 
 /// PEPPOL where the account has an id or a Leitweg-ID, else e-mail, else post.
 fn delivery(a: &Account) -> Value {
-    let peppol = a.peppol_id.clone().or_else(|| {
-        a.buyer_reference
-            .as_deref()
-            .filter(|r| is_leitweg_id(r))
-            .map(|r| format!("0204:{r}"))
-    });
-    match peppol {
+    match telco_core::delivery::peppol_participant(
+        a.peppol_id.as_deref(),
+        a.buyer_reference.as_deref(),
+    ) {
         Some(id) => json!({"channel": "peppol", "peppol_id": id}),
         None if a.invoice_email.is_some() => json!({"channel": "email"}),
         None => json!({"channel": "post"}),
-    }
-}
-
-/// Whether a buyer reference has the form of a Leitweg-ID: `991-12345-67`.
-fn is_leitweg_id(reference: &str) -> bool {
-    let digits =
-        |s: &str, from, to| (from..=to).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
-    let parts: Vec<&str> = reference.split('-').collect();
-    match parts[..] {
-        [coarse, check] => digits(coarse, 2, 12) && digits(check, 2, 2),
-        [coarse, fine, check] => {
-            digits(coarse, 2, 12)
-                && (1..=30).contains(&fine.len())
-                && fine.bytes().all(|b| b.is_ascii_alphanumeric())
-                && digits(check, 2, 2)
-        }
-        _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_leitweg_id_is_told_from_an_order_number() {
-        assert!(is_leitweg_id("991-12345-67"));
-        assert!(is_leitweg_id("04011000-12345-34"));
-        assert!(!is_leitweg_id("Bestellung 4711"));
-        assert!(!is_leitweg_id("4711"));
-        assert!(!is_leitweg_id("991-12345-6"));
     }
 }
